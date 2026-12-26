@@ -17,7 +17,7 @@ const (
 	KindVM      Kind = "vm"
 	KindMicroVM Kind = "microvm"
 
-	// KindContainer runs on the host's Podman or Docker instead of QEMU. Its image is an OCI image
+	// KindContainer runs on the host's Podman instead of QEMU. Its image is an OCI image
 	// reference, and cpus and memory are limits (zero means unlimited, not the VM defaults).
 	KindContainer Kind = "container"
 )

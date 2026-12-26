@@ -17,7 +17,7 @@ One Go binary, a declarative YAML format and a daemon that keeps everything runn
 
 bunk manages virtual machines, microVMs and containers on a single Linux host from one program, with a
 simple command line and declarative YAML resources on top. It drives QEMU
-directly through QMP (no libvirt), runs the networks, DHCP and DNS itself, and talks to Podman or Docker for containers.
+directly through QMP (no libvirt), runs the networks, DHCP and DNS itself, and talks to Podman for containers.
 The daemon, the CLI and the guest agent are the same binary.
 
 ## Highlights
@@ -50,7 +50,7 @@ Or take a release tarball (a static binary, the installer and the unit) from the
 ## Requirements
 
 Linux, `qemu-system-x86_64` and `qemu-img`. `/dev/kvm` makes guests fast (without it they run under TCG, slowly). UEFI VMs need
-OVMF, containers need rootful Podman or Docker, and networking needs root (or the right capabilities). `bunk doctor` checks all
+OVMF, containers need Podman, and networking needs root (or the right capabilities). `bunk doctor` checks all
 of it. The full list is in [docs/host-testing.md](docs/host-testing.md).
 
 ## Documentation
@@ -67,7 +67,7 @@ of it. The full list is in [docs/host-testing.md](docs/host-testing.md).
 ## Status
 
 Early development, **not ready for use**. VMs and microVMs on one host work and are tested against real QEMU. Parts that need root, KVM or a real
-container engine (the host network layer, vsock `exec`, Podman and Docker) have had little real-host testing so far:
+container engine (the host network layer, vsock `exec`, Podman) have had little real-host testing so far:
 [docs/host-testing.md](docs/host-testing.md) lists what is verified.
 
 ## Security

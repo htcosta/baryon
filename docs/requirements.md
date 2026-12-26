@@ -58,7 +58,7 @@ binary.
 
 ### 3.3 Containers
 
-- Talk to the **Docker-compatible API** of **Podman or Docker**, whichever socket is
+- Talk to the **Docker-compatible API** of **Podman** (Docker is not supported), through the socket that is
   present. Socket search order is configurable.
 - Exec/logs/lifecycle go through that API (no guest agent needed).
 

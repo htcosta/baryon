@@ -1,7 +1,7 @@
 // Package enginetest is an in-process container engine that speaks the subset of the Docker API
 // bunk uses, on a unix socket, for tests. Its exec runs real local processes, so streams, exit
 // statuses and the HTTP upgrade behave as they do against a real engine. It cannot say anything
-// about how Podman or Docker differ in the details.
+// about how Podman differs in the details.
 package enginetest
 
 import (

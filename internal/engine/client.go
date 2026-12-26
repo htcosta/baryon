@@ -1,4 +1,4 @@
-// Package engine is a small client for the Docker-compatible API of Podman and Docker. It uses
+// Package engine is a small client for Podman's Docker-compatible API (the only engine bunk supports). It uses
 // only the standard library: the official client drags in a tree of modules that fails bunk's
 // dependency policy, and the part of the API bunk needs is small.
 package engine
@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// apiVersion is the API version bunk speaks. Docker 20.10+ and Podman 3+ (compat API) accept it.
+// apiVersion is the API version bunk speaks. Podman 3+ (compat API) accepts it.
 const apiVersion = "v1.41"
 
 // Errors by HTTP status.

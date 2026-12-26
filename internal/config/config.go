@@ -32,8 +32,8 @@ type Config struct {
 	ContainerEngines []string           `yaml:"container_engines"`
 	Networks         map[string]Network `yaml:"networks"`
 	Images           Images             `yaml:"images"`
-	// Firewall says whether the daemon lets its network bridges through the host's firewall (firewalld, ufw,
-	// Docker's forwarding rules): "auto" (the default) does, "off" leaves that to the administrator.
+	// Firewall says whether the daemon lets its network bridges through the host's firewall (firewalld, ufw):
+	// "auto" (the default) does, "off" leaves that to the administrator.
 	Firewall string `yaml:"firewall"`
 }
 

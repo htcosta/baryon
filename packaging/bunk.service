@@ -1,7 +1,7 @@
 [Unit]
 Description=bunk: VMs, microVMs and containers on this host
 Documentation=https://github.com/htcosta/bunk
-After=network-online.target podman.socket docker.socket
+After=network-online.target podman.socket
 Wants=network-online.target
 
 [Service]
