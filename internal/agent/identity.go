@@ -23,6 +23,11 @@ type identity struct {
 	shell    string
 }
 
+// idBits is how many bits a user or group id may have: 31, so that it is never negative as an int (which is how chown takes it, and on
+// a 32-bit system an int has 31 bits besides its sign). The id 4294967295 means "no id" and none above 2147483647 is a real one; an
+// entry that has one is skipped, as a damaged one is, and an id given on the command line is not a number.
+const idBits = 31
+
 type passwdEntry struct {
 	name       string
 	uid, gid   uint32
@@ -45,8 +50,8 @@ func readPasswd(path string) []passwdEntry {
 		if len(p) < 7 || strings.HasPrefix(p[0], "#") {
 			continue
 		}
-		uid, err1 := strconv.ParseUint(p[2], 10, 32)
-		gid, err2 := strconv.ParseUint(p[3], 10, 32)
+		uid, err1 := strconv.ParseUint(p[2], 10, idBits)
+		gid, err2 := strconv.ParseUint(p[3], 10, idBits)
 		if err1 != nil || err2 != nil {
 			continue
 		}
@@ -80,7 +85,7 @@ func readGroups(path string) []groupEntry {
 		if len(p) < 4 || strings.HasPrefix(p[0], "#") {
 			continue
 		}
-		gid, err := strconv.ParseUint(p[2], 10, 32)
+		gid, err := strconv.ParseUint(p[2], 10, idBits)
 		if err != nil {
 			continue
 		}
@@ -94,7 +99,7 @@ func readGroups(path string) []groupEntry {
 }
 
 func numeric(s string) (uint32, bool) {
-	n, err := strconv.ParseUint(s, 10, 32)
+	n, err := strconv.ParseUint(s, 10, idBits)
 	return uint32(n), err == nil
 }
 
