@@ -88,7 +88,7 @@ func build(o Options) (*cobra.Command, *app) {
 	root.PersistentFlags().StringVar(&a.color, "color", "auto", "colour the output: auto (on a terminal), always or never; NO_COLOR is honoured")
 
 	root.AddCommand(a.versionCmd(), a.doctorCmd(), a.topCmd(), a.setCmd(), a.diskCmd(), a.nicCmd(), a.snapshotCmd(), a.configCmd(), a.imageCmd(), a.daemonCmd(),
-		a.launchCmd(), a.consoleCmd(), a.isoCmd(), a.logsCmd(), a.execCmd(), a.agentCmd(), a.applyCmd(), a.exportCmd(), a.networkCmd(), a.listCmd(), a.infoCmd(), a.startCmd(), a.stopCmd(), a.deleteCmd(), a.eventsCmd(),
+		a.launchCmd(), a.consoleCmd(), a.isoCmd(), a.logsCmd(), a.execCmd(), a.clipboardCmd(), a.agentCmd(), a.applyCmd(), a.exportCmd(), a.networkCmd(), a.listCmd(), a.infoCmd(), a.startCmd(), a.stopCmd(), a.deleteCmd(), a.eventsCmd(),
 		a.sshCmd(), a.waitCmd(), a.statusCmd(), a.examplesCmd())
 	a.groupCommands(root)
 	return root, a

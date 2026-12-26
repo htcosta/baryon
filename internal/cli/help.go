@@ -13,7 +13,7 @@ var helpGroups = []struct {
 	id, title string
 	commands  []string
 }{
-	{"everyday", "Everyday", []string{"launch", "list", "info", "ssh", "exec", "console", "start", "stop", "delete", "logs", "top", "wait"}},
+	{"everyday", "Everyday", []string{"launch", "list", "info", "ssh", "exec", "clipboard", "console", "start", "stop", "delete", "logs", "top", "wait"}},
 	{"change", "Change", []string{"set", "disk", "nic", "snapshot", "iso", "apply", "export"}},
 	{"host", "Host", []string{"status", "image", "network", "events", "doctor", "daemon", "config", "version", "examples"}},
 }
