@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/engine/enginetest"
+	"github.com/htcosta/bunk/internal/podman/podmantest"
 )
 
 // must runs a command that has to succeed and returns what it printed.
@@ -30,7 +30,7 @@ func TestLaunchAContainer(t *testing.T) {
 		t.Fatalf("out = %q", out)
 	}
 	info := must(t, sock, "info", "c1")
-	for _, want := range []string{"kind: container", "image: docker.io/library/alpine:3", "- sleep", "- \"3600\"", "- -x", "- A=b", "- C=d e", "network: engine"} {
+	for _, want := range []string{"kind: container", "image: docker.io/library/alpine:3", "- sleep", "- \"3600\"", "- -x", "- A=b", "- C=d e", "network: podman"} {
 		if !strings.Contains(info, want) {
 			t.Errorf("info lacks %q:\n%s", want, info)
 		}
@@ -128,11 +128,11 @@ func TestLogsFollowEndsWithTheContext(t *testing.T) {
 	}
 }
 
-// startDaemon runs `bunk daemon` in-process with a config that points at the given engine socket.
+// startDaemon runs `bunk daemon` in-process with a config that points at the given Podman socket.
 func startDaemon(t *testing.T, engineSocket string) (sock string) {
 	t.Helper()
 	sock = shortSock(t)
-	cfg := writeConfig(t, "container_engines:\n  - unix://"+engineSocket+"\n")
+	cfg := writeConfig(t, "podman:\n  socket: unix://"+engineSocket+"\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -148,10 +148,10 @@ func startDaemon(t *testing.T, engineSocket string) (sock string) {
 	return sock
 }
 
-// The whole stack except a real engine: CLI, the daemon's API, the router, the container manager and
-// the engine client, against the fake engine on a unix socket.
-func TestRealDaemonRunsContainersOnTheEngine(t *testing.T) {
-	e := enginetest.Start(t)
+// The whole stack except a real Podman: CLI, the daemon's API, the router, the container manager and
+// Podman client, against the fake Podman on a unix socket.
+func TestRealDaemonRunsContainersOnPodman(t *testing.T) {
+	e := podmantest.Start(t)
 	sock := startDaemon(t, e.Socket)
 
 	out := must(t, sock, "launch", "c1", "--container", "--image", "alpine:3", "-e", "GREETING=hi", "--cpus", "2", "--memory", "128MiB", "--", "sleep", "60")
@@ -159,7 +159,7 @@ func TestRealDaemonRunsContainersOnTheEngine(t *testing.T) {
 		t.Fatalf("out = %q", out)
 	}
 	if c, ok := e.Get("bunk-c1"); !ok || c.Status != "running" || c.NanoCPUs != 2e9 || c.MemoryBytes != 128<<20 || strings.Join(c.Cmd, " ") != "sleep 60" {
-		t.Fatalf("the engine has %+v", c)
+		t.Fatalf("Podman has %+v", c)
 	}
 	if list := must(t, sock, "list"); !strings.Contains(list, "c1") || !strings.Contains(list, "container") || !strings.Contains(list, "running") {
 		t.Errorf("list:\n%s", list)
@@ -167,16 +167,16 @@ func TestRealDaemonRunsContainersOnTheEngine(t *testing.T) {
 	if got := must(t, sock, "logs", "c1"); got != "hello from bunk-c1\n" {
 		t.Errorf("logs = %q", got)
 	}
-	// exec goes through the engine's exec, not a guest agent.
+	// exec goes through Podman's exec, not a guest agent.
 	if got := must(t, sock, "exec", "-e", "WHO=me", "c1", "sh", "-c", "echo $WHO"); got != "me\n" {
 		t.Errorf("exec = %q", got)
 	}
 	if r := cmd(t, sock, "exec", "c1", "sh", "-c", "exit 3"); exitCode(r.err) != 3 {
 		t.Errorf("exec status: %v", r.err)
 	}
-	// --user is the engine's own User for the exec (the fake does not switch users, it records the request).
+	// --user is Podman's own User for the exec (the fake does not switch users, it records the request).
 	if got := must(t, sock, "exec", "--user", "1000:1000", "c1", "true"); got != "" || e.LastExecUser() != "1000:1000" {
-		t.Errorf("exec --user: out %q, the engine was asked for %q", got, e.LastExecUser())
+		t.Errorf("exec --user: out %q, Podman was asked for %q", got, e.LastExecUser())
 	}
 	if r := cmd(t, sock, "exec", "--user", "bad user", "c1", "true"); r.err == nil || !strings.Contains(r.err.Error(), "user") {
 		t.Errorf("a malformed --user must be refused before connecting: %v", r.err)
@@ -197,23 +197,23 @@ func TestRealDaemonRunsContainersOnTheEngine(t *testing.T) {
 	}
 }
 
-func TestDaemonWithoutAnEngineSaysSo(t *testing.T) {
-	sock := startDaemon(t, filepath.Join(t.TempDir(), "no-engine.sock"))
+func TestDaemonWithoutPodmanSaysSo(t *testing.T) {
+	sock := startDaemon(t, filepath.Join(t.TempDir(), "no-podman.sock"))
 	r := cmd(t, sock, "launch", "c1", "--container", "--image", "alpine:3")
-	if r.err == nil || !strings.Contains(r.err.Error(), "no container engine") || !strings.Contains(r.err.Error(), "no-engine.sock") {
+	if r.err == nil || !strings.Contains(r.err.Error(), "no Podman") || !strings.Contains(r.err.Error(), "no-podman.sock") {
 		t.Fatalf("got %v", r.err)
 	}
 	if !strings.Contains(r.out, "c1: created") { // the record exists, and the next try can work
 		t.Errorf("out = %q", r.out)
 	}
 	if l := must(t, sock, "list"); !strings.Contains(l, "unknown") {
-		t.Errorf("a container whose engine is unreachable has an unknown state:\n%s", l)
+		t.Errorf("a container whose Podman is unreachable has an unknown state:\n%s", l)
 	}
 }
 
 // Containers are documents like VMs in a manifest: the same apply, the same export.
 func TestApplyAndExportAContainerManifest(t *testing.T) {
-	e := enginetest.Start(t)
+	e := podmantest.Start(t)
 	sock := startDaemon(t, e.Socket)
 	f := writeManifest(t, `name: web
 kind: container
@@ -226,7 +226,7 @@ memory: 64MiB
 		t.Fatalf("apply: %q", out)
 	}
 	if c, ok := e.Get("bunk-web"); !ok || c.Status != "running" || c.MemoryBytes != 64<<20 {
-		t.Fatalf("the engine has %+v", c)
+		t.Fatalf("Podman has %+v", c)
 	}
 	if out := applied(t, sock, "-f", f); out != "web: unchanged\n" {
 		t.Errorf("a second apply of the same file changed something: %q", out)
@@ -251,15 +251,15 @@ memory: 64MiB
 	}
 }
 
-func TestPublishedPortsReachTheEngineAndChangesRecreateTheContainer(t *testing.T) {
-	e := enginetest.Start(t)
+func TestPublishedPortsReachPodmanAndChangesRecreateTheContainer(t *testing.T) {
+	e := podmantest.Start(t)
 	sock := startDaemon(t, e.Socket)
 	must(t, sock, "launch", "c1", "--container", "--image", "alpine:3", "-p", "8080:80", "-p", "0.0.0.0:5353:53/udp", "--", "sleep", "60")
 	c, ok := e.Get("bunk-c1")
 	if !ok {
 		t.Fatal("no container")
 	}
-	// Loopback is the default host address: the engine would otherwise open the port to the network.
+	// Loopback is the default host address: Podman would otherwise open the port to the network.
 	if want := "0.0.0.0:5353->53/udp,127.0.0.1:8080->80/tcp"; strings.Join(c.Ports, ",") != want {
 		t.Errorf("ports = %v, want %s", c.Ports, want)
 	}
@@ -279,8 +279,8 @@ func TestPublishedPortsReachTheEngineAndChangesRecreateTheContainer(t *testing.T
 	}
 }
 
-func TestVolumesReachTheEngineAsBinds(t *testing.T) {
-	e := enginetest.Start(t)
+func TestVolumesReachPodmanAsBinds(t *testing.T) {
+	e := podmantest.Start(t)
 	sock := startDaemon(t, e.Socket)
 	must(t, sock, "launch", "c1", "--container", "--image", "alpine:3", "-v", "/srv/data:/data:ro,Z", "-v", "pgdata:/var/lib/pg", "--", "sleep", "60")
 	c, _ := e.Get("bunk-c1")

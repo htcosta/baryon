@@ -18,7 +18,7 @@ func (a *app) doctorCmd() *cobra.Command {
 		Use:   "doctor",
 		Short: "Check what this host can and cannot run, and what to install",
 		Long: "Check the host against the configuration: QEMU and qemu-img, KVM, UEFI firmware, vsock, /dev/net/tun, the\n" +
-			"firewalls that would filter bunk's networks, a container engine, SELinux, free disk and whether the daemon is\n" +
+			"firewalls that would filter bunk's networks, Podman, SELinux, free disk and whether the daemon is\n" +
 			"running. Nothing is changed. Run it as root to see what the daemon sees. Exit status 1 means something bunk\n" +
 			"cannot work without is missing.",
 		Args: cobra.NoArgs,

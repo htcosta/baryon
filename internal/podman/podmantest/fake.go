@@ -1,8 +1,8 @@
-// Package enginetest is an in-process container engine that speaks the subset of the Docker API
+// Package podmantest is an in-process Podman that speaks the subset of the Docker API
 // bunk uses, on a unix socket, for tests. Its exec runs real local processes, so streams, exit
-// statuses and the HTTP upgrade behave as they do against a real engine. It cannot say anything
+// statuses and the HTTP upgrade behave as they do against a real Podman. It cannot say anything
 // about how Podman differs in the details.
-package enginetest
+package podmantest
 
 import (
 	"encoding/binary"
@@ -35,7 +35,7 @@ type Container struct {
 	Binds           []string
 	Ports           []string          // published ports as "hostip:hostport->containerport/proto", sorted
 	Status          string            // created, running, exited
-	Anonymous       map[string]string // anonymous volumes the engine made for the image's VOLUME lines: name -> target
+	Anonymous       map[string]string // anonymous volumes Podman made for the image's VOLUME lines: name -> target
 	Pid, ExitCode   int
 }
 
@@ -51,12 +51,12 @@ type execState struct {
 	}
 	running  bool
 	exitCode int
-	pid      int // host pid of the command, as a real engine reports it in the exec's inspect
+	pid      int // host pid of the command, as a real Podman reports it in the exec's inspect
 	resized  [2]int
 }
 
-// Engine is the fake. Set the exported fields before starting containers.
-type Engine struct {
+// Server is the fake. Set the exported fields before starting containers.
+type Server struct {
 	Socket string
 
 	eventsDelay time.Duration
@@ -77,8 +77,8 @@ type Engine struct {
 	n          int
 }
 
-// Start runs a fake engine on a unix socket in a temporary directory; it stops with the test.
-func Start(t *testing.T) *Engine {
+// Start runs a fake Podman on a unix socket in a temporary directory; it stops with the test.
+func Start(t *testing.T) *Server {
 	t.Helper()
 	d := t.TempDir()
 	if len(d) > 60 {
@@ -88,8 +88,8 @@ func Start(t *testing.T) *Engine {
 		}
 		t.Cleanup(func() { os.RemoveAll(d) })
 	}
-	e := &Engine{
-		Socket: filepath.Join(d, "engine.sock"), Images: map[string]bool{"alpine:3": true, "busybox": true},
+	e := &Server{
+		Socket: filepath.Join(d, "podman.sock"), Images: map[string]bool{"alpine:3": true, "busybox": true},
 		Local: map[string]bool{}, Containers: map[string]*Container{}, NextPID: 4242,
 		subs: map[chan []byte]struct{}{}, execs: map[string]*execState{}, wake: map[string]chan struct{}{},
 	}
@@ -106,23 +106,23 @@ func Start(t *testing.T) *Engine {
 	return e
 }
 
-// SetEventsDelay makes the engine slow to accept an event subscription, as a busy one can be:
+// SetEventsDelay makes Podman slow to accept an event subscription, as a busy one can be:
 // anything that happens in the meantime is not seen by the new subscriber.
-func (e *Engine) SetEventsDelay(d time.Duration) {
+func (e *Server) SetEventsDelay(d time.Duration) {
 	e.mu.Lock()
 	e.eventsDelay = d
 	e.mu.Unlock()
 }
 
 // Call reports the recorded calls.
-func (e *Engine) CallsSnapshot() []string {
+func (e *Server) CallsSnapshot() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]string(nil), e.Calls...)
 }
 
 // Get returns a copy of a container by name or id.
-func (e *Engine) Get(nameOrID string) (Container, bool) {
+func (e *Server) Get(nameOrID string) (Container, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	c := e.find(nameOrID)
@@ -133,7 +133,7 @@ func (e *Engine) Get(nameOrID string) (Container, bool) {
 }
 
 // Crash makes a running container exit by itself with a status, as if its process died.
-func (e *Engine) Crash(nameOrID string, code int) {
+func (e *Server) Crash(nameOrID string, code int) {
 	e.mu.Lock()
 	c := e.find(nameOrID)
 	if c != nil && c.Status == "running" {
@@ -143,7 +143,7 @@ func (e *Engine) Crash(nameOrID string, code int) {
 }
 
 // Exec returns the size last set on any exec's terminal (rows, cols), for tests.
-func (e *Engine) LastResize() (rows, cols int) {
+func (e *Server) LastResize() (rows, cols int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, x := range e.execs {
@@ -155,7 +155,7 @@ func (e *Engine) LastResize() (rows, cols int) {
 }
 
 // LastExecUser returns the user the most recently created exec asked for, for tests.
-func (e *Engine) LastExecUser() string {
+func (e *Server) LastExecUser() string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	last := ""
@@ -170,7 +170,7 @@ func (e *Engine) LastExecUser() string {
 	return ""
 }
 
-func (e *Engine) find(nameOrID string) *Container {
+func (e *Server) find(nameOrID string) *Container {
 	nameOrID = strings.TrimPrefix(nameOrID, "/")
 	for _, c := range e.Containers {
 		if c.ID == nameOrID || c.Name == nameOrID || strings.HasPrefix(c.ID, nameOrID) && len(nameOrID) >= 4 {
@@ -180,9 +180,9 @@ func (e *Engine) find(nameOrID string) *Container {
 	return nil
 }
 
-func (e *Engine) event(action string, c *Container) { e.eventAttrs(action, c, nil) }
+func (e *Server) event(action string, c *Container) { e.eventAttrs(action, c, nil) }
 
-func (e *Engine) eventAttrs(action string, c *Container, extra map[string]string) {
+func (e *Server) eventAttrs(action string, c *Container, extra map[string]string) {
 	attrs := map[string]string{"name": c.Name, "image": c.Image}
 	for k, v := range extra {
 		attrs[k] = v
@@ -199,7 +199,7 @@ func (e *Engine) eventAttrs(action string, c *Container, extra map[string]string
 	}
 }
 
-func (e *Engine) stopLocked(c *Container, code int) {
+func (e *Server) stopLocked(c *Container, code int) {
 	c.Status, c.ExitCode, c.Pid = "exited", code, 0
 	if w := e.wake[c.ID]; w != nil {
 		close(w)
@@ -221,7 +221,7 @@ func msg(w http.ResponseWriter, status int, format string, a ...any) {
 	reply(w, status, map[string]string{"message": fmt.Sprintf(format, a...)})
 }
 
-func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
+func (e *Server) serve(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/v1.41")
 	e.mu.Lock()
 	e.Calls = append(e.Calls, r.Method+" "+path)
@@ -237,7 +237,7 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/_ping":
 		w.Write([]byte("OK"))
 	case path == "/version":
-		reply(w, 200, map[string]any{"Version": "0.0-fake", "ApiVersion": "1.41", "Platform": map[string]string{"Name": "Fake Engine"}})
+		reply(w, 200, map[string]any{"Version": "0.0-fake", "ApiVersion": "1.41", "Platform": map[string]string{"Name": "Podman Engine (fake)"}})
 	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
 		ref := strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")
 		e.mu.Lock()
@@ -265,7 +265,7 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (e *Engine) pull(w http.ResponseWriter, r *http.Request) {
+func (e *Server) pull(w http.ResponseWriter, r *http.Request) {
 	name, tag := r.URL.Query().Get("fromImage"), r.URL.Query().Get("tag")
 	ref := name
 	if tag != "" {
@@ -280,7 +280,7 @@ func (e *Engine) pull(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(200)
 	enc := json.NewEncoder(w)
 	enc.Encode(map[string]string{"status": "Pulling from " + name, "id": tag})
-	if !ok { // the engine reports a failed pull inside a successful response
+	if !ok { // Podman reports a failed pull inside a successful response
 		enc.Encode(map[string]string{"error": "pull access denied for " + name + ", repository does not exist"})
 		return
 	}
@@ -288,7 +288,7 @@ func (e *Engine) pull(w http.ResponseWriter, r *http.Request) {
 	enc.Encode(map[string]string{"status": "Status: Downloaded newer image for " + ref})
 }
 
-func (e *Engine) create(w http.ResponseWriter, r *http.Request) {
+func (e *Server) create(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Image      string
 		Cmd, Env   []string
@@ -333,7 +333,7 @@ func (e *Engine) create(w http.ResponseWriter, r *http.Request) {
 	reply(w, 201, map[string]any{"Id": c.ID, "Warnings": []string{}})
 }
 
-func (e *Engine) list(w http.ResponseWriter, r *http.Request) {
+func (e *Server) list(w http.ResponseWriter, r *http.Request) {
 	var f map[string][]string
 	json.Unmarshal([]byte(r.URL.Query().Get("filters")), &f)
 	e.mu.Lock()
@@ -358,7 +358,7 @@ func matchLabels(have map[string]string, want []string) bool {
 	return true
 }
 
-func (e *Engine) events(w http.ResponseWriter, r *http.Request) {
+func (e *Server) events(w http.ResponseWriter, r *http.Request) {
 	var f map[string][]string
 	json.Unmarshal([]byte(r.URL.Query().Get("filters")), &f)
 	e.mu.Lock()
@@ -389,7 +389,7 @@ func (e *Engine) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (e *Engine) container(w http.ResponseWriter, r *http.Request, rest string) {
+func (e *Server) container(w http.ResponseWriter, r *http.Request, rest string) {
 	id, action, _ := strings.Cut(rest, "/")
 	e.mu.Lock()
 	c := e.find(id)
@@ -537,7 +537,7 @@ func (e *Engine) container(w http.ResponseWriter, r *http.Request, rest string) 
 	}
 }
 
-func (e *Engine) execAPI(w http.ResponseWriter, r *http.Request, rest string) {
+func (e *Server) execAPI(w http.ResponseWriter, r *http.Request, rest string) {
 	id, action, _ := strings.Cut(rest, "/")
 	e.mu.Lock()
 	x := e.execs[id]
@@ -561,7 +561,7 @@ func (e *Engine) execAPI(w http.ResponseWriter, r *http.Request, rest string) {
 		e.mu.Unlock()
 		w.WriteHeader(200)
 	case "start":
-		io.Copy(io.Discard, r.Body) // a real engine reads the request before it takes over the connection
+		io.Copy(io.Discard, r.Body) // a real Podman reads the request before it takes over the connection
 		e.runExec(w, x)
 	default:
 		msg(w, 404, "unknown exec endpoint %s", action)
@@ -569,7 +569,7 @@ func (e *Engine) execAPI(w http.ResponseWriter, r *http.Request, rest string) {
 }
 
 // runExec hijacks the connection and runs the command locally, relaying its streams.
-func (e *Engine) runExec(w http.ResponseWriter, x *execState) {
+func (e *Server) runExec(w http.ResponseWriter, x *execState) {
 	hj, ok := w.(http.Hijacker)
 	if !ok {
 		msg(w, 500, "no hijack")
@@ -643,8 +643,8 @@ func (e *Engine) runExec(w http.ResponseWriter, x *execState) {
 	e.mu.Unlock()
 }
 
-// SetAnonymousVolume gives a container a volume the engine made for the image, as `docker run` does for a VOLUME line.
-func (e *Engine) SetAnonymousVolume(nameOrID, volume, target string) {
+// SetAnonymousVolume gives a container a volume Podman made for the image, as `docker run` does for a VOLUME line.
+func (e *Server) SetAnonymousVolume(nameOrID, volume, target string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if c := e.find(nameOrID); c != nil {

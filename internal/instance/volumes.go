@@ -9,10 +9,10 @@ import (
 
 // Volume is a directory or named volume of the host that appears inside a container.
 type Volume struct {
-	Source   string // an absolute host path (a bind mount), or the name of an engine-managed volume
+	Source   string // an absolute host path (a bind mount), or the name of Podman-managed volume
 	Target   string // an absolute path in the container
 	ReadOnly bool
-	// Label asks the engine to relabel the files for SELinux so the container may use them: "z" shares
+	// Label asks Podman to relabel the files for SELinux so the container may use them: "z" shares
 	// them between containers, "Z" makes them private to this one. Needed on hosts that enforce SELinux (the
 	// AlmaLinux family), harmless elsewhere.
 	Label string

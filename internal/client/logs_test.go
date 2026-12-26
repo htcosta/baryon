@@ -88,11 +88,11 @@ func TestLogsErrorsAreOrdinaryHTTPErrors(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	b.LogsErr = container.ErrNoEngine
+	b.LogsErr = container.ErrNoPodman
 	err := c.Logs(ctx, "db1", false, -1, nil, nil)
 	var e *Error
-	if !errors.As(err, &e) || e.Status != http.StatusServiceUnavailable || !strings.Contains(e.Message, "no container engine") {
-		t.Errorf("no engine: %v", err)
+	if !errors.As(err, &e) || e.Status != http.StatusServiceUnavailable || !strings.Contains(e.Message, "no Podman") {
+		t.Errorf("no Podman: %v", err)
 	}
 }
 

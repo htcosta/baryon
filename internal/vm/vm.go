@@ -44,7 +44,7 @@ type State string
 const (
 	StateStopped State = "stopped"
 	StateRunning State = "running"
-	StateUnknown State = "unknown" // a container whose engine does not answer
+	StateUnknown State = "unknown" // a container whose Podman does not answer
 )
 
 // Config configures a Manager.

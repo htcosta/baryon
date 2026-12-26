@@ -1,4 +1,4 @@
-package engine
+package podman
 
 import (
 	"bufio"
@@ -21,7 +21,7 @@ type ExecOptions struct {
 	Cmd        []string
 	Env        []string
 	WorkingDir string
-	User       string // USER[:GROUP], as the engine takes it
+	User       string // USER[:GROUP], as Podman takes it
 	TTY        bool
 	Rows, Cols uint16 // initial terminal size
 }
@@ -35,7 +35,7 @@ type Exec struct {
 	r    *bufio.Reader
 }
 
-// StartExec runs a command in a running container and attaches to it. The engine takes over
+// StartExec runs a command in a running container and attaches to it. Podman takes over
 // the connection for the raw stream (an HTTP upgrade), so this does not use the http.Client.
 func (c *Client) StartExec(ctx context.Context, container string, o ExecOptions) (*Exec, error) {
 	var created struct {
@@ -54,10 +54,10 @@ func (c *Client) StartExec(ctx context.Context, container string, o ExecOptions)
 
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", c.socket)
 	if err != nil {
-		return nil, fmt.Errorf("container engine at %s: %w", c.socket, err)
+		return nil, fmt.Errorf("Podman at %s: %w", c.socket, err)
 	}
 	payload, _ := json.Marshal(map[string]any{"Detach": false, "Tty": o.TTY})
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://engine/"+apiVersion+"/exec/"+created.ID+"/start", bytes.NewReader(payload))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://podman/"+apiVersion+"/exec/"+created.ID+"/start", bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "tcp")
@@ -69,7 +69,7 @@ func (c *Client) StartExec(ctx context.Context, container string, o ExecOptions)
 	resp, err := http.ReadResponse(br, req)
 	if err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("container engine at %s: %w", c.socket, err)
+		return nil, fmt.Errorf("Podman at %s: %w", c.socket, err)
 	}
 	if resp.StatusCode != http.StatusSwitchingProtocols && resp.StatusCode != http.StatusOK {
 		defer conn.Close()
@@ -129,10 +129,10 @@ func (e *Exec) ExitCode(ctx context.Context) (int, error) {
 	}
 }
 
-// ErrNoPID means the engine did not say which process the command is.
-var ErrNoPID = errors.New("the engine did not report the command's process")
+// ErrNoPID means Podman did not say which process the command is.
+var ErrNoPID = errors.New("Podman did not report the command's process")
 
-// Signal delivers a signal to the command and to everything it started. The engine API has no way to
+// Signal delivers a signal to the command and to everything it started. Podman API has no way to
 // signal an exec'd process, but its inspect reports the command's pid on this host, and the daemon runs here
 // with the privilege to signal it: the same as a terminal sending ^C to a whole foreground job.
 func (e *Exec) Signal(ctx context.Context, sig syscall.Signal) error {
@@ -159,7 +159,7 @@ func (e *Exec) Signal(ctx context.Context, sig syscall.Signal) error {
 }
 
 // Close drops the connection. A command still running in the container keeps running: the
-// engine has no way to stop an exec'd process.
+// Podman has no way to stop an exec'd process.
 func (e *Exec) Close() error {
 	err := e.conn.Close()
 	if errors.Is(err, net.ErrClosed) {

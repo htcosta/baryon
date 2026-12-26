@@ -179,7 +179,7 @@ func (SysHost) EnsureContainerLink(l ContainerLink) (err error) {
 		return fmt.Errorf("bring the container's %s up: %w", l.IfName, err)
 	}
 	if lo, err := h.LinkByName("lo"); err == nil {
-		h.LinkSetUp(lo) // best effort: the engine normally has it up already
+		h.LinkSetUp(lo) // best effort: Podman normally has it up already
 	}
 	route := &netlink.Route{LinkIndex: in.Attrs().Index, Gw: l.Gateway.AsSlice(), Scope: netlink.SCOPE_UNIVERSE}
 	if err := h.RouteAdd(route); err != nil {

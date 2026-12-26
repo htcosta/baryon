@@ -1,4 +1,4 @@
-package engine
+package podman
 
 import (
 	"context"
@@ -18,10 +18,10 @@ const (
 )
 
 // ServeExec answers one agent-protocol session on fc by running the command in a container
-// through the engine, the way the guest agent does in a VM: so `bunk exec` is the same for both.
+// through Podman, the way the guest agent does in a VM: so `bunk exec` is the same for both.
 // It closes fc when done.
 //
-// Differences from the agent in a VM: signals sent by the client are ignored (the engine has no
+// Differences from the agent in a VM: signals sent by the client are ignored (Podman has no
 // way to signal an exec'd process), and a command still running when the client leaves keeps
 // running in the container.
 func (c *Client) ServeExec(ctx context.Context, container string, fc agent.FrameConn) {
@@ -93,7 +93,7 @@ func (c *Client) ServeExec(ctx context.Context, container string, fc agent.Frame
 
 	go func() { // the client's frames
 		defer q.Close()
-		// A client that goes away takes its command with it, as it does in a VM; the engine would leave it running.
+		// A client that goes away takes its command with it, as it does in a VM; Podman would leave it running.
 		defer func() {
 			select {
 			case <-cmdDone:

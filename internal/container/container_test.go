@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/engine"
-	"github.com/htcosta/bunk/internal/engine/enginetest"
 	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/bunk/internal/podman"
+	"github.com/htcosta/bunk/internal/podman/podmantest"
 	"github.com/htcosta/bunk/internal/vm"
 )
 
@@ -24,10 +24,10 @@ func ctx(t *testing.T) context.Context {
 	return c
 }
 
-func setup(t *testing.T) (*Manager, *enginetest.Engine) {
+func setup(t *testing.T) (*Manager, *podmantest.Server) {
 	t.Helper()
-	e := enginetest.Start(t)
-	m := New(Config{StorageRoot: t.TempDir(), Engines: []string{"unix://" + e.Socket}, StopGrace: 2 * time.Second, Logf: t.Logf})
+	e := podmantest.Start(t)
+	m := New(Config{StorageRoot: t.TempDir(), Socket: "unix://" + e.Socket, StopGrace: 2 * time.Second, Logf: t.Logf})
 	t.Cleanup(m.Close)
 	return m, e
 }
@@ -52,14 +52,14 @@ func state(t *testing.T, m *Manager, name string) vm.State {
 	return i.State
 }
 
-func TestCreateValidatesAndRecordsWithoutTouchingTheEngine(t *testing.T) {
+func TestCreateValidatesAndRecordsWithoutTouchingPodman(t *testing.T) {
 	m, e := setup(t)
 	inst, err := m.Create(ctx(t), instance.Spec{Name: "web1", Image: "alpine:3"}) // kind is implied
-	if err != nil || inst.Kind != instance.KindContainer || inst.CPUs != 0 || inst.Memory != 0 || inst.Network != instance.NetworkEngine {
+	if err != nil || inst.Kind != instance.KindContainer || inst.CPUs != 0 || inst.Memory != 0 || inst.Network != instance.NetworkPodman {
 		t.Fatalf("got %+v, %v", inst, err)
 	}
 	if len(e.CallsSnapshot()) != 0 {
-		t.Errorf("the engine was contacted: %v", e.CallsSnapshot())
+		t.Errorf("Podman was contacted: %v", e.CallsSnapshot())
 	}
 	if _, err := m.Create(ctx(t), spec("web1")); !errors.Is(err, instance.ErrExists) {
 		t.Errorf("duplicate: %v", err)
@@ -82,7 +82,7 @@ func TestStartPullsCreatesAndStarts(t *testing.T) {
 	}
 	c, ok := e.Get("bunk-web1")
 	if !ok || c.Status != "running" || c.Image != "alpine:3" || strings.Join(c.Cmd, " ") != "sleep 60" || c.MemoryBytes != 256<<20 || c.NanoCPUs != 2e9 {
-		t.Fatalf("the engine has %+v", c)
+		t.Fatalf("Podman has %+v", c)
 	}
 	if c.Labels[LabelManaged] != "true" || c.Labels[LabelInstance] != "web1" || c.Labels[LabelSpec] == "" {
 		t.Errorf("labels = %v", c.Labels)
@@ -103,7 +103,7 @@ func TestStartPullsCreatesAndStarts(t *testing.T) {
 	}
 }
 
-func TestStartDoesNotPullAnImageTheEngineHas(t *testing.T) {
+func TestStartDoesNotPullAnImagePodmanHas(t *testing.T) {
 	m, e := setup(t)
 	e.Local["alpine:3"] = true
 	create(t, m, "web1")
@@ -191,7 +191,7 @@ func TestDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := e.Get("bunk-web1"); ok {
-		t.Error("the container is still in the engine")
+		t.Error("the container is still in Podman")
 	}
 	if _, err := m.Get(ctx(t), "web1"); !errors.Is(err, instance.ErrNotFound) {
 		t.Errorf("the record is still there: %v", err)
@@ -201,20 +201,20 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-func TestWithoutAnEngineNothingWorksButThingsRecover(t *testing.T) {
+func TestWithoutPodmanNothingWorksButThingsRecover(t *testing.T) {
 	var up atomic.Bool
-	e := enginetest.Start(t)
-	m := New(Config{StorageRoot: t.TempDir(), Engines: []string{"unix://" + e.Socket}, Logf: t.Logf,
-		Detect: func(c context.Context, ep []string) (*engine.Client, error) {
+	e := podmantest.Start(t)
+	m := New(Config{StorageRoot: t.TempDir(), Socket: "unix://" + e.Socket, Logf: t.Logf,
+		Connect: func(c context.Context, ep string) (*podman.Client, error) {
 			if !up.Load() {
 				return nil, errors.New("nothing is listening")
 			}
-			return engine.Detect(c, ep)
+			return podman.Connect(c, ep)
 		}})
 	t.Cleanup(m.Close)
 	create(t, m, "web1")
 
-	if err := m.Start(ctx(t), "web1"); !errors.Is(err, ErrNoEngine) || !strings.Contains(err.Error(), "nothing is listening") {
+	if err := m.Start(ctx(t), "web1"); !errors.Is(err, ErrNoPodman) || !strings.Contains(err.Error(), "nothing is listening") {
 		t.Fatalf("start: %v", err)
 	}
 	if st := state(t, m, "web1"); st != vm.StateUnknown {
@@ -224,7 +224,7 @@ func TestWithoutAnEngineNothingWorksButThingsRecover(t *testing.T) {
 	if err != nil || len(l) != 1 || l[0].State != vm.StateUnknown {
 		t.Errorf("list: %+v %v", l, err)
 	}
-	if err := m.Delete(ctx(t), "web1"); !errors.Is(err, ErrNoEngine) {
+	if err := m.Delete(ctx(t), "web1"); !errors.Is(err, ErrNoPodman) {
 		t.Errorf("delete: %v (the record must be kept: the container cannot be checked)", err)
 	}
 	if _, err := m.Get(ctx(t), "web1"); err != nil {
@@ -233,7 +233,7 @@ func TestWithoutAnEngineNothingWorksButThingsRecover(t *testing.T) {
 
 	up.Store(true)
 	if err := m.Start(ctx(t), "web1"); err != nil {
-		t.Fatalf("after the engine appeared: %v", err)
+		t.Fatalf("after Podman appeared: %v", err)
 	}
 }
 
@@ -355,17 +355,17 @@ func TestLogs(t *testing.T) {
 	m, _ := setup(t)
 	create(t, m, "web1")
 	var out, errb bytes.Buffer
-	if err := m.Logs(ctx(t), "web1", engine.LogsOptions{Tail: -1}, &out, &errb); err != nil || out.Len() != 0 {
+	if err := m.Logs(ctx(t), "web1", podman.LogsOptions{Tail: -1}, &out, &errb); err != nil || out.Len() != 0 {
 		t.Fatalf("never started: %q %v", out.String(), err)
 	}
 	m.Start(ctx(t), "web1")
-	if err := m.Logs(ctx(t), "web1", engine.LogsOptions{Tail: -1}, &out, &errb); err != nil {
+	if err := m.Logs(ctx(t), "web1", podman.LogsOptions{Tail: -1}, &out, &errb); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "hello from bunk-web1\n" || errb.String() != "warning from bunk-web1\n" {
 		t.Errorf("stdout %q stderr %q", out.String(), errb.String())
 	}
-	if err := m.Logs(ctx(t), "nope", engine.LogsOptions{}, &out, &errb); !errors.Is(err, instance.ErrNotFound) {
+	if err := m.Logs(ctx(t), "nope", podman.LogsOptions{}, &out, &errb); !errors.Is(err, instance.ErrNotFound) {
 		t.Errorf("unknown: %v", err)
 	}
 }
@@ -407,7 +407,7 @@ func TestOtherKindsAreNotOurs(t *testing.T) {
 func TestTheEventOfTheVeryFirstStartIsNotMissed(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		m, e := setup(t)
-		e.SetEventsDelay(300 * time.Millisecond) // the engine is slow to take the subscription: the race, made certain
+		e.SetEventsDelay(300 * time.Millisecond) // Podman is slow to take the subscription: the race, made certain
 		ch, cancel := m.Subscribe()
 		create(t, m, "a1")
 		if err := m.Start(ctx(t), "a1"); err != nil {
@@ -439,12 +439,12 @@ func TestStopAllStopsEveryRunningContainerAndLeavesTheRestAlone(t *testing.T) {
 		}
 	}
 	if c, ok := e.Get("bunk-a"); !ok || c.Status == "running" {
-		t.Errorf("the engine still runs a: %+v", c)
+		t.Errorf("Podman still runs a: %+v", c)
 	}
 	m.StopAll(ctx(t)) // nothing running: no error, no hang
 }
 
-const dataVolume = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" // how an engine names an anonymous volume
+const dataVolume = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" // how Podman names an anonymous volume
 
 // An image that declares VOLUME (a database) keeps its data in an anonymous volume. Changing the spec makes the
 // container again, and the data has to go with it.
@@ -482,7 +482,7 @@ func TestADataVolumeIsNotCarriedOverWhereTheSpecMountsSomethingElse(t *testing.T
 	m.Start(ctx(t), "db1")
 	m.Stop(ctx(t), "db1", false)
 	e.SetAnonymousVolume("bunk-db1", dataVolume, "/var/lib/data")
-	e.SetAnonymousVolume("bunk-db1", "notanonymous", "/other") // a name an engine would not make: not touched
+	e.SetAnonymousVolume("bunk-db1", "notanonymous", "/other") // a name Podman would not make: not touched
 
 	s := spec("db1")
 	s.Volumes = []string{"pgdata:/var/lib/data"}
@@ -514,7 +514,7 @@ func TestDeletingAnInstanceStillDeletesItsVolumes(t *testing.T) {
 func TestAContainerBunkDidNotMakeIsNeverReplaced(t *testing.T) {
 	m, e := setup(t)
 	create(t, m, "web1")
-	e.Containers["foreign"] = &enginetest.Container{ID: "foreign", Name: "bunk-web1", Image: "alpine:3", Status: "exited", Labels: map[string]string{"owner": "someone"}}
+	e.Containers["foreign"] = &podmantest.Container{ID: "foreign", Name: "bunk-web1", Image: "alpine:3", Status: "exited", Labels: map[string]string{"owner": "someone"}}
 	err := m.Start(ctx(t), "web1")
 	if err == nil || !strings.Contains(err.Error(), "bunk did not make it") {
 		t.Fatalf("want a refusal, got %v", err)

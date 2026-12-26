@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/engine/enginetest"
 	"github.com/htcosta/bunk/internal/instance"
 	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/bunk/internal/podman/podmantest"
 	"github.com/htcosta/bunk/internal/vm"
 )
 
@@ -55,11 +55,11 @@ func (f *fakeNets) Addr(string, string) (netip.Addr, bool) {
 }
 func (f *fakeNets) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.attached) }
 
-func setupNet(t *testing.T) (*Manager, *enginetest.Engine, *fakeNets) {
+func setupNet(t *testing.T) (*Manager, *podmantest.Server, *fakeNets) {
 	t.Helper()
-	e := enginetest.Start(t)
+	e := podmantest.Start(t)
 	nets := &fakeNets{}
-	m := New(Config{StorageRoot: t.TempDir(), Engines: []string{"unix://" + e.Socket}, StopGrace: 2 * time.Second, Networks: nets, Logf: t.Logf})
+	m := New(Config{StorageRoot: t.TempDir(), Socket: "unix://" + e.Socket, StopGrace: 2 * time.Second, Networks: nets, Logf: t.Logf})
 	t.Cleanup(m.Close)
 	return m, e, nets
 }
@@ -94,7 +94,7 @@ func TestAContainerOnAnUnknownNetworkIsRefused(t *testing.T) {
 	}
 }
 
-func TestAContainerOnABunkNetworkHasNoEngineNetworkAndIsJoinedOnceItRuns(t *testing.T) {
+func TestAContainerOnABunkNetworkHasNoPodmanNetworkAndIsJoinedOnceItRuns(t *testing.T) {
 	m, e, nets := setupNet(t)
 	inst, err := m.Create(ctx(t), netSpec("c1"))
 	if err != nil || inst.MAC == "" {
@@ -105,7 +105,7 @@ func TestAContainerOnABunkNetworkHasNoEngineNetworkAndIsJoinedOnceItRuns(t *test
 	}
 	c, _ := e.Get("bunk-c1")
 	if c.NetworkMode != "none" {
-		t.Errorf("network mode = %q: the engine must not give it a network of its own", c.NetworkMode)
+		t.Errorf("network mode = %q: Podman must not give it a network of its own", c.NetworkMode)
 	}
 	dir, _ := m.store.Dir("c1")
 	resolv := dir + "/resolv.conf"
@@ -123,7 +123,7 @@ func TestAContainerOnABunkNetworkHasNoEngineNetworkAndIsJoinedOnceItRuns(t *test
 	}
 }
 
-func TestPortsOfAContainerOnABunkNetworkAreRelayedByTheDaemonNotTheEngine(t *testing.T) {
+func TestPortsOfAContainerOnABunkNetworkAreRelayedByTheDaemonNotPodman(t *testing.T) {
 	m, e, _ := setupNet(t)
 	guest, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -145,7 +145,7 @@ func TestPortsOfAContainerOnABunkNetworkAreRelayedByTheDaemonNotTheEngine(t *tes
 		t.Fatal(err)
 	}
 	if c, _ := e.Get("bunk-c1"); len(c.Ports) != 0 {
-		t.Errorf("the engine was asked to publish %v on a container with no network of its own", c.Ports)
+		t.Errorf("Podman was asked to publish %v on a container with no network of its own", c.Ports)
 	}
 	dial := func() (string, error) {
 		c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 2*time.Second)
@@ -200,12 +200,12 @@ func TestAFreshDaemonJoinsRunningContainersToTheirNetworkAgain(t *testing.T) {
 	m, e, nets := setupNet(t)
 	m.Create(ctx(t), netSpec("c1"))
 	m.Start(ctx(t), "c1")
-	m.Create(ctx(t), spec("plain")) // on the engine's network: not touched
+	m.Create(ctx(t), spec("plain")) // on Podman's network: not touched
 	m.Start(ctx(t), "plain")
 	m.Create(ctx(t), netSpec("idle")) // not running: not touched
 	before := nets.count()
 
-	next := New(Config{StorageRoot: m.cfg.StorageRoot, Engines: m.cfg.Engines, Networks: nets, Logf: t.Logf})
+	next := New(Config{StorageRoot: m.cfg.StorageRoot, Socket: m.cfg.Socket, Networks: nets, Logf: t.Logf})
 	defer next.Close()
 	next.Reattach(ctx(t))
 	if got := nets.count() - before; got != 1 {
@@ -219,7 +219,7 @@ func TestAFreshDaemonJoinsRunningContainersToTheirNetworkAgain(t *testing.T) {
 
 func TestChangingTheNetworkRecreatesTheContainer(t *testing.T) {
 	m, e, _ := setupNet(t)
-	m.Create(ctx(t), spec("c1")) // engine network
+	m.Create(ctx(t), spec("c1")) // Podman's own network
 	m.Start(ctx(t), "c1")
 	m.Stop(ctx(t), "c1", false)
 	res, err := m.Update(ctx(t), "c1", netSpec("c1"), false)
@@ -286,14 +286,14 @@ func TestLimitsOfARunningContainerChangeLive(t *testing.T) {
 		t.Fatalf("%+v, %v", res, err)
 	}
 	if c, _ := e.Get("bunk-c1"); c.NanoCPUs != 4e9 || c.MemoryBytes != 512<<20 {
-		t.Errorf("the engine has %d nano CPUs and %d bytes", c.NanoCPUs, c.MemoryBytes)
+		t.Errorf("Podman has %d nano CPUs and %d bytes", c.NanoCPUs, c.MemoryBytes)
 	}
 	// A change that needs a new container still waits for a restart.
 	s.Env = []string{"A=c"}
 	if res, err := m.Update(ctx(t), "c1", s, false); err != nil || !res.RestartRequired {
 		t.Errorf("env: %+v, %v", res, err)
 	}
-	// So does anything when the limit is being lifted: the engines read 0 as "unchanged".
+	// So does anything when the limit is being lifted: Podman read 0 as "unchanged".
 	s.CPUs = 0
 	if res, err := m.Update(ctx(t), "c1", s, false); err != nil || !res.RestartRequired || len(res.Applied) != 0 {
 		t.Errorf("lifting the cpu limit: %+v, %v", res, err)

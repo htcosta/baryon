@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/engine"
 	"github.com/htcosta/bunk/internal/instance"
 	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/bunk/internal/podman"
 	"github.com/htcosta/bunk/internal/vm"
 )
 
@@ -178,7 +178,7 @@ func (r *Router) Console(name string, history bool) (vm.ConsoleViewer, error) {
 }
 
 // DialAgent connects to what runs commands for an instance: the guest agent of a VM, or the
-// container engine for a container. Both speak the agent protocol.
+// Podman for a container. Both speak the agent protocol.
 func (r *Router) DialAgent(ctx context.Context, name string, wait time.Duration) (net.Conn, error) {
 	k, err := r.kind(name)
 	if err != nil {
@@ -215,7 +215,7 @@ func (r *Router) EjectISO(ctx context.Context, name string) (*vm.Info, error) {
 }
 
 // Logs writes a container's output. VMs have a console instead.
-func (r *Router) Logs(ctx context.Context, name string, o engine.LogsOptions, stdout, stderr io.Writer) error {
+func (r *Router) Logs(ctx context.Context, name string, o podman.LogsOptions, stdout, stderr io.Writer) error {
 	k, err := r.kind(name)
 	if err != nil {
 		return err
@@ -227,7 +227,7 @@ func (r *Router) Logs(ctx context.Context, name string, o engine.LogsOptions, st
 	return r.Containers.Logs(ctx, name, o, stdout, stderr)
 }
 
-// Stats takes a reading of every VM and container. A container engine that cannot be reached leaves the VMs'
+// Stats takes a reading of every VM and container. A Podman that cannot be reached leaves the VMs'
 // readings and the containers' states, not an error.
 func (r *Router) Stats(ctx context.Context) ([]vm.Stat, error) {
 	out, err := r.VMs.Stats(ctx)
@@ -244,7 +244,7 @@ func (r *Router) Stats(ctx context.Context) ([]vm.Stat, error) {
 }
 
 // Adopt takes over the VMs an earlier daemon left running, and reports their names. Containers on a bunk
-// network are joined to it again, in the background: the engine may be slow to answer.
+// network are joined to it again, in the background: Podman may be slow to answer.
 func (r *Router) Adopt(ctx context.Context) []string {
 	go r.Containers.Reattach(ctx)
 	return r.VMs.Adopt(ctx)

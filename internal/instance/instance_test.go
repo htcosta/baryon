@@ -322,7 +322,7 @@ func validContainer() Spec {
 
 func TestContainerDefaultsDoNotGiveItAVMsLimits(t *testing.T) {
 	s := validContainer().WithDefaults()
-	if s.CPUs != 0 || s.Memory != 0 || s.Network != NetworkEngine || s.Clone != "" {
+	if s.CPUs != 0 || s.Memory != 0 || s.Network != NetworkPodman || s.Clone != "" {
 		t.Fatalf("got %+v", s)
 	}
 	if err := s.Validate(); err != nil {

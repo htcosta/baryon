@@ -20,9 +20,9 @@ qemu:
     secure_vars: ""      # e.g. /usr/share/OVMF/OVMF_VARS_4M.ms.fd: the template with Microsoft's keys, for secure_boot VMs (needs a *.secboot.fd code)
   swtpm: swtpm           # the software TPM that VMs with tpm: true get
 
-# Podman's API socket (bunk supports Podman only). First socket that exists wins.
-container_engines:
-  - unix:///run/podman/podman.sock
+# bunk runs containers on Podman and on nothing else.
+podman:
+  socket: ""            # Podman's API socket, unix:///path. Empty: /run/podman/podman.sock for root, $XDG_RUNTIME_DIR/podman/podman.sock for a user
 
 firewall: auto           # auto: trust the bunk bridges in firewalld and ufw when they are active; off: do it yourself
 

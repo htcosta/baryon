@@ -26,15 +26,22 @@ func DefaultYAML() []byte { return bytes.Clone(defaultYAML) }
 
 // Config is the root of the daemon configuration file.
 type Config struct {
-	Daemon           Daemon             `yaml:"daemon"`
-	Storage          Storage            `yaml:"storage"`
-	QEMU             QEMU               `yaml:"qemu"`
-	ContainerEngines []string           `yaml:"container_engines"`
-	Networks         map[string]Network `yaml:"networks"`
-	Images           Images             `yaml:"images"`
+	Daemon   Daemon             `yaml:"daemon"`
+	Storage  Storage            `yaml:"storage"`
+	QEMU     QEMU               `yaml:"qemu"`
+	Podman   Podman             `yaml:"podman"`
+	Networks map[string]Network `yaml:"networks"`
+	Images   Images             `yaml:"images"`
 	// Firewall says whether the daemon lets its network bridges through the host's firewall (firewalld, ufw):
 	// "auto" (the default) does, "off" leaves that to the administrator.
 	Firewall string `yaml:"firewall"`
+}
+
+// Podman says where Podman's API is. bunk runs containers on Podman and on nothing else.
+type Podman struct {
+	// Socket is Podman's API socket, unix:///absolute/path. Empty: /run/podman/podman.sock for root, the user's own
+	// ($XDG_RUNTIME_DIR/podman/podman.sock, rootless Podman) for anybody else.
+	Socket string `yaml:"socket"`
 }
 
 // Daemon configures the API socket.
@@ -222,9 +229,9 @@ func (c *Config) Validate() error {
 	if !path.IsAbs(c.Storage.Path) {
 		add("storage.path must be an absolute path, got %q", c.Storage.Path)
 	}
-	for _, e := range c.ContainerEngines {
-		if p, ok := strings.CutPrefix(e, "unix://"); !ok || !path.IsAbs(p) {
-			add("container_engines: %q must be unix:///absolute/path", e)
+	if s := c.Podman.Socket; s != "" {
+		if p, ok := strings.CutPrefix(s, "unix://"); !ok || !path.IsAbs(p) {
+			add("podman.socket %q must be unix:///absolute/path", s)
 		}
 	}
 	for name, n := range c.Networks {

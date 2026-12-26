@@ -43,24 +43,24 @@ Library choices and their health/security screening are in `dependencies.md`.
 Goal: containers and VMs on a bunk network can reach each other, by IP and by name.
 
 Decision: **the daemon plumbs container networking itself, CNI-bridge style**, instead of
-using the engine's own networks.
+using Podman's own networks.
 
 1. Containers are created with `--network none` (Podman).
-2. When the engine reports the container started (events API), the daemon reads its PID,
+2. When Podman reports the container started (events API), the daemon reads its PID,
    creates a veth pair, attaches one end to the bunk bridge (`bunk0`) and moves the other
    into `/proc/<pid>/ns/net` (`vishvananda/netlink` + netns handle).
 3. The address comes from bunk's IPAM (same pool and DHCP/DNS as VMs); the name is registered
    in bunk's DNS.
 4. Port forwarding to containers (and VMs) is done by bunk with nftables DNAT, because
-   engine-level `-p` publishing does not apply with `--network none`.
+   Podman's own `-p` publishing does not apply with `--network none`.
 
-Why not the engine's network: Podman owns its bridge and firewall rules
-(an engine's isolation chains can block cross-bridge forwarding), so bridging them with bunk's
-network means fighting two firewall managers and two engines' behaviours.
+Why not Podman's network: Podman owns its bridge and firewall rules
+(Podman's isolation chains can block cross-bridge forwarding), so bridging them with bunk's
+network means fighting two firewall managers and two Podman' behaviours.
 
 Trade-offs: bunk has to re-plumb on every container (re)start, and the container's process
 may start a moment before the interface appears (mitigation: start the container paused or
-with a start-delay hook; to be validated). Limited to the engine's rootful socket.
+with a start-delay hook; to be validated). Limited to Podman's rootful socket.
 
 ### Address pool, DHCP and DNS (built)
 
@@ -96,7 +96,7 @@ NAT rules) is separate and needs privileges.
 - `nat` networks: bunk creates the bridge (and removes it on shutdown, but never one that already
   existed), enables IPv4 forwarding (and leaves it enabled) and installs one nftables table `ip bunk`
   with a masquerade rule per network, replaced atomically whenever the set changes. No other table is touched.
-- Known limit: if another firewall manager sets a drop policy on the forward hook (some container engines do), traffic
+- Known limit: if another firewall manager sets a drop policy on the forward hook (some container Podman do), traffic
   of bunk networks is dropped as well; allow the bridge there.
   bunk does not manage that.
 - Verify on a real host (root, KVM): `mise run test-privileged`; then run the daemon as root, launch two
@@ -251,9 +251,9 @@ does anywhere. An empty argv runs the guest's login shell.
 starts the command with those credentials (uid, gid, supplementary groups), a terminal owned by that user, and HOME, USER,
 LOGNAME and SHELL set; the default working directory is the user's home and the default command their shell. A numeric uid
 with no passwd entry needs its group given explicitly rather than guessing one. An unknown user is reported like a command
-that cannot be run (exit 127). For containers the string goes to the engine's exec as `User`. Verified: parsing, resolution
+that cannot be run (exit 127). For containers the string goes to Podman's exec as `User`. Verified: parsing, resolution
 against passwd/group files, environment and terminal handling when running as the agent's own user, and the container path
-against the fake engine. Not verified: switching to another uid, which needs the agent to run as root in a guest.
+against the fake Podman. Not verified: switching to another uid, which needs the agent to run as root in a guest.
 
 - **Stdin is flow controlled.** The host may have at most 256 KiB of stdin outstanding; the agent
   acknowledges what the command consumes. A command that never reads its stdin therefore cannot make the
@@ -298,47 +298,49 @@ under QEMU and checks that cloud-init installs the agent from the seed and syste
 
 ## Containers (built, first slice)
 
-`kind: container` instances run on the host's Podman (Docker is not supported), found by trying `container_engines` in
-order: the first socket that exists *and answers a ping* wins, so a stale socket file does not hide a working
-engine. The engine is contacted lazily and again after a failure, so a daemon that starts before Podman
-still works once Podman is there. The client (`internal/engine`) is standard library only: the official
-client's module tree fails the dependency gate (see `dependencies.md`).
+`kind: container` instances run on the host's Podman, and **only on Podman**: Docker is not supported, and the model of everything
+container-related is Podman's. `podman.socket` names its API socket; left empty it is the system socket for root and the user's
+own (`$XDG_RUNTIME_DIR/podman/podman.sock`, rootless Podman) for anybody else. `podman.Connect` pings it and asks its version, and
+refuses anything that does not call itself Podman, with a message that says so. Podman is contacted lazily and again after a failure, so a daemon that starts before Podman
+still works once Podman is there. The client (`internal/podman`) is standard library only: the official
+client's module tree fails the dependency gate (see `dependencies.md`). It speaks Podman's Docker-compatible endpoints today; moving
+it to Podman's native (libpod) API is planned, so that bunk uses Podman's own model (its networks, its pods, its inspect data).
 
-- **The engine owns the containers.** bunk keeps the instance record (the desired spec) and asks the engine for
+- **Podman owns the containers.** bunk keeps the instance record (the desired spec) and asks Podman for
   state, so a container's state survives a daemon restart, and the daemon's shutdown leaves containers running
-  (VMs are stopped, because QEMU is the daemon's child). If the engine cannot be reached the state is `unknown`
+  (VMs are stopped, because QEMU is the daemon's child). If Podman cannot be reached the state is `unknown`
   and `delete` is refused, so a container is never orphaned behind a deleted record.
-- **Created at first start, kept across stops.** `start` pulls the image if the engine lacks it (a failed pull is
-  found even though the engine answers 200 with the error in the stream), then creates the container
+- **Created at first start, kept across stops.** `start` pulls the image if Podman lacks it (a failed pull is
+  found even though Podman answers 200 with the error in the stream), then creates the container
   `bunk-<name>` with labels `bunk.managed`, `bunk.instance` and `bunk.spec`. The spec label is a hash of image,
-  network, command, env, ports and volumes (not the limits, which the engine changes in place and bunk sets at every start):
+  network, command, env, ports and volumes (not the limits, which Podman changes in place and bunk sets at every start):
   if it differs at the next start the container is recreated, otherwise reused. A recreate keeps the old container's anonymous
   volumes (removed without `v=true` and handed to the new one), and refuses to replace a container without the `bunk.managed` label.
   Image, cpus, memory, command, env and autostart can be changed with `apply`/update; a running container
   gets them at its next start. Data written inside a container is lost when it is recreated; volumes do not exist yet.
 - **No VM defaults.** `cpus` and `memory` are limits and mean "unlimited" when left out. VM-only settings
   (`iso`, `disk`, `clone`, `kernel`, `initrd`, `cmdline`, `cloud_init`, `agent`) are refused rather than ignored.
-- **Events** come from the engine's event stream filtered on the managed label. A `die` right after a stop that
+- **Events** come from Podman's event stream filtered on the managed label. A `die` right after a stop that
   bunk asked for is `stopped`; exit status 0 is `stopped (exited)`; anything else is `crashed (exit status N)`.
 - **Logs**: `GET /v1/instances/{name}/logs[?follow=&tail=]` streams agent frames (stdout/stderr) in a chunked
   response; errors before the first byte are ordinary HTTP errors. VMs have `bunk console` instead.
-- **Exec** reuses the agent protocol: for a container the daemon runs `engine.ServeExec`, which turns frames into
-  an engine exec (an HTTP upgrade for the raw stream) and back, so `bunk exec` is the same command for VMs and
-  containers, including the stdin flow control and terminal resize. An empty command runs `/bin/sh`. The engine API
+- **Exec** reuses the agent protocol: for a container the daemon runs `podman.ServeExec`, which turns frames into
+  Podman exec (an HTTP upgrade for the raw stream) and back, so `bunk exec` is the same command for VMs and
+  containers, including the stdin flow control and terminal resize. An empty command runs `/bin/sh`. Podman API
   has no call to signal an exec'd process, so the daemon does it itself: the exec's inspect reports the command's pid
   on this host, and the daemon (root, on the same host) signals that process and everything below it (read from
   `/proc`), which is what a terminal's ^C does to a job. The same SIGHUP goes to the command when its client goes
-  away before it ends, as in a VM. Signals and client loss are tested against the fake engine, whose exec runs real
-  processes with host pids; with a rootless engine, or one in another pid namespace, the pid would be wrong.
-- **Networking** is the engine's own by default (`network: engine`), or a bunk nat network by name (`network: default`,
+  away before it ends, as in a VM. Signals and client loss are tested against the fake Podman, whose exec runs real
+  processes with host pids; with rootless Podman, or one in another pid namespace, the pid would be wrong.
+- **Networking** is Podman's own by default (`network: podman`), or a bunk nat network by name (`network: default`,
   `launch --network`): see "Containers on bunk networks" below.
 
-**Not verified against a real engine:** everything above is tested against `internal/engine/enginetest`, an
+**Not verified against a real Podman:** everything above is tested against `internal/podman/podmantest`, an
 in-process fake that speaks the same subset of the API (its exec runs real local processes through a real HTTP
 upgrade). Podman's compat API differs from the fake in details it cannot show: the exact status of an exec
 start, the attributes of event messages (the exit code of a `die` is read from `exitCode`), the shape of pull
 errors, and API version negotiation (bunk sends `/v1.41`). Run `bunk launch x --container --image alpine:3`
-and `bunk exec x -- echo hi` against both engines before relying on it.
+and `bunk exec x -- echo hi` against both Podman before relying on it.
 
 ## Graphical console: a window of QEMU's own (built, unverified on a real desktop)
 
@@ -453,7 +455,7 @@ it applied (`applied` in the result, "in effect now" in the CLI); the rest is `r
 Live changes happen first and the record is saved only if they worked, so a refused change leaves both as they were; a
 change that fails half-way (two disks, the second without a slot) can leave the first applied, which the next
 restart reconciles with the record. A guest that is stopped, or a change that cannot be made live, is simply written down.
-Containers: the engine's `update` changes CPU and memory limits live (both must be set; lifting a limit needs a restart).
+Containers: Podman's `update` changes CPU and memory limits live (both must be set; lifting a limit needs a restart).
 
 Verified: unit tests against a fake QEMU that answers the hot-plug commands (every path above, including a guest that will not
 release a disk, no free slot, no DIMM room) and real `qemu-img` for the disk file; **a real Debian guest under QEMU** that
@@ -511,13 +513,13 @@ clients can ask and counters that go backwards (an instance restarted in between
 Where each number comes from, for a VM: CPU time and resident memory from `/proc/<qemu pid>/stat` (so memory is what QEMU
 holds on the host, not what the guest thinks it uses, which the host cannot see without a balloon or the agent), disk
 bytes from QMP `query-blockstats` summed over the devices, network from the tap's counters read from the guest's side (a tap's
-tx is the guest's rx); the `user` network has no host-visible counters. For a container: the engine's stats (memory less the
+tx is the guest's rx); the `user` network has no host-visible counters. For a container: Podman's stats (memory less the
 page cache it leaves out, like `docker stats`), and for one on a bunk network the interface counters read from the
-container's namespace in `/proc/<pid>/net/dev`, because the engine knows nothing of that interface.
+container's namespace in `/proc/<pid>/net/dev`, because Podman knows nothing of that interface.
 
 Verified: the parsing and rate arithmetic, the API and CLI against the fake backend, the VM numbers against the fake
 and a **real QEMU guest booting** (CPU, memory and disk reads grew as expected; `bunk top` and `bunk logs` run against a
-real daemon and guest), and the container numbers against the fake engine. Not verified: a real Podman's stats
+real daemon and guest), and the container numbers against the fake Podman. Not verified: a real Podman's stats
 JSON (cgroup v1 versus v2 differ in the memory fields; both are handled, only one shape has been seen).
 
 ## Firewalls and `bunk doctor` (built; the firewall part unverified)
@@ -533,7 +535,7 @@ leaves all of it to the administrator. A failure is logged once and does not sto
 
 `bunk doctor` (`internal/doctor`) asks the host the same kinds of questions without changing anything and prints a result
 and, where something is wrong, the command that fixes it: QEMU and qemu-img (the only hard failures), the microvm machine,
-vvfat, KVM, OVMF, vsock, `/dev/net/tun`, active firewalls and whether bunk will handle them, a container engine, SELinux,
+vvfat, KVM, OVMF, vsock, `/dev/net/tun`, active firewalls and whether bunk will handle them, Podman, SELinux,
 free disk, and whether the daemon is running and reachable. `--json` for scripts.
 
 Verified: both against fake command runners and fake hosts (the exact commands, idempotence, the reload being
@@ -550,12 +552,12 @@ some installations want.
 
 ## Containers on bunk networks (built, unverified: needs root)
 
-As decided in section 2: a container with `network: <bunk network>` is created with the engine's network mode `none`
+As decided in section 2: a container with `network: <bunk network>` is created with Podman's network mode `none`
 and a hostname of its instance name, and its `/etc/resolv.conf` is a file bunk writes in the instance directory
-(`nameserver <gateway>`, `search <domain>`) and bind-mounts read-only, because the engines know nothing of bunk's DNS.
-Once the engine reports it started, the manager reads its pid, asks the networks to join it
+(`nameserver <gateway>`, `search <domain>`) and bind-mounts read-only, because Podman know nothing of bunk's DNS.
+Once Podman reports it started, the manager reads its pid, asks the networks to join it
 (`Networks.AttachContainer`: a lease from the same pool as VMs, then `Host.EnsureContainerLink`), and starts the
-published ports' relays (the engine has no network to publish on, so ports go through `internal/portfwd` as for a VM).
+published ports' relays (Podman has no network to publish on, so ports go through `internal/portfwd` as for a VM).
 `SysHost` creates a veth pair, moves one end into `/proc/<pid>/ns/net`, enslaves the other to the bridge, and inside the
 namespace (through a netlink handle opened there, so no daemon thread ever changes namespace) names it `eth0`, gives it
 the address, brings it and `lo` up and adds the default route via the bridge's address. The pair dies with the
@@ -564,12 +566,12 @@ container's namespace, so there is nothing to clean up; the lease stays until th
 A daemon that starts finds containers that kept running: `Reattach` repeats the join for each running container on a
 bunk network (the same address; the host end is only re-enslaved to the bridge, which may be new) and reopens the relays. A
 failed join kills the container and fails the start rather than leaving it running without a network. The container
-manager sees the engine's `die` event and closes the relays. Only nat networks work: on a bridged one bunk assigns no
+manager sees Podman's `die` event and closes the relays. Only nat networks work: on a bridged one bunk assigns no
 addresses. Changing `network` recreates the container at its next start.
 
 Known gap: the container's process starts a moment before its interface appears, as the section 2 trade-off says; an
 image whose first act is a network call without a retry can fail there. **Verified:** the Manager against a fake
-networks implementation and the fake engine (create options, resolv file, pid and MAC handed over, ports relayed,
+networks implementation and the fake Podman (create options, resolv file, pid and MAC handed over, ports relayed,
 failure handling, release, reattach, recreate on change) and the network layer against a fake host. **Not verified:**
 `SysHost.EnsureContainerLink` itself (veth, netns, routes: it needs root and a real netns), bind-mounting over
 `/etc/resolv.conf` and `none` mode on real Podman, and the start race.
@@ -577,12 +579,12 @@ failure handling, release, reattach, recreate on change) and the network layer a
 ## Container volumes (built)
 
 `volumes: ["SOURCE:TARGET[:ro][,z|Z]"]` (`launch -v`), containers only (a VM would need virtiofs or 9p, which bunk
-does not set up). SOURCE is a clean absolute host path (a bind mount) or a volume name the engine manages and creates;
+does not set up). SOURCE is a clean absolute host path (a bind mount) or a volume name Podman manages and creates;
 TARGET is a clean absolute path other than `/` and unique among the mounts. `ro`, `rw`, `z` and `Z` are the options
-the engines share (`z`/`Z` are SELinux relabelling, needed on the AlmaLinux family). They go to the engine as
+Podman share (`z`/`Z` are SELinux relabelling, needed on the AlmaLinux family). They go to Podman as
 `HostConfig.Binds` and are part of the spec hash, so a change recreates the container at its next start. bunk does not
-check that a host path exists: Podman refuses a missing one, and the engine's message is what the user sees.
-Verified against the fake engine only.
+check that a host path exists: Podman refuses a missing one, and Podman's message is what the user sees.
+Verified against the fake Podman only.
 
 ## Published ports (built)
 
@@ -597,12 +599,12 @@ the instance's lease. It is a userspace relay and not a DNAT rule so that it wor
 traffic through the daemon and a loss of the client's address at the guest. Listening happens **before** QEMU starts so a
 taken port fails the start with nothing left behind. On **bridged** networks the guest's address is unknown, so ports are
 refused with that explanation. A daemon that takes over a running guest opens the relays again. For **containers** the
-ports go to the engine as `ExposedPorts` and `HostConfig.PortBindings` (with the loopback default filled in), and are
+ports go to Podman as `ExposedPorts` and `HostConfig.PortBindings` (with the loopback default filled in), and are
 part of the container's spec hash, so changing them recreates it at the next start.
 
 Verified: parsing and validation, the relay (TCP both ways, half close, unreachable target, bind failure binding
 nothing, close with open connections, UDP per peer), the Manager (user network arguments, relay to a "guest" on a
-loopback network, taken port, bridged refusal, takeover), the container request against the fake engine, and a real
+loopback network, taken port, bridged refusal, takeover), the container request against the fake Podman, and a real
 QEMU listening on the forwarded host port. Not verified: traffic to a real guest service, real tap networks, real Podman
 publishing.
 
@@ -640,9 +642,8 @@ daemon:
 storage:
   path: /var/lib/bunk
 
-# first socket that exists wins
-container_engines:
-  - unix:///run/podman/podman.sock
+podman:
+  socket: ""   # unix:///path; empty: /run/podman/podman.sock for root, $XDG_RUNTIME_DIR/podman/podman.sock for a user
 
 networks:
   default:
@@ -681,4 +682,4 @@ The default image sources are amd64/x86_64 only.
   qcow2 can back both VMs and microVMs. Still open: KVM timing, NIC and cloud-init in the
   guest, vsock end to end and AlmaLinux. The kernel and initrd now come from the image ("MicroVM kernels").
 - Container start ordering with daemon-plumbed networking (section 2).
-- Podman compat-API behaviour with the `internal/engine` client (see "Containers" above for what is unverified).
+- Podman's behaviour (its compatible API today) with the `internal/podman` client (see "Containers" above for what is unverified).
