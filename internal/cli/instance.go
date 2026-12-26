@@ -36,7 +36,7 @@ func (a *app) launchCmd() *cobra.Command {
 		memory, diskSize, firmware                   string
 		cpus                                         int
 		linked, microvm, autostart, noStart, agent   bool
-		container, secureBoot, tpm, wait             bool
+		container, secureBoot, tpm, wait, window     bool
 		env, ports, volumes                          []string
 	)
 	cmd := &cobra.Command{
@@ -68,6 +68,9 @@ func (a *app) launchCmd() *cobra.Command {
 			spec := instance.Spec{
 				Command: command, Env: env,
 				Name: args[0], Image: image, CPUs: cpus, Kernel: kernel, Initrd: initrd, Cmdline: cmdline, Autostart: autostart, Network: netName, Ports: ports, Volumes: volumes, Agent: agent, Firmware: firmware, SecureBoot: secureBoot, TPM: tpm,
+			}
+			if window {
+				spec.Display = instance.DisplayWindow
 			}
 			var err error
 			if memory != "" {
@@ -115,6 +118,9 @@ func (a *app) launchCmd() *cobra.Command {
 				return err
 			}
 			t.Finish(u.Result(ui.Good, spec.Name, "created"))
+			if iso != "" && !window {
+				fmt.Fprintf(a.Stderr, "hint: this installer has no screen. For a graphical one: bunk delete %s, then launch it again with --window\n", spec.Name)
+			}
 			if noStart {
 				return nil
 			}
@@ -162,6 +168,7 @@ func (a *app) launchCmd() *cobra.Command {
 	f.StringArrayVarP(&ports, "publish", "p", nil, "publish a port on the host: [HOSTIP:]HOSTPORT:GUESTPORT[/tcp|udp], e.g. 8080:80; the host address defaults to 127.0.0.1; repeatable")
 	f.StringArrayVarP(&volumes, "volume", "v", nil, "containers: mount a host path or volume, SOURCE:TARGET[:ro][,z|Z]; repeatable")
 	f.BoolVar(&secureBoot, "secure-boot", false, "boot with UEFI Secure Boot enforced (signed bootloaders and kernels only; fixed at creation)")
+	f.BoolVar(&window, "window", false, "show the VM's screen in a window on your desktop (QEMU runs as you; a full clone; fixed at creation)")
 	f.BoolVar(&tpm, "tpm", false, "give the VM a TPM 2.0, emulated by swtpm (Windows 11 needs one)")
 	f.BoolVar(&autostart, "autostart", false, "start this instance when the daemon starts")
 	f.BoolVar(&agent, "agent", false, "install the bunk guest agent through cloud-init, for 'bunk exec' (needs vhost_vsock on the host; the guest needs cloud-init and systemd)")

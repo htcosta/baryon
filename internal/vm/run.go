@@ -191,14 +191,28 @@ func (m *Manager) start(ctx context.Context, name string, load *loadSnapshot) er
 		return err
 	}
 
+	var win *windowUser // who QEMU runs as, for a VM with a window
+	if inst.Display == instance.DisplayWindow {
+		if win, err = m.windowUser(inst); err != nil {
+			return err
+		}
+	}
 	agentBin := ""
 	if inst.Agent {
 		if agentBin, err = m.checkAgent(inst.Name); err != nil {
 			return err
 		}
+		if win != nil {
+			if agentBin, err = agentCopy(dir, agentBin); err != nil {
+				return err
+			}
+		}
 	}
 	nic, addr, err := m.attach(p, inst)
 	if err != nil {
+		return err
+	}
+	if err := m.ownTap(name, nic.Tap); err != nil {
 		return err
 	}
 	if err := m.publishPorts(p, inst, &nic, addr); err != nil {
@@ -247,6 +261,7 @@ func (m *Manager) start(ctx context.Context, name string, load *loadSnapshot) er
 	}
 	spec.TPMSocket = tpmSock
 	spec.Paused = load != nil
+	spec.Window = win != nil
 	if inst.Firmware == instance.FirmwareUEFI {
 		if spec.FirmwareCode, spec.FirmwareVars, err = m.uefi(name, dir, inst.SecureBoot); err != nil {
 			return err
@@ -283,6 +298,17 @@ func (m *Manager) start(ctx context.Context, name string, load *loadSnapshot) er
 	p.cmd = exec.Command(m.cfg.QEMUBin, append(append([]string{}, m.cfg.QEMUArgs...), args...)...)
 	p.cmd.Stdout, p.cmd.Stderr = logFile, logFile
 	p.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // a ^C to the daemon must not reach the guests
+	if win != nil {
+		// Its files and sockets are the user's before QEMU starts, and it starts as them.
+		for _, root := range []string{dir, runDir} {
+			if err := giveTo(win, root, m.lchown()); err != nil {
+				return err
+			}
+		}
+		if err := m.runAs(p.cmd, win); err != nil {
+			return err
+		}
+	}
 	if err := p.cmd.Start(); err != nil {
 		return fmt.Errorf("start qemu: %w", err)
 	}
@@ -542,6 +568,9 @@ func (m *Manager) attachExtra(p *proc, name string, x instance.NIC) (qemu.NIC, e
 		m.cfg.Logf("%s: network %s, address %s", name, x.Network, att.Addr)
 	}
 	n.Tap = att.Tap
+	if err := m.ownTap(name, n.Tap); err != nil {
+		return qemu.NIC{}, err
+	}
 	return n, nil
 }
 

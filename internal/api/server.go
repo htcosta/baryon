@@ -20,6 +20,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/htcosta/bunk/internal/agent"
+	"github.com/htcosta/bunk/internal/caller"
 	"github.com/htcosta/bunk/internal/container"
 	"github.com/htcosta/bunk/internal/engine"
 	"github.com/htcosta/bunk/internal/image"
@@ -169,6 +170,9 @@ func (s *Server) guard(next http.Handler) http.Handler {
 				writeError(w, http.StatusForbidden, err)
 				return
 			}
+		}
+		if known {
+			r = r.WithContext(caller.With(r.Context(), caller.Identity{UID: cred.UID, GID: cred.GID}))
 		}
 		if r.Method != http.MethodGet {
 			s.logf("%s %s from %s", r.Method, r.URL.Path, cred)

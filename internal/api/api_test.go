@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/htcosta/bunk/internal/api/apitest"
+	"github.com/htcosta/bunk/internal/caller"
+	"github.com/htcosta/bunk/internal/instance"
 	"github.com/htcosta/bunk/internal/vm"
 )
 
@@ -388,5 +390,33 @@ func TestABadDryRunValueChangesNothing(t *testing.T) {
 		if strings.HasPrefix(call, "Update") {
 			t.Errorf("the backend was called: %v", b.CallsSnapshot())
 		}
+	}
+}
+
+// whoSpy records who the daemon says is asking when an instance is created.
+type whoSpy struct {
+	*apitest.Backend
+	id caller.Identity
+	ok bool
+}
+
+func (s *whoSpy) Create(ctx context.Context, spec instance.Spec) (*instance.Instance, error) {
+	s.id, s.ok = caller.From(ctx)
+	return s.Backend.Create(ctx, spec)
+}
+
+// A VM with a window belongs to whoever created it, which the daemon learns from the kernel and not from the request.
+func TestTheCallersIdentityFromTheSocketReachesTheBackend(t *testing.T) {
+	spy := &whoSpy{Backend: apitest.New()}
+	c, _ := serve(t, &Server{Backend: spy})
+	// a request cannot name its owner: the field does not exist for it
+	if status, out := do(t, c, "POST", "/v1/instances", `{"name":"web1","image":"debian-13","owner_uid":0}`); status != http.StatusBadRequest || !strings.Contains(out, "owner_uid") {
+		t.Fatalf("a body with an owner: %d %s", status, out)
+	}
+	if status, out := do(t, c, "POST", "/v1/instances", `{"name":"web1","image":"debian-13"}`); status != http.StatusCreated {
+		t.Fatalf("create: %d %s", status, out)
+	}
+	if !spy.ok || spy.id.UID != uint32(os.Getuid()) || spy.id.GID != uint32(os.Getgid()) {
+		t.Errorf("the backend was told %+v (known %v), want this process's %d:%d", spy.id, spy.ok, os.Getuid(), os.Getgid())
 	}
 }

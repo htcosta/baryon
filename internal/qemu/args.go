@@ -108,6 +108,11 @@ type Spec struct {
 	// Paused starts the guest stopped, to be let go with the monitor's "cont" once a snapshot has been loaded.
 	Paused bool
 
+	// Window shows the guest's screen in a window of QEMU's own (GTK), with a standard VGA and a USB tablet whose absolute pointer
+	// lines up with the host's. QEMU needs a desktop session to open it in (the caller sets WAYLAND_DISPLAY and the like). Not for
+	// microVMs, which have no graphics.
+	Window bool
+
 	QMPSocket    string // unix socket for the monitor
 	SerialSocket string // unix socket for the serial console
 	PIDFile      string // optional
@@ -186,6 +191,9 @@ func (s *Spec) Validate() error {
 	}
 
 	if s.MicroVM {
+		if s.Window {
+			add("a window is not supported on a microVM (no PCI, no graphics)")
+		}
 		if s.TPMSocket != "" {
 			add("a TPM is not supported on a microVM")
 		}
@@ -299,7 +307,7 @@ func (s *Spec) Args() ([]string, error) {
 
 	a := []string{
 		"-name", s.Name + ",process=bunk-" + s.Name,
-		"-nodefaults", "-no-user-config", "-display", "none",
+		"-nodefaults", "-no-user-config", "-display", displayArg(s),
 		"-machine", machine + ",accel=" + accel + smmArg(s),
 		"-cpu", cpu,
 		"-smp", smpArg(s),
@@ -397,6 +405,11 @@ func (s *Spec) Args() ([]string, error) {
 	for i := 0; i < s.HotplugPorts; i++ { // empty slots a disk or interface can be plugged into while the guest runs
 		a = append(a, "-device", fmt.Sprintf("pcie-root-port,id=%s,chassis=%d,slot=%d", HotplugPortID(i), 10+i, i))
 	}
+	if s.Window {
+		// The tablet reports absolute positions, so the pointer in the window lines up with the guest's without the capture
+		// and drift of a relative mouse.
+		a = append(a, "-device", "VGA", "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet,bus=xhci.0")
+	}
 	if s.VsockCID != 0 {
 		dev := "vhost-vsock-pci"
 		if s.MicroVM {
@@ -441,4 +454,13 @@ func HasVVFAT(ctx context.Context, bin string, extra ...string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// displayArg is what -display says: nothing, or a GTK window that scales the picture to its size and does not close the VM
+// when it is closed (a VM is stopped with `bunk stop`, not by a click on the corner of a window).
+func displayArg(s *Spec) string {
+	if s.Window {
+		return "gtk,show-menubar=off,zoom-to-fit=on,window-close=off"
+	}
+	return "none"
 }

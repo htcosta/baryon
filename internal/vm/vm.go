@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -76,6 +77,11 @@ type Config struct {
 	// DialAgent connects to the agent of the guest with a vsock context id. Default agent.Dial.
 	DialAgent func(ctx context.Context, cid uint32) (net.Conn, error)
 
+	// UserRuntimeRoot is where a user's desktop session keeps its sockets, below a directory named by their uid. Default /run/user.
+	UserRuntimeRoot string
+	// SetTapOwner lets a user open a tap device (the QEMU of a VM with a window runs as them). Nil leaves taps as they are.
+	SetTapOwner func(tap string, uid, gid uint32) error
+
 	// Networks connects instances to bunk networks. Nil leaves only QEMU's built-in
 	// user-mode networking, which needs no privileges.
 	Networks Networks
@@ -120,10 +126,12 @@ type Manager struct {
 	vvfatKnown bool
 	vvfat      bool
 
-	testQMPTimeout   time.Duration // tests: how long to wait for a monitor to come up
-	testNoVsock      bool          // tests: seed the agent but attach no vsock device, for hosts without vhost_vsock
-	testBeforeLaunch func() error  // tests: runs in Start just before QEMU would be launched; an error aborts the start
-	testInDelete     func()        // tests: runs in Delete once the name is marked, before anything is removed
+	testQMPTimeout   time.Duration                            // tests: how long to wait for a monitor to come up
+	testNoVsock      bool                                     // tests: seed the agent but attach no vsock device, for hosts without vhost_vsock
+	testLchown       func(path string, uid, gid int) error    // tests: instead of changing who owns a file
+	testRunAs        func(cmd *exec.Cmd, w *windowUser) error // tests: instead of making the command run as the user
+	testBeforeLaunch func() error                             // tests: runs in Start just before QEMU would be launched; an error aborts the start
+	testInDelete     func()                                   // tests: runs in Delete once the name is marked, before anything is removed
 
 	recMu sync.Mutex // serialises read-modify-write of an instance record (Update, forgetISO)
 
@@ -276,6 +284,13 @@ func (m *Manager) Create(ctx context.Context, spec instance.Spec) (*instance.Ins
 		return nil, err
 	}
 	inst := &instance.Instance{Spec: spec, MAC: mac, CreatedAt: time.Now().UTC().Truncate(time.Second), ISOAttached: spec.ISO != ""}
+	if spec.Display == instance.DisplayWindow {
+		id, err := ownerOf(ctx)
+		if err != nil {
+			return nil, err
+		}
+		inst.OwnerUID, inst.OwnerGID = id.UID, id.GID
+	}
 
 	var goldenPath string
 	if spec.Image != "" {

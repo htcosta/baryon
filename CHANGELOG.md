@@ -76,5 +76,5 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
   so in the error, instead of leaving the record behind the guest.
 - `bunk clipboard send|get NAME` moves text between the host's Wayland clipboard and a desktop guest's, through the agent and
   wl-clipboard on both sides. Nothing moves unless asked; text only, up to 1 MiB.
-- **Removed:** the graphical console (VNC, `bunk console --vnc|--web`, `launch --vnc`, `vnc: true`) and the vendored noVNC client. A QEMU window
-  is planned.
+- **Removed:** the graphical console (VNC, `bunk console --vnc|--web`, `launch --vnc`, `vnc: true`) and the vendored noVNC client. Replaced by a window of QEMU's own:
+  `launch --window` (`display: window`), whose QEMU runs as the user who made the VM, not as root.

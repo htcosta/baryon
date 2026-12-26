@@ -164,7 +164,32 @@ $B top                                       # live use of everything
 Good: each change is visible from inside the guest, and `snapshot restore` takes the guest back to the moment of the snapshot
 (a counter or an open file shows it). If `--secure-boot` is refused, `bunk doctor` says which file is missing.
 
-## 10. What to send back
+## 10. A window, and the clipboard (as your own user, in a Wayland desktop such as sway)
+
+```sh
+$B launch win1 --image debian-13 --window --agent --ssh-key ~/.ssh/id_ed25519.pub   # a VM with a window; not with sudo
+ps -o user,pid,cmd -C qemu-system-x86_64                      # the QEMU of win1 runs as YOU, not as root
+ls -ln /var/lib/bunk/instances/win1 /run/bunk/instances/win1  # its files and sockets are yours (uid and gid)
+ip -d link show | grep -A1 'tap'                              # and its tap: "tun ... user YOU"
+$B stop win1 ; $B start win1                                  # the window opens in your session; closing it does not stop the VM
+$B launch win2 --image debian-13 --window --linked            # refused: a window VM must be a full clone
+sudo $B launch win3 --image debian-13 --window                # refused: run it as yourself
+```
+
+Without a desktop session (a text login, or ssh without a graphical session) `bunk start win1` must fail saying no Wayland
+socket was found, and start nothing. The clipboard needs a guest that runs a Wayland desktop and has `wl-clipboard`:
+
+```sh
+echo hello | wl-copy ; $B clipboard send win1                 # then paste in the guest
+$B clipboard get win1 --stdout                                # what the guest copied, to look at it
+$B clipboard get win1                                         # and now it is on your clipboard
+```
+
+Look for: the window and its pointer (does the mouse line up without a grab?), the keyboard, the size of the picture when the window
+is resized, and whether `kvm`, `vhost-vsock` (the agent) and the tap work for a QEMU that is not root. Windows guests with a TPM:
+`--tpm --secure-boot` together with `--window`.
+
+## 11. What to send back
 
 For each step: worked / did not, and for failures the output and the daemon log. A failure in step 1 or 7 is the most
 likely and the most useful: those are the code that could only be written, not run.
