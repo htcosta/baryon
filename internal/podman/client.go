@@ -19,9 +19,22 @@ import (
 	"time"
 )
 
-// MinVersion is the oldest Podman bunk works with, and the only API it speaks is that Podman's own (libpod): every path below
-// starts with /libpod and is unversioned, which is the latest the server knows. See docs/podman-api.md.
+// MinVersion is the oldest Podman bunk works with, and the only API it speaks is that Podman's own (libpod). Its routes carry the
+// version in the path (/v6.2.0/libpod/containers/json): all but the ping only exist that way. bunk asks for the version it is
+// written for, the minimum, which every newer Podman still serves. See docs/podman-api.md.
 const MinVersion = "6.2.0"
+
+// libpodPath puts the version into a path of the libpod tree (/libpod/...). The ping is the one route that exists without it, and
+// is how the version is found out before any other is used.
+func libpodPath(path string) string {
+	if path == "/libpod/_ping" {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, "/libpod/"); ok {
+		return "/v" + MinVersion + "/libpod/" + rest
+	}
+	return path
+}
 
 // Errors by HTTP status.
 var (
@@ -178,7 +191,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		}
 		rd = bytes.NewReader(b)
 	}
-	u := "http://podman" + path
+	u := "http://podman" + libpodPath(path)
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}

@@ -22,10 +22,12 @@ message that names it and the minimum. Code written for 6.2 does not carry the s
 with the failure in its stream, the version-dependent shape of `Config` in inspect, `slirp4netns`, CNI, iptables).
 
 The libpod API is versioned with Podman itself: `/libpod/version` says 6.2.1, and the oldest version it accepts in a path is 4.0.0
-(`version/version.go`). A path may carry the version (`/v5.0.0/libpod/...`) or not. The handlers hardly look at it: the one place that
-does (`GetContainer`) only changes the shape of `Config` for a client that asks for a version below 5.0.0. So bunk calls
-**unversioned `/libpod/...` paths** and reads `Libpod-API-Version` and `API-Version` from `GET /libpod/_ping` to check the version
-once, at connect. (The Docker-compatible tree is a separate line, at API 1.44 in this release.)
+(`version/version.go`). **A libpod route exists only with the version in its path** (`/v6.2.0/libpod/containers/json`); the one route that
+also exists without it is `GET /libpod/_ping`. (The source was misread at first as "the version is optional": the first run against a
+real Podman answered 404 Not Found to every unversioned path.) The handlers hardly look at the version: the one place that does
+(`GetContainer`) only changes the shape of `Config` for a client that asks for a version below 5.0.0. So bunk reads
+`Libpod-API-Version` from the unversioned ping once, at connect, and then calls every route as `/v6.2.0/libpod/...`, the
+minimum it supports, which every newer Podman still serves. (The Docker-compatible tree is a separate line, at API 1.44 in this release.)
 
 ### What 6.0 changed that matters here
 From the release notes of 6.0.0: cgroups v1, iptables, CNI and the **slirp4netns** rootless network stack are gone (nftables,
@@ -108,7 +110,7 @@ real Podman in CI, in 6.2:
 
 - `quay.io/podman/stable:v6.2.1`, run privileged under the runner's Docker, with the user `podman` of that image for the
   rootless case and `podman system service --time=0 unix:///...` on a socket the test reaches through a volume;
-- the tests carry the build tag `podman`, run `podman.Connect` against that socket, and make a real container, list it, update its
+- the tests carry the build tag `integration`, run `podman.Connect` against that socket, and make a real container, list it, update its
   limits, run a command in it, kill the command, read its events and logs, and remove it.
 
 (The runners' own Podman is 4.9, which is not supported.)

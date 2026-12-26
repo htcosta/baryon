@@ -229,7 +229,17 @@ func msg(w http.ResponseWriter, status int, format string, a ...any) {
 }
 
 func (e *Server) serve(w http.ResponseWriter, r *http.Request) {
-	path, ok := strings.CutPrefix(r.URL.Path, "/libpod")
+	// Podman's libpod routes exist only with a version in the path (/v6.2.0/libpod/...), except the ping.
+	raw := r.URL.Path
+	if strings.HasPrefix(raw, "/v") {
+		if i := strings.Index(raw[1:], "/"); i > 0 {
+			raw = raw[1+i:]
+		}
+	} else if raw != "/libpod/_ping" {
+		http.NotFound(w, r) // what Podman answers for a route that is not there: plain text
+		return
+	}
+	path, ok := strings.CutPrefix(raw, "/libpod")
 	if !ok {
 		msg(w, 404, "page not found: %s (bunk must use the libpod API)", r.URL.Path)
 		return

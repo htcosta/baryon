@@ -57,7 +57,7 @@ func (c *Client) StartExec(ctx context.Context, container string, o ExecOptions)
 		return nil, fmt.Errorf("Podman at %s: %w", c.socket, err)
 	}
 	payload, _ := json.Marshal(map[string]any{"Detach": false, "Tty": o.TTY})
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://podman/libpod/exec/"+created.ID+"/start", bytes.NewReader(payload))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://podman"+libpodPath("/libpod/exec/"+created.ID+"/start"), bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "tcp")

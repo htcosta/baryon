@@ -604,7 +604,7 @@ func TestCreateSendsPodmansSpecGenerator(t *testing.T) {
 		Ports: []PortBinding{{HostIP: "127.0.0.1", HostPort: 8080, ContainerPort: 80, Proto: "tcp"}},
 		Binds: []string{"/srv/site:/usr/share/nginx/html:ro,Z", "data:/var/lib/data"},
 	})
-	if err != nil || id != "abc123" || path != "/libpod/containers/create" {
+	if err != nil || id != "abc123" || path != "/v6.2.0/libpod/containers/create" {
 		t.Fatalf("id %q, path %q, err %v", id, path, err)
 	}
 	want := map[string]string{ // each value is JSON, compared as data, so key order does not matter
