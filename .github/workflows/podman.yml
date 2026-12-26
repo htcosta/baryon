@@ -50,8 +50,19 @@ jobs:
           chmod 777 "$RUNNER_TEMP/psock" "$RUNNER_TEMP/tmp"
           user=
           [ "$MODE" = rootful ] && user="--user root"
+          # The image's containers.conf is made for running inside a container and turns cgroups off, where no limit can be set or
+          # changed (crun: "cannot set limits without cgroups"). Rootful gets them back; a rootless user has no delegated cgroup in
+          # a container, so there the live update of limits is left out of the test (BUNK_ITEST_NO_CGROUPS) and stays a thing to try
+          # on a real desktop (docs/host-testing.md).
+          cgroups=
+          if [ "$MODE" = rootful ]; then
+            printf '[containers]\ncgroups = "enabled"\n' > "$RUNNER_TEMP/itest-containers.conf"
+            cgroups="-e CONTAINERS_CONF_OVERRIDE=/etc/itest-containers.conf -v $RUNNER_TEMP/itest-containers.conf:/etc/itest-containers.conf:ro"
+          else
+            echo "BUNK_ITEST_NO_CGROUPS=1" >> "$GITHUB_ENV"
+          fi
           # shellcheck disable=SC2086
-          docker run -d --name podman --privileged $user \
+          docker run -d --name podman --privileged $user $cgroups \
             -v "$RUNNER_TEMP/psock:/run/psock" -v "$RUNNER_TEMP/tmp:$RUNNER_TEMP/tmp" \
             "$PODMAN_IMAGE" podman system service --time=0 unix:///run/psock/podman.sock
           for _ in $(seq 60); do [ -S "$RUNNER_TEMP/psock/podman.sock" ] && break; sleep 1; done

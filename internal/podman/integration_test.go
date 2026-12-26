@@ -120,11 +120,17 @@ func TestRealPodmanPullInspectLimitsAndRemove(t *testing.T) {
 	if err := c.Start(realCtx(t), id); err != nil { // already running: not an error
 		t.Errorf("a second start: %v", err)
 	}
-	if err := c.UpdateLimits(realCtx(t), id, 192<<20, 750_000_000); err != nil {
-		t.Fatalf("update (running): %v", err)
+	memory, nanoCPUs := int64(256<<20), int64(1_000_000_000) // what the update of the stopped container set
+	if os.Getenv("BUNK_ITEST_NO_CGROUPS") != "" {
+		t.Log("no cgroups for this Podman (a rootless user in a container): the live update is not tried")
+	} else {
+		if err := c.UpdateLimits(realCtx(t), id, 192<<20, 750_000_000); err != nil {
+			t.Fatalf("update (running): %v", err)
+		}
+		memory, nanoCPUs = 192<<20, 750_000_000
 	}
 	ct, _ = c.Inspect(realCtx(t), id)
-	if !ct.State.Running || ct.State.Pid <= 0 || ct.HostConfig.Memory != 192<<20 || ct.HostConfig.NanoCpus != 750_000_000 {
+	if !ct.State.Running || ct.State.Pid <= 0 || ct.HostConfig.Memory != memory || ct.HostConfig.NanoCpus != nanoCPUs {
 		t.Errorf("running: %+v memory %d nano cpus %d", ct.State, ct.HostConfig.Memory, ct.HostConfig.NanoCpus)
 	}
 	if want := fmt.Sprintf("/proc/%d/ns/net", ct.State.Pid); ct.NetworkSettings.SandboxKey != want {
