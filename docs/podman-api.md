@@ -10,11 +10,13 @@ and the list of what a real Podman has to confirm.
 | Where | Podman | Source |
 |---|---|---|
 | quarkos (`fedora-bootc:45`) | **6.2.1** | `podman.spec` of Fedora's `f45` branch |
-| Fedora 44 | 5.8.11 | `f44` branch |
-| Ubuntu 24.04 (GitHub's runners) | 4.9.x | too old: not supported |
-| latest upstream (2026-11-24) | 6.2.1, and 5.8.11 maintained | GitHub releases |
+| Fedora 44 | 5.8.11 | `f44` branch: **not supported** |
+| Ubuntu 24.04 (GitHub's runners) | 4.9.x | **not supported** |
+| latest upstream (2026-11-24) | 6.2.1 (and 5.8.11, maintained) | GitHub releases |
 
-**Supported: Podman 5.8 and 6.2.** Older is refused with a message that names the version.
+**Supported: Podman 6.2 and later, nothing older.** `podman.Connect` reads the version from the ping and refuses an older Podman with a
+message that names it and the minimum. Code written for 6.2 does not carry the shims older Podman needed (the pull that answered 200
+with the failure in its stream, the version-dependent shape of `Config` in inspect, `slirp4netns`, CNI, iptables).
 
 The libpod API is versioned with Podman itself: `/libpod/version` says 6.2.1, and the oldest version it accepts in a path is 4.0.0
 (`version/version.go`). A path may carry the version (`/v5.0.0/libpod/...`) or not. The handlers hardly look at it: the one place that
@@ -26,7 +28,7 @@ once, at connect. (The Docker-compatible tree is a separate line, at API 1.44 in
 From the release notes of 6.0.0: cgroups v1, iptables, CNI and the **slirp4netns** rootless network stack are gone (nftables,
 Netavark and **pasta** only); network isolation between container networks is on by default; `MemorySwappiness` in inspect is `null`
 when not set; every API request that takes a JSON body now accepts an empty one; the libpod pull endpoint returns real error
-statuses (it used to answer 200 and put the failure in the stream, so bunk reads both); the libpod update endpoint stopped clearing
+statuses (it used to answer 200 and put the failure in the stream; bunk relies on the status); the libpod update endpoint stopped clearing
 rlimits it was not told about. 6.0 also needs matching Buildah, Skopeo, Netavark and Aardvark, which is the distribution's business.
 
 ## Why the native API
@@ -44,7 +46,7 @@ differences are small and listed below.
 |---|---|---|
 | connect | `GET /libpod/_ping`, `GET /libpod/version` | headers `Libpod-API-Version`; the version body names the platform `Podman Engine`, which is what bunk checks to refuse Docker |
 | image present? | `GET /libpod/images/{name}/exists` | 204 / 404 |
-| pull | `POST /libpod/images/pull?reference=REF&policy=missing&quiet=true` | the default policy is `always`, so bunk sets `missing`; with `quiet` the answer is one object `{Images, ID}`; without it, a stream of `{Stream, Error, Images, ID}` lines; errors are HTTP errors since 6.x, in the stream before; `reference` must be a registry reference (`utils.IsRegistryReference`) |
+| pull | `POST /libpod/images/pull?reference=REF&policy=missing&quiet=true` | the default policy is `always`, so bunk sets `missing`; with `quiet` the answer is one object `{Images, ID}`; without it, a stream of `{Stream, Error, Images, ID}` lines; errors are HTTP errors; `reference` must be a registry reference (`utils.IsRegistryReference`) |
 | create | `POST /libpod/containers/create`, body `SpecGenerator` | 201 `{Id, Warnings}`; 404 no such image; 409 name taken |
 | start | `POST /libpod/containers/{name}/start` | 204; **304** when already running |
 | stop | `POST /libpod/containers/{name}/stop?timeout=N` | 204; **304** when already stopped |
@@ -89,7 +91,7 @@ namespace). So the helper opens `/proc/<pid>/ns/net` after checking that the pro
 Podman does with this is the first thing to prove.
 
 ## What a real Podman has to confirm
-1. Every field name above, against a real 5.8 and 6.2 (the list comes from the source, not from running anything).
+1. Every field name above, against a real 6.2 (the list comes from the source, not from running anything).
 2. The shape of `events` for a container start, stop and crash, and the exit code attribute.
 3. That `update` changes the limits of a stopped and of a running container, and that `inspect` then shows them in `HostConfig`.
 4. The hijack of `exec/{id}/start` and the frames it carries, with and without a terminal; `exec/{id}/kill` for a command that ignores a
@@ -99,11 +101,11 @@ Podman does with this is the first thing to prove.
 
 ## Testing it
 The unit tests use `podmantest`, a fake that must now speak the libpod shapes above. That proves bunk's half only. The other half is a
-real Podman in CI, in the two versions:
+real Podman in CI, in 6.2:
 
-- `quay.io/podman/stable:v6.2.1` and `:v5.8.11`, run privileged under the runner's Docker, with the user `podman` of that image for the
+- `quay.io/podman/stable:v6.2.1`, run privileged under the runner's Docker, with the user `podman` of that image for the
   rootless case and `podman system service --time=0 unix:///...` on a socket the test reaches through a volume;
 - the tests carry the build tag `podman`, run `podman.Connect` against that socket, and make a real container, list it, update its
   limits, run a command in it, kill the command, read its events and logs, and remove it.
 
-(The runners' own Podman is 4.9.)
+(The runners' own Podman is 4.9, which is not supported.)
