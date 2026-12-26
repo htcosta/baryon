@@ -609,7 +609,7 @@ func TestCreateSendsPodmansSpecGenerator(t *testing.T) {
 	}
 	want := map[string]string{ // each value is JSON, compared as data, so key order does not matter
 		"name": `"web1"`, "hostname": `"web1"`, "image": `"docker.io/library/nginx:1.27"`, "command": `["sleep","60"]`,
-		"env": `{"A":"z","C":"d=e"}`, "labels": `{"bunk.managed":"true"}`, "work_dir": `"/srv"`, "netns": `{"nsmode":"none"}`,
+		"env": `{"A":"z","C":"d=e"}`, "labels": `{"bunk.managed":"true"}`, "work_dir": `"/srv"`, "netns": `{"nsmode":"none"}`, "utsns": `{"nsmode":"private"}`,
 		"portmappings":    `[{"host_ip":"127.0.0.1","host_port":8080,"container_port":80,"range":1,"protocol":"tcp"}]`,
 		"mounts":          `[{"destination":"/usr/share/nginx/html","type":"bind","source":"/srv/site","options":["rbind","ro","Z"]}]`,
 		"volumes":         `[{"Name":"data","Dest":"/var/lib/data"}]`,

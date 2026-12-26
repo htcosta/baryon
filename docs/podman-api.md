@@ -78,6 +78,7 @@ Field names are the JSON tags of `pkg/specgen/specgen.go`. The ones bunk sets:
 | env | `env` | a **map**, not Docker's `KEY=value` list |
 | labels | `labels` | `bunk.managed`, `bunk.instance`, `bunk.spec` |
 | no network of Podman's | `netns: {"nsmode": "none"}` | what a container on a bunk network gets: a loopback only; its address comes from the bunk helper |
+| own hostname | `utsns: {"nsmode": "private"}` | always set: a hostname cannot be set in the host's UTS namespace, and the default comes from the host's `containers.conf` (the official Podman image says `host`) |
 | Podman's own network | `netns` left out | the default: Netavark bridge for root, **pasta** for a user |
 | published ports | `portmappings: [{"host_ip","host_port","container_port","protocol"}]` | |
 | bind mounts | `mounts: [{"destination","type":"bind","source","options":[...]}]` | the SELinux relabel is an option (`z`, `Z`) |

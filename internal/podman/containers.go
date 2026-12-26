@@ -50,6 +50,7 @@ type specGenerator struct {
 	Labels         map[string]string `json:"labels,omitempty"`
 	WorkDir        string            `json:"work_dir,omitempty"`
 	NetNS          *namespace        `json:"netns,omitempty"`
+	UtsNS          *namespace        `json:"utsns,omitempty"`
 	PortMappings   []portMapping     `json:"portmappings,omitempty"`
 	Mounts         []ociMount        `json:"mounts,omitempty"`
 	Volumes        []namedVolume     `json:"volumes,omitempty"`
@@ -152,7 +153,9 @@ func mountFor(bind string) (bm *ociMount, nv *namedVolume, err error) {
 
 // Create makes a container (it does not start it) and returns its id.
 func (c *Client) Create(ctx context.Context, o CreateOptions) (string, error) {
-	b := specGenerator{Name: o.Name, Hostname: o.Hostname, Image: o.Image, Command: o.Cmd, Labels: o.Labels, WorkDir: o.WorkingDir}
+	// The hostname needs a UTS namespace of its own, and the default is the host's containers.conf's to give (the official Podman image
+	// sets "host"): bunk asks for what it relies on.
+	b := specGenerator{Name: o.Name, Hostname: o.Hostname, Image: o.Image, Command: o.Cmd, Labels: o.Labels, WorkDir: o.WorkingDir, UtsNS: &namespace{NSMode: "private"}}
 	if b.Hostname == "" {
 		b.Hostname = o.Name
 	}
