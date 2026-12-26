@@ -14,7 +14,7 @@ and the list of what a real Podman has to confirm.
 | Ubuntu 24.04 (GitHub's runners) | 4.9.x | **not supported** |
 | latest upstream (2026-11-24) | 6.2.1 (and 5.8.11, maintained) | GitHub releases |
 
-**Supported: Podman 6.2 and later, nothing older.** `podman.Connect` reads the version from the ping and refuses an older Podman with a
+**Supported: Podman 6.2 and later, nothing older.** `podman.Connect` reads `Libpod-API-Version` from the ping and refuses an older Podman with a
 message that names it and the minimum. Code written for 6.2 does not carry the shims older Podman needed (the pull that answered 200
 with the failure in its stream, the version-dependent shape of `Config` in inspect, `slirp4netns`, CNI, iptables).
 
@@ -44,7 +44,7 @@ differences are small and listed below.
 
 | bunk does | Request | Notes (all from `v6.2.1`) |
 |---|---|---|
-| connect | `GET /libpod/_ping`, `GET /libpod/version` | headers `Libpod-API-Version`; the version body names the platform `Podman Engine`, which is what bunk checks to refuse Docker |
+| connect | `GET /libpod/_ping`, `GET /libpod/version` | only a Podman sends the header `Libpod-API-Version` (its own version, `6.2.1`), which is how bunk tells Podman from Docker and checks the minimum; the version body's top-level `Version` is for messages (its `Platform.Name` is `linux/amd64/fedora-45`, not Podman's name; `Components[0].Name` is `Podman Engine`) |
 | image present? | `GET /libpod/images/{name}/exists` | 204 / 404 |
 | pull | `POST /libpod/images/pull?reference=REF&policy=missing&quiet=true` | the default policy is `always`, so bunk sets `missing`; with `quiet` the answer is one object `{Images, ID}`; without it, a stream of `{Stream, Error, Images, ID}` lines; errors are HTTP errors; `reference` must be a registry reference (`utils.IsRegistryReference`) |
 | create | `POST /libpod/containers/create`, body `SpecGenerator` | 201 `{Id, Warnings}`; 404 no such image; 409 name taken |
