@@ -227,6 +227,18 @@ in the guest's `/etc/passwd` and `/etc/group`; HOME, USER, LOGNAME and SHELL fol
 supplementary groups apply) and only accepts connections from the host. See
 `docs/design.md` for the protocol.
 
+## Clipboard
+
+`bunk clipboard send NAME` puts the text on your clipboard (the host's Wayland clipboard) on the guest's, and
+`bunk clipboard get NAME` brings the guest's here (`--stdout` prints it instead, to look at it first). It runs
+`wl-paste` and `wl-copy` (package wl-clipboard) on both sides: here, and in the guest through the agent, as the guest user whose
+desktop session holds the clipboard (`--user`, by default the image's login user; the session is found by its
+Wayland socket in `/run/user/UID`, or in `--runtime-dir`). Nothing moves unless you ask, so a guest cannot change what you
+paste on the host by itself, and it is text only (UTF-8, up to 1 MiB). Bind them to keys, for example in sway:
+`bindsym $mod+Shift+c exec bunk clipboard get web1`. It needs the agent (`launch --agent`) and a guest that runs a Wayland
+desktop with the wlroots data-control protocol (sway does). Not verified yet on a real guest: only against stand-ins for
+`wl-copy` and `wl-paste`.
+
 ## Containers
 
 `kind: container` instances run on the host's **Podman or Docker** (the first socket in `container_engines`

@@ -75,3 +75,5 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
   bound, and a fast console no longer costs a copy of its history for every chunk.
 - `bunk set` on a running VM that fails half-way (CPUs hot-added, then the memory step fails) records what did take effect, and says
   so in the error, instead of leaving the record behind the guest.
+- `bunk clipboard send|get NAME` moves text between the host's Wayland clipboard and a desktop guest's, through the agent and
+  wl-clipboard on both sides. Nothing moves unless asked; text only, up to 1 MiB.

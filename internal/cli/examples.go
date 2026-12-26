@@ -23,6 +23,10 @@ var recipes = []struct {
 		"bunk exec --wait 5m web2 uname -a   # the first boot installs the agent",
 		"bunk exec web2                      # a login shell; exit with 'exit'",
 	}},
+	{"Copy and paste between the host and a desktop guest", []string{
+		"bunk clipboard send web2            # your clipboard's text is now on the guest's",
+		"bunk clipboard get web2             # and the other way round (--stdout to look first)",
+	}},
 	{"A container", []string{
 		"bunk launch db1 --container --image docker.io/library/postgres:17 -e POSTGRES_PASSWORD=x -p 5432:5432",
 		"bunk logs -f db1",
