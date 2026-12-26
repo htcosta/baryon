@@ -48,7 +48,9 @@ jobs:
           # the socket, and a directory both sides see at the same path, for the host paths the tests bind
           mkdir -p "$RUNNER_TEMP/psock" "$RUNNER_TEMP/tmp"
           chmod 777 "$RUNNER_TEMP/psock" "$RUNNER_TEMP/tmp"
-          user=
+          # The image runs as root unless told otherwise; the rootless job must say --user podman (the image's own user), and the test
+          # of the root helper checks that the container's init process is not root's.
+          user="--user podman"
           [ "$MODE" = rootful ] && user="--user root"
           # The image's containers.conf is made for running inside a container and turns cgroups off, where no limit can be set or
           # changed (crun: "cannot set limits without cgroups"). Rootful gets them back; a rootless user has no delegated cgroup in
@@ -60,6 +62,10 @@ jobs:
             cgroups="-e CONTAINERS_CONF_OVERRIDE=/etc/itest-containers.conf -v $RUNNER_TEMP/itest-containers.conf:/etc/itest-containers.conf:ro"
           else
             echo "BUNK_ITEST_NO_CGROUPS=1" >> "$GITHUB_ENV"
+            echo "BUNK_ITEST_ROOTLESS=1" >> "$GITHUB_ENV"
+            # Ubuntu 24.04 lets AppArmor refuse the user namespace a rootless Podman starts in ("failed to reexec: Permission denied");
+            # only this runner is changed, for this job.
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
           # shellcheck disable=SC2086
           docker run -d --name podman --privileged $user $cgroups \
@@ -72,7 +78,17 @@ jobs:
         env:
           BUNK_PODMAN_SOCKET: unix://${{ runner.temp }}/psock/podman.sock
           TMPDIR: ${{ runner.temp }}/tmp
-        run: mise exec -- go test -tags integration -count=1 -v -run TestRealPodman ./internal/podman
+        run: mise exec -- go test -tags integration -count=1 -v -run 'TestRealPodman(Pull|Logs|Exec)' ./internal/podman
+      - name: A container of Podman linked to a bridge by root
+        # what the private segment of the user-mode design stands on: root enters the network namespace of a (rootless) container
+        # The test runs as root inside the container that holds Podman, next to a Podman that may be a user's: one pid namespace, so the
+        # pid Podman reports is the one the test sees in /proc, as a root helper beside a user's Podman would see it.
+        run: |
+          CGO_ENABLED=0 mise exec -- go test -c -tags integration -o "$RUNNER_TEMP/podman.test" ./internal/podman
+          docker cp "$RUNNER_TEMP/podman.test" podman:/tmp/podman.test
+          docker exec --user root -e BUNK_PODMAN_SOCKET=unix:///run/psock/podman.sock -e BUNK_ITEST_SHARED_PIDNS=1 \
+            -e BUNK_ITEST_ROOTLESS="${BUNK_ITEST_ROOTLESS:-}" -e TMPDIR=/tmp \
+            podman /tmp/podman.test -test.count=1 -test.v -test.run TestRealPodmanContainerLink
       - name: What Podman said
         if: always()
         run: |
