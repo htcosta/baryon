@@ -97,22 +97,30 @@ Podman does with this is the first thing to prove.
 
 ## What a real Podman confirmed, and what is still open
 Run against Podman 6.2.1 in CI (`.github/workflows/podman.yml`, rootful and rootless), the first runs found three things the source had
-not said, all fixed:
+not said, all fixed. (Those first runs said "rootful and rootless" and were rootful twice: the official image runs as root unless it is
+given `--user podman`. A check that the container's init process is not root's in the rootless job found it, and the job is rootless
+now: the init process of the container is uid 1000. A rootless Podman also needs Ubuntu 24.04's AppArmor to allow user namespaces,
+`kernel.apparmor_restrict_unprivileged_userns=0` on the runner.)
 
 1. **A libpod route exists only with a version in the path** (`/v6.2.0/libpod/...`); only the ping also exists without.
 2. **A taken container name is a 500**, not a 409.
 3. **The default namespaces come from the host's `containers.conf`**: the official image says `utsns="host"`, where a hostname is refused,
    and `cgroups="disabled"`, where no limit can be set. bunk now asks for a private UTS namespace itself.
 
-Confirmed, rootful and rootless: connect and version, image exists and pull (`policy=missing`), create from the SpecGenerator
+Confirmed, rootful and (truly) rootless: connect and version, image exists and pull (`policy=missing`), create from the SpecGenerator
 (env, labels, limits, bind and named-volume mounts, `netns none`), inspect, start/stop (already running/stopped are not errors), remove,
 list by label, update of a stopped container, events (`died` with `containerExitCode`), logs split into stdout and stderr, exec with
 separate streams and exit code, and **exec kill**, with the exit code `128+15`. Confirmed rootful only: the update of a *running*
 container (a rootless user has no cgroup in a CI container) and `stats`.
 
+**Confirmed for the private segment: root can put a container of a rootless Podman on a bunk bridge.** For a container made with
+`netns none`, `NetworkSettings.SandboxKey` is `/proc/<pid>/ns/net` of its init process, `State.Pid` is that pid in the pid namespace
+of Podman, and `SysHost.EnsureContainerLink` run as root (the real netlink code, as the helper would) enters it, whether the init
+process is root's or the user's (uid 1000), makes the veth, and the container itself then shows `eth0` with the address, the MAC and
+the default route; a second call, as after a daemon restart, only reconnects it (`TestRealPodmanContainerLink`, run as root in the
+container beside Podman). The helper's own business remains: to check that the process belongs to the caller before it enters.
+
 Still open, to be tried where it can be:
-- `NetworkSettings.SandboxKey` has the expected form `/proc/<pid>/ns/net`, but whether the helper can enter it from outside (rootless
-  above all) is not tried: Podman runs in a container of its own in CI, and the pid is not the runner's.
 - The update of a running container, and `stats`, for a rootless user with real cgroups (a desktop session).
 - Rootless: ports below 1024, SELinux labels on binds in the user's home.
 
