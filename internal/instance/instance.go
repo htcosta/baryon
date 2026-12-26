@@ -87,10 +87,6 @@ type Spec struct {
 	// cloud-init and systemd; other guests can run `bunk agent` themselves.
 	Agent bool `yaml:"agent,omitempty" json:"agent,omitempty"`
 
-	// RemovedVNC is the `vnc: true` of a record or a manifest from before the graphical console (VNC and noVNC) was removed.
-	// A stored record still loads (the store clears it); a manifest that sets it is refused, saying why.
-	RemovedVNC bool `yaml:"vnc,omitempty" json:"-"`
-
 	// Firmware is how a VM boots: "uefi" or "bios". Left out, a new VM gets UEFI when this host has it,
 	// else BIOS, and the choice is recorded: it cannot change later, as the installed system depends
 	// on it. Instances stored before this field existed boot with BIOS. Not for microVMs (direct kernel
@@ -187,9 +183,6 @@ func (s Spec) Validate() error {
 	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
 	errs = append(errs, validatePorts(s.Ports)...)
 	validateHardware(s, add)
-	if s.RemovedVNC {
-		add("vnc was removed: the graphical console (VNC and noVNC) no longer exists")
-	}
 
 	if !ValidName(s.Name) {
 		add("name %q must match %s", s.Name, nameRe)

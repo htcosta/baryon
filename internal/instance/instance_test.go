@@ -387,29 +387,6 @@ func TestAnISOInstallGetsADefaultDisk(t *testing.T) {
 	}
 }
 
-// vnc: true no longer means anything. A manifest that says it is told so, and a stored record that has it still loads.
-func TestTheRemovedVNCFieldIsRefusedInAManifestAndToleratedInAStoredRecord(t *testing.T) {
-	s := validVM()
-	s.RemovedVNC = true
-	if err := s.WithDefaults().Validate(); err == nil || !strings.Contains(err.Error(), "vnc was removed") {
-		t.Errorf("a spec with vnc: %v", err)
-	}
-	st := &Store{Root: t.TempDir()}
-	if err := st.Create(newInstance("old1")); err != nil {
-		t.Fatal(err)
-	}
-	dir, _ := st.Dir("old1")
-	p := filepath.Join(dir, specFile)
-	b, _ := os.ReadFile(p)
-	if err := os.WriteFile(p, append(b, []byte("vnc: true\n")...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err := st.Get("old1")
-	if err != nil || got.RemovedVNC {
-		t.Fatalf("a record with vnc: true: %v (flag %v)", err, got != nil && got.RemovedVNC)
-	}
-}
-
 func TestHeadroomSettingsAreValidated(t *testing.T) {
 	vmSpec := func(mut func(*Spec)) error {
 		s := Spec{Name: "web", Image: "debian-13", CPUs: 4, Memory: 4 * GiB}.WithDefaults()

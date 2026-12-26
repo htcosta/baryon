@@ -347,7 +347,6 @@ on a loopback port. It was removed. The web part put an HTTP and WebSocket serve
 and carried a vendored JavaScript client to keep up to date, to serve a developer's own workstation. What replaces it is
 smaller: the window that QEMU itself draws (`-display gtk`, which quarkos already ships), with the guest's clipboard moved by
 `bunk clipboard send|get` through the agent. Until that is built, a VM has no screen: use the serial console, `bunk exec` or ssh.
-`vnc: true` in a manifest is refused with a message saying so, and a stored record that has it still loads.
 
 ## Firmware (UEFI) (built)
 

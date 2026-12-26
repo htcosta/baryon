@@ -119,7 +119,6 @@ func (s *Store) Get(name string) (*Instance, error) {
 	if i.Name != name {
 		return nil, fmt.Errorf("%s: name %q does not match its directory", filepath.Join(dir, specFile), i.Name)
 	}
-	i.RemovedVNC = false // a record from before the graphical console was removed still loads; the flag is not written again
 	return &i, nil
 }
 
