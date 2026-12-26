@@ -55,6 +55,11 @@ const points = [
     </header>
 
     <main>
+      <p class="warning" role="note">
+        <strong>bunk is still in development and is not ready for use.</strong> Commands and formats change without notice, and parts
+        of it have never run on a real host.
+      </p>
+
       <section class="hero">
         <h1>bunk</h1>
         <p class="lead">VMs, microVMs and containers on one host.</p>
@@ -91,7 +96,7 @@ const points = [
       </section>
 
       <section class="status" aria-labelledby="status-h">
-        <h2 id="status-h">Early development</h2>
+        <h2 id="status-h">Early development, not ready for use</h2>
         <p>
           VMs and microVMs on one host work and are tested against real QEMU. The parts that need root, KVM or a real container
           engine have had little real-host testing so far. The daemon runs as root: members of the <code>bunk</code> group are as

@@ -100,7 +100,7 @@ func numeric(s string) (uint32, bool) {
 
 // resolveUser turns USER[:GROUP] into an identity using the guest's passwd and group files. Without
 // an explicit group the user's primary group and the groups that list the user as a member apply; with
-// one, only that group does (the same as docker and incus).
+// one, only that group does (the same as docker).
 func resolveUser(spec, passwd, group string) (*identity, error) {
 	userPart, groupPart, hasGroup := strings.Cut(spec, ":")
 	entries := readPasswd(passwd)

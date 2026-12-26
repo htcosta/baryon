@@ -8,10 +8,15 @@
 <p align="center"><strong>VMs, microVMs and containers on one host.</strong><br>
 One Go binary, a declarative YAML format and a daemon that keeps everything running.</p>
 
+> [!WARNING]
+> **bunk is still in development and is not ready for use.** Commands, the configuration and the manifest format change without
+> notice, there are bugs, and parts of it have never run on a real host (see [docs/host-testing.md](docs/host-testing.md)). The
+> daemon runs as root and manages disks and networks. Do not use it for anything you cannot afford to lose.
+
 ---
 
-bunk manages virtual machines, microVMs and containers on a single Linux host from one program, with an
-[incus](https://linuxcontainers.org/incus/)-style command line and declarative YAML resources on top. It drives QEMU
+bunk manages virtual machines, microVMs and containers on a single Linux host from one program, with a
+simple command line and declarative YAML resources on top. It drives QEMU
 directly through QMP (no libvirt), runs the networks, DHCP and DNS itself, and talks to Podman or Docker for containers.
 The daemon, the CLI and the guest agent are the same binary.
 
@@ -61,7 +66,7 @@ of it. The full list is in [docs/host-testing.md](docs/host-testing.md).
 
 ## Status
 
-Early development. VMs and microVMs on one host work and are tested against real QEMU. Parts that need root, KVM or a real
+Early development, **not ready for use**. VMs and microVMs on one host work and are tested against real QEMU. Parts that need root, KVM or a real
 container engine (the host network layer, vsock `exec`, Podman and Docker) have had little real-host testing so far:
 [docs/host-testing.md](docs/host-testing.md) lists what is verified.
 

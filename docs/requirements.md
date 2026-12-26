@@ -2,8 +2,8 @@
 
 Status: the starting requirements. The tool is built; `design.md` records what was decided and what is verified, and where it differs from this file.
 
-`bunk` manages VMs, microVMs and containers on a single Linux host. The CLI feels like
-`incus`, with declarative YAML resources on top. It is written in Go and ships as one
+`bunk` manages VMs, microVMs and containers on a single Linux host. It has a simple
+command line, with declarative YAML resources on top. It is written in Go and ships as one
 binary.
 
 ## 1. Scope

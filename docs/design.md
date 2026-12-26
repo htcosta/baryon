@@ -114,7 +114,6 @@ Decision: **HTTP/JSON over a unix socket, standard library `net/http`**, no gRPC
 - Typed: request/response structs live in one shared Go package used by the daemon and the CLI.
   An OpenAPI description can be generated later if external clients appear.
 - Debuggable: `curl --unix-socket /run/bunk/bunk.sock http://bunk/v1/instances`.
-- Same shape as Incus's API, which is the model for the CLI feel.
 
 Security:
 - Socket `0660`, group `bunk`; the daemon reads the caller's uid/gid with `SO_PEERCRED`, so
