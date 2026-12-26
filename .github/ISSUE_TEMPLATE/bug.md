@@ -19,7 +19,7 @@ bunk ...
 - `bunk version --long`:
 - Distribution and kernel (`uname -r`):
 - QEMU (`qemu-system-x86_64 --version`):
-- Container engine, if relevant:
+- Podman version, if relevant:
 - `bunk doctor` output:
 
 ## Logs

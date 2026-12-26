@@ -67,7 +67,7 @@ of it. The full list is in [docs/host-testing.md](docs/host-testing.md).
 ## Status
 
 Early development, **not ready for use**. VMs and microVMs on one host work and are tested against real QEMU. Parts that need root, KVM or a real
-container engine (the host network layer, vsock `exec`, Podman) have had little real-host testing so far:
+Podman (the host network layer, vsock `exec`, Podman) have had little real-host testing so far:
 [docs/host-testing.md](docs/host-testing.md) lists what is verified.
 
 ## Security

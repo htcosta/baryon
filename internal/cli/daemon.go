@@ -118,7 +118,7 @@ func (a *app) daemonCmd() *cobra.Command {
 				Logf:        logger.Printf,
 			})
 
-			containers := container.New(container.Config{StopGrace: cfg.Daemon.StopTimeout, StorageRoot: cfg.Storage.Path, Engines: cfg.ContainerEngines, Networks: nets, Logf: logger.Printf})
+			containers := container.New(container.Config{StopGrace: cfg.Daemon.StopTimeout, StorageRoot: cfg.Storage.Path, Socket: cfg.Podman.Socket, Networks: nets, Logf: logger.Printf})
 			router := &backend.Router{VMs: mgr, Containers: containers, Store: &instance.Store{Root: cfg.Storage.Path}, Nets: nets, Logf: logger.Printf, KeepVMs: cfg.Daemon.KeepInstances}
 
 			l, err := api.Listen(cfg.Daemon.Socket, cfg.Daemon.Group)

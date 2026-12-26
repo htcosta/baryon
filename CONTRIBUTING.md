@@ -27,7 +27,7 @@ environment variables they need.
 - A command that prints goes through `internal/ui` and follows [docs/cli-design.md](docs/cli-design.md). A new command is in
   a help group (a test checks).
 - Say in the description what you verified and what you could not (for example "needs a KVM host"). Parts that need root,
-  KVM or a real container engine are marked as unverified in [docs/host-testing.md](docs/host-testing.md) until someone runs them.
+  KVM or a real Podman are marked as unverified in [docs/host-testing.md](docs/host-testing.md) until someone runs them.
 - Update [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
 
 ## The site

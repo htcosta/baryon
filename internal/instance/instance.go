@@ -33,9 +33,9 @@ const (
 	DisplayWindow = "window" // QEMU's own window (GTK) in the desktop session of the user who made the VM, run as that user
 )
 
-// NetworkEngine is the container network that is the engine's own default: how a container is
+// NetworkPodman is the container network that is Podman's own default: how a container is
 // connected until bunk networks can be joined by containers.
-const NetworkEngine = "engine"
+const NetworkPodman = "podman"
 
 // Clone says how a disk is made from its golden image.
 type Clone string
@@ -114,13 +114,13 @@ type Spec struct {
 	// Ports publishes ports of the instance on the host: [HOSTIP:]HOSTPORT:GUESTPORT[/tcp|udp], e.g.
 	// "8080:80". The host address defaults to loopback; use 0.0.0.0 to open it to the network. For a VM
 	// on the user network QEMU does the forwarding; on a bunk network the daemon proxies the traffic to
-	// the instance's address; for a container the engine publishes the port.
+	// the instance's address; for a container Podman publishes the port.
 	Ports []string `yaml:"ports,omitempty" json:"ports,omitempty"`
 
 	// Container settings; they are only for containers.
 	Command []string `yaml:"command,omitempty" json:"command,omitempty"` // replaces the image's command
 	Env     []string `yaml:"env,omitempty" json:"env,omitempty"`         // KEY=value
-	// Volumes mount host directories or engine volumes into a container: SOURCE:TARGET[:ro][,z|Z], SOURCE an
+	// Volumes mount host directories or Podman volumes into a container: SOURCE:TARGET[:ro][,z|Z], SOURCE an
 	// absolute host path or a volume name, TARGET an absolute path in the container. Only for containers.
 	Volumes []string `yaml:"volumes,omitempty" json:"volumes,omitempty"`
 
@@ -170,7 +170,7 @@ func (s Spec) WithDefaults() Spec {
 	}
 	if s.Kind == KindContainer {
 		if s.Network == "" {
-			s.Network = NetworkEngine
+			s.Network = NetworkPodman
 		}
 		return s // limits stay unset: a container is not given a VM's defaults
 	}
@@ -329,11 +329,11 @@ func (s Spec) validateContainer() []error {
 	if s.CPUs < 0 || s.CPUs > 512 {
 		add("cpus must be between 1 and 512 (or left out for no limit), got %d", s.CPUs)
 	}
-	if s.Memory != 0 && s.Memory < 6*MiB { // the smallest limit engines accept
+	if s.Memory != 0 && s.Memory < 6*MiB { // the smallest limit Podman accept
 		add("memory must be at least 6MiB (or left out for no limit), got %s", s.Memory)
 	}
-	if s.Network != NetworkEngine && (!ValidName(s.Network) || s.Network == "user") {
-		add("network %q: a container uses %q, the engine's own network, or a bunk nat network by name", s.Network, NetworkEngine)
+	if s.Network != NetworkPodman && (!ValidName(s.Network) || s.Network == "user") {
+		add("network %q: a container uses %q, Podman's own network, or a bunk nat network by name", s.Network, NetworkPodman)
 	}
 	if len(s.Command) > maxContainerArgs || len(s.Env) > maxContainerArgs {
 		add("command and env may have at most %d entries", maxContainerArgs)

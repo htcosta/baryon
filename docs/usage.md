@@ -88,7 +88,7 @@ be restored on the same disks (`--disk-only` goes back to its disks only, with t
 manifest) makes a guest port reachable on the host: `[HOSTIP:]HOSTPORT:GUESTPORT[/tcp|udp]`, with the host address
 defaulting to `127.0.0.1`, so exposing a service to the network is something you write down. A VM on the `user` network
 gets QEMU's own forwarding; a VM on a bunk NAT network gets a userspace relay in the daemon to the instance's address (no
-firewall rules, works for loopback, needs the guest's service to listen on that address); a container gets the engine's
+firewall rules, works for loopback, needs the guest's service to listen on that address); a container gets Podman's
 port publishing. A port that is taken fails the start. Not for bridged networks (bunk does not know the guest's address)
 and IPv4 only. Changing `ports` applies at the next start.
 
@@ -220,25 +220,25 @@ desktop with the wlroots data-control protocol (sway does). Not verified yet on 
 
 ## Containers
 
-`kind: container` instances run on the host's **Podman** (the first socket in `container_engines`
-that answers), through its Docker-compatible API. Docker is not supported. `--image` is an OCI image reference, `--cpus` and
+`kind: container` instances run on the host's **Podman** (`podman.socket` in the configuration; by default the system socket for root and the user's own for anybody else), through its
+API. Docker is not supported. `--image` is an OCI image reference, `--cpus` and
 `--memory` are limits (none unless given), `-e KEY=value` sets the environment and what follows `--`
 replaces the image's command. The same commands work as for VMs: `list`, `info`, `start`, `stop`, `delete`,
-`events`, `apply -f` (with `kind: container`), `exec` (through the engine, so no agent), and `bunk logs`.
-bunk keeps only the spec; the engine keeps the container, so a container keeps running when the daemon stops.
+`events`, `apply -f` (with `kind: container`), `exec` (through Podman, so no agent), and `bunk logs`.
+bunk keeps only the spec; Podman keeps the container, so a container keeps running when the daemon stops.
 An image is pulled at the first start. Changing the image, command, environment, ports, volumes or network (`apply`) recreates the
 container at its next start: what was written inside it is gone, but its **data volumes are carried over** (the anonymous volumes an
 image such as postgres declares with `VOLUME`, and your named volumes), so a database keeps its data. Changing `cpus` or `memory`
 never recreates it: the limits are set on the container that exists, running or stopped. `bunk delete` removes the container and
 its anonymous volumes; named volumes stay. bunk never replaces a container it did not make (a name clash is an error).
 
-`-v SOURCE:TARGET[:ro][,z|Z]` mounts a host directory (SOURCE an absolute path) or an engine-managed volume (SOURCE a
+`-v SOURCE:TARGET[:ro][,z|Z]` mounts a host directory (SOURCE an absolute path) or Podman-managed volume (SOURCE a
 name) into the container; `z` and `Z` relabel for SELinux hosts. `-p` publishes ports (see above). Changing either
 recreates the container at its next start.
 
-`--network NAME` puts a container on a bunk nat network instead of the engine's own: it gets an address from the same
+`--network NAME` puts a container on a bunk nat network instead of Podman's own: it gets an address from the same
 pool as VMs, resolves and is resolved by name, and its ports are published by the daemon. That needs the daemon to run as
-root, and **it has never run against a real kernel or engine**: see "Containers on bunk networks" in `docs/design.md`.
+root, and **it has never run against a real kernel or Podman**: see "Containers on bunk networks" in `docs/design.md`.
 
-Everything here has only been tested against a fake engine, not a
+Everything here has only been tested against a fake Podman, not a
 real Podman: see `docs/design.md`.

@@ -22,10 +22,10 @@ import (
 	"github.com/htcosta/bunk/internal/agent"
 	"github.com/htcosta/bunk/internal/caller"
 	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/engine"
 	"github.com/htcosta/bunk/internal/image"
 	"github.com/htcosta/bunk/internal/instance"
 	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/bunk/internal/podman"
 	"github.com/htcosta/bunk/internal/vm"
 )
 
@@ -48,7 +48,7 @@ type Backend interface {
 	Networks() []network.Status
 	Console(name string, history bool) (vm.ConsoleViewer, error)
 	DialAgent(ctx context.Context, name string, wait time.Duration) (net.Conn, error)
-	Logs(ctx context.Context, name string, o engine.LogsOptions, stdout, stderr io.Writer) error
+	Logs(ctx context.Context, name string, o podman.LogsOptions, stdout, stderr io.Writer) error
 	Snapshots(ctx context.Context, name string) ([]vm.Snapshot, error)
 	SnapshotCreate(ctx context.Context, name, snap, comment string) (*vm.Snapshot, error)
 	SnapshotRestore(ctx context.Context, name, snap string, diskOnly bool) error
@@ -199,7 +199,7 @@ func fail(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case errors.Is(err, instance.ErrExists), errors.Is(err, vm.ErrRunning), errors.Is(err, vm.ErrNotRunning), errors.Is(err, vm.ErrNoAgent):
 		status = http.StatusConflict
-	case errors.Is(err, vm.ErrAgentUnreachable), errors.Is(err, container.ErrNoEngine):
+	case errors.Is(err, vm.ErrAgentUnreachable), errors.Is(err, container.ErrNoPodman):
 		status = http.StatusServiceUnavailable
 	case errors.Is(err, vm.ErrInvalid):
 		status = http.StatusBadRequest
@@ -395,7 +395,7 @@ func (s *Server) ejectISO(w http.ResponseWriter, r *http.Request) {
 // a stream of frames needs no upgrade, and an error before the first byte is an ordinary HTTP
 // error. With follow=true it runs until the container stops or the client leaves.
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
-	o := engine.LogsOptions{Tail: -1}
+	o := podman.LogsOptions{Tail: -1}
 	q := r.URL.Query()
 	if v := q.Get("follow"); v != "" {
 		b, err := strconv.ParseBool(v)

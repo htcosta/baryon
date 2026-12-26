@@ -1,4 +1,4 @@
-package engine
+package podman
 
 import (
 	"bufio"
@@ -24,11 +24,11 @@ type CreateOptions struct {
 	Env         []string
 	Labels      map[string]string
 	WorkingDir  string
-	NetworkMode string // "none", "bridge", "host", ... as the engine understands it; empty is the engine's default
+	NetworkMode string // "none", "bridge", "host", ... as Podman understands it; empty is Podman's default
 	MemoryBytes int64  // 0: unlimited
 	NanoCPUs    int64  // 0: unlimited; one CPU is 1e9
 	Ports       []PortBinding
-	Binds       []string // "source:target[:options]", as the engine API takes them: a host path or a volume name as the source
+	Binds       []string // "source:target[:options]", as Podman API takes them: a host path or a volume name as the source
 }
 
 // PortBinding publishes a container port on the host.
@@ -51,7 +51,7 @@ type createBody struct {
 	Env        []string          `json:"Env,omitempty"`
 	Labels     map[string]string `json:"Labels,omitempty"`
 	WorkingDir string            `json:"WorkingDir,omitempty"`
-	// ExposedPorts and HostConfig.PortBindings are how the engine API publishes ports: the first names the
+	// ExposedPorts and HostConfig.PortBindings are how Podman API publishes ports: the first names the
 	// container ports, the second where they appear on the host.
 	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`
 	HostConfig   struct {
@@ -89,7 +89,7 @@ func (c *Client) Create(ctx context.Context, o CreateOptions) (string, error) {
 		return "", err
 	}
 	if out.ID == "" {
-		return "", errors.New("engine: create returned no container id")
+		return "", errors.New("podman: create returned no container id")
 	}
 	return out.ID, nil
 }
@@ -117,7 +117,7 @@ func (c *Client) Remove(ctx context.Context, id string, volumes bool) error {
 	return c.json(ctx, http.MethodDelete, "/containers/"+url.PathEscape(id), url.Values{"force": {"true"}, "v": {strconv.FormatBool(volumes)}}, nil, nil)
 }
 
-// State is a container's state as the engine reports it.
+// State is a container's state as Podman reports it.
 type State struct {
 	Status     string `json:"Status"` // created, running, paused, restarting, removing, exited, dead
 	Running    bool   `json:"Running"`
@@ -144,7 +144,7 @@ type Container struct {
 	Mounts []Mount `json:"Mounts"`
 }
 
-// Mount is one mount of a container: a bind of a host path, or a volume (Name), which is anonymous when the engine
+// Mount is one mount of a container: a bind of a host path, or a volume (Name), which is anonymous when Podman
 // made it for an image's VOLUME line.
 type Mount struct {
 	Type        string `json:"Type"`
@@ -184,7 +184,7 @@ func (c *Client) List(ctx context.Context, label string) ([]Summary, error) {
 // something in a URL (no ?, #, %, space or backslash).
 var imageRefRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@/-]*$`)
 
-// checkImageRef refuses a reference that could change the address it is put into: the engine takes the reference as part of a
+// checkImageRef refuses a reference that could change the address it is put into: Podman takes the reference as part of a
 // path, where slashes are allowed, so "..", an empty segment or a query would reach another endpoint.
 func checkImageRef(ref string) error {
 	if !imageRefRe.MatchString(ref) || strings.Contains(ref, "..") || strings.Contains(ref, "//") || len(ref) > 512 {
@@ -193,7 +193,7 @@ func checkImageRef(ref string) error {
 	return nil
 }
 
-// HasImage reports whether the engine already has an image.
+// HasImage reports whether Podman already has an image.
 func (c *Client) HasImage(ctx context.Context, ref string) (bool, error) {
 	if err := checkImageRef(ref); err != nil {
 		return false, err
@@ -205,7 +205,7 @@ func (c *Client) HasImage(ctx context.Context, ref string) (bool, error) {
 	return err == nil, err
 }
 
-// Pull downloads an image. The engine streams progress as JSON lines; an error in the middle of
+// Pull downloads an image. Podman streams progress as JSON lines; an error in the middle of
 // the stream arrives with a success status, so the stream has to be read to find it. Progress
 // lines (status text) are written to progress when it is not nil.
 func (c *Client) Pull(ctx context.Context, ref string, progress io.Writer) error {
@@ -266,7 +266,7 @@ func splitRef(ref string) (name, tag string) {
 }
 
 // UpdateLimits changes the CPU and memory limits of a container while it runs. Both must be positive: the
-// engines read 0 as "leave as it is", so lifting a limit is not something this can do.
+// Podman read 0 as "leave as it is", so lifting a limit is not something this can do.
 func (c *Client) UpdateLimits(ctx context.Context, id string, memoryBytes, nanoCPUs int64) error {
 	if memoryBytes <= 0 || nanoCPUs <= 0 {
 		return errors.New("a live update needs both a memory and a CPU limit")
@@ -275,16 +275,16 @@ func (c *Client) UpdateLimits(ctx context.Context, id string, memoryBytes, nanoC
 	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/update", nil, body, nil)
 }
 
-// Usage is what the engine reports a container uses right now.
+// Usage is what Podman reports a container uses right now.
 type Usage struct {
 	CPUNanos  uint64 // cumulative
-	MemBytes  uint64 // in use, without the page cache the engine itself leaves out
+	MemBytes  uint64 // in use, without the page cache Podman itself leaves out
 	MemLimit  uint64
 	DiskRead  uint64
 	DiskWrite uint64
 	NetRx     uint64 // summed over the container's interfaces
 	NetTx     uint64
-	HasNet    bool // the engine knows of an interface (a container with network mode none has none)
+	HasNet    bool // Podman knows of an interface (a container with network mode none has none)
 }
 
 // Usage takes one reading of a running container.

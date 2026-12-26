@@ -81,3 +81,7 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 - **Removed:** Docker support. Podman is the only container engine: the default `container_engines` no longer lists Docker's socket, the
   firewall no longer has a Docker backend (the `DOCKER-USER` rules), and the docs say Podman. The engine client still speaks the
   Docker-compatible API, which is how Podman is reached.
+- Containers are Podman's, by name and by design: the package `engine` is now `podman` (`podman.Connect`, `podmantest`), the
+  `container_engines` list of sockets is one `podman.socket` (empty: the system socket for root, the user's own for anybody else, so
+  rootless Podman is found), a socket that does not call itself Podman is refused (Docker says so by name), the network a container
+  gets from Podman itself is `network: podman` (it was `engine`), and the doctor and the messages say Podman.

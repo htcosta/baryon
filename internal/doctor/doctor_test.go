@@ -18,7 +18,7 @@ type host struct {
 	cmds      map[string]string // "name args" -> output; absent means the command fails
 	selinux   string
 	free      uint64
-	engine    string
+	podman    string
 	daemon    string
 	vvfat     bool
 }
@@ -52,11 +52,11 @@ func (h host) deps() Deps {
 		},
 		Euid:     func() int { return map[bool]int{true: 0, false: 1000}[h.root] },
 		FreeDisk: func(string) (uint64, error) { return h.free, nil },
-		Engine: func(context.Context, []string) (string, error) {
-			if h.engine == "" {
-				return "", errors.New("no container engine answered")
+		Podman: func(context.Context, string) (string, error) {
+			if h.podman == "" {
+				return "", errors.New("no Podman answered")
 			}
-			return h.engine, nil
+			return h.podman, nil
 		},
 		Daemon: func(context.Context, string) (string, error) {
 			if h.daemon == "" {
@@ -70,7 +70,7 @@ func (h host) deps() Deps {
 
 func healthy() host {
 	return host{
-		root: true, free: 100 << 30, engine: "/run/podman/podman.sock", daemon: "1.2.3", vvfat: true,
+		root: true, free: 100 << 30, podman: "/run/podman/podman.sock", daemon: "1.2.3", vvfat: true,
 		have: map[string]bool{"bin:qemu-system-x86_64": true, "bin:qemu-img": true, "bin:swtpm": true, "/dev/kvm": true, "/dev/vhost-vsock": true,
 			"/dev/net/tun": true, "/var/lib/bunk": true, "/run/bunk/bunk.sock": true},
 		cmds: map[string]string{
@@ -179,9 +179,9 @@ func TestActiveFirewallsAreReportedAsHandledOrNot(t *testing.T) {
 	}
 }
 
-func TestSELinuxLowStorageAndNoEngineAreNoted(t *testing.T) {
+func TestSELinuxLowStorageAndNoPodmanAreNoted(t *testing.T) {
 	h := healthy()
-	h.selinux, h.free, h.engine = "1\n", 5<<30, ""
+	h.selinux, h.free, h.podman = "1\n", 5<<30, ""
 	got := run(t, h, nil)
 	if got["selinux"].Level != Info || !strings.Contains(got["selinux"].Detail, ":Z") {
 		t.Errorf("selinux: %+v", got["selinux"])
@@ -189,8 +189,8 @@ func TestSELinuxLowStorageAndNoEngineAreNoted(t *testing.T) {
 	if got["storage"].Level != Warn {
 		t.Errorf("storage: %+v", got["storage"])
 	}
-	if got["container engine"].Level != Info || !strings.Contains(got["container engine"].Fix, "podman") {
-		t.Errorf("engine: %+v", got["container engine"])
+	if got["Podman"].Level != Info || !strings.Contains(got["Podman"].Fix, "podman") {
+		t.Errorf("podman: %+v", got["Podman"])
 	}
 }
 

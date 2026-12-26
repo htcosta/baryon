@@ -1,4 +1,4 @@
-package engine
+package podman
 
 import (
 	"bufio"
@@ -12,7 +12,7 @@ import (
 	"strconv"
 )
 
-// Demux copies a multiplexed stream, as the engine sends the output of a container without a
+// Demux copies a multiplexed stream, as Podman sends the output of a container without a
 // terminal, to stdout and stderr: each frame has an 8 byte header (stream, 3 unused bytes, big
 // endian length). A nil writer discards that stream.
 func Demux(r io.Reader, stdout, stderr io.Writer) error {
@@ -82,7 +82,7 @@ type Event struct {
 }
 
 // Events streams container events for containers that carry a label, until ctx ends or the
-// engine closes the stream (then the channel is closed).
+// Podman closes the stream (then the channel is closed).
 func (c *Client) Events(ctx context.Context, label string) (<-chan Event, error) {
 	f, _ := json.Marshal(map[string][]string{"type": {"container"}, "label": {label}})
 	resp, err := c.do(ctx, http.MethodGet, "/events", url.Values{"filters": {string(f)}}, nil)
@@ -97,7 +97,7 @@ func (c *Client) Events(ctx context.Context, label string) (<-chan Event, error)
 		for {
 			var e struct {
 				Action string `json:"Action"`
-				Status string `json:"status"` // older engines
+				Status string `json:"status"` // older Podman
 				ID     string `json:"id"`
 				Actor  struct {
 					ID         string            `json:"ID"`

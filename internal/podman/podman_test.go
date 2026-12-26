@@ -1,11 +1,13 @@
-package engine
+package podman
 
 import (
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,14 +19,14 @@ import (
 	"time"
 
 	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/engine/enginetest"
+	"github.com/htcosta/bunk/internal/podman/podmantest"
 )
 
 const managed = "bunk.managed=true"
 
-func fixture(t *testing.T) (*Client, *enginetest.Engine) {
+func fixture(t *testing.T) (*Client, *podmantest.Server) {
 	t.Helper()
-	e := enginetest.Start(t)
+	e := podmantest.Start(t)
 	return New(e.Socket), e
 }
 
@@ -36,7 +38,7 @@ func ctx(t *testing.T) context.Context {
 }
 
 // running creates and starts a labelled container from an image the fake already has.
-func running(t *testing.T, c *Client, e *enginetest.Engine, name string) string {
+func running(t *testing.T, c *Client, e *podmantest.Server, name string) string {
 	t.Helper()
 	e.Local["alpine:3"] = true
 	id, err := c.Create(ctx(t), CreateOptions{Name: name, Image: "alpine:3", Labels: map[string]string{"bunk.managed": "true"}})
@@ -49,24 +51,64 @@ func running(t *testing.T, c *Client, e *enginetest.Engine, name string) string 
 	return id
 }
 
-func TestDetectPicksTheFirstEngineThatAnswers(t *testing.T) {
+func TestConnectUsesTheSocketAndSaysWhyNot(t *testing.T) {
 	_, e := fixture(t)
 	dir := t.TempDir()
 	stale := filepath.Join(dir, "stale.sock")
 	os.WriteFile(stale, nil, 0o600) // a leftover file where a socket used to be
-	dead, _ := net.Listen("unix", filepath.Join(dir, "dead.sock"))
+	dead, _ := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir, "dead.sock"), Net: "unix"})
+	dead.SetUnlinkOnClose(false)
 	dead.Close() // the socket file stays behind, nothing listens
 
-	c, err := Detect(ctx(t), []string{"unix://" + filepath.Join(dir, "missing.sock"), "unix://" + stale, "unix://" + filepath.Join(dir, "dead.sock"), "unix://" + e.Socket})
+	c, err := Connect(ctx(t), "unix://"+e.Socket)
 	if err != nil || c.Socket() != e.Socket {
 		t.Fatalf("got %v, %v", c, err)
 	}
-	_, err = Detect(ctx(t), []string{"unix://" + filepath.Join(dir, "missing.sock"), "unix://" + stale})
-	if err == nil || !strings.Contains(err.Error(), "missing.sock") || !strings.Contains(err.Error(), "stale.sock") {
-		t.Fatalf("the error should say what was tried: %v", err)
+	for name, tc := range map[string]struct{ socket, want string }{
+		"missing":  {"unix://" + filepath.Join(dir, "missing.sock"), "is not there"},
+		"stale":    {"unix://" + stale, "does not answer"},
+		"dead":     {"unix://" + filepath.Join(dir, "dead.sock"), "does not answer"},
+		"not unix": {"tcp://127.0.0.1:2375", "must be unix:///absolute/path"},
+		"relative": {"unix://relative.sock", "must be unix:///absolute/path"},
+	} {
+		if _, err := Connect(ctx(t), tc.socket); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
 	}
-	if _, err := Detect(ctx(t), nil); err == nil {
-		t.Fatal("no endpoints is an error")
+}
+
+// Docker answers the same API; it is not what bunk is built on, and says so.
+func TestAnotherEngineBehindTheSocketIsRefused(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "docker.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/version") {
+			io.WriteString(w, `{"Version":"27.0","ApiVersion":"1.46","Platform":{"Name":"Docker Engine - Community"}}`)
+			return
+		}
+		io.WriteString(w, "OK")
+	})}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	if _, err := Connect(ctx(t), "unix://"+sock); err == nil || !strings.Contains(err.Error(), "not Podman") || !strings.Contains(err.Error(), "Docker is not supported") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestTheDefaultSocketIsTheUsersOwnUnlessRoot(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", "/run/user/4242")
+	got := DefaultSocket()
+	if os.Geteuid() == 0 {
+		if got != "/run/podman/podman.sock" {
+			t.Errorf("root: %s", got)
+		}
+		return
+	}
+	if got != "/run/user/4242/podman/podman.sock" {
+		t.Errorf("user: %s", got)
 	}
 }
 
@@ -76,7 +118,7 @@ func TestPingAndVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := c.Version(ctx(t))
-	if err != nil || v.APIVersion != "1.41" || v.Platform.Name != "Fake Engine" {
+	if err != nil || v.APIVersion != "1.41" || v.Platform.Name != "Podman Engine (fake)" {
 		t.Fatalf("got %+v, %v", v, err)
 	}
 	dead := New(filepath.Join(t.TempDir(), "none.sock"))
@@ -100,7 +142,7 @@ func TestPull(t *testing.T) {
 	if has, _ := c.HasImage(ctx(t), "alpine:3"); !has {
 		t.Error("the image is not there after pulling it")
 	}
-	// A failed pull is an error although the engine answered 200.
+	// A failed pull is an error although Podman answered 200.
 	err := c.Pull(ctx(t), "nope/none:1", nil)
 	if err == nil || !strings.Contains(err.Error(), "pull access denied") {
 		t.Fatalf("got %v", err)
@@ -142,7 +184,7 @@ func TestContainerLifecycle(t *testing.T) {
 	}
 	got, _ := e.Get(id)
 	if got.Name != "web1" || got.NetworkMode != "none" || got.MemoryBytes != 256<<20 || got.NanoCPUs != 2e9 || strings.Join(got.Cmd, " ") != "sleep 60" || got.Labels["bunk.instance"] != "web1" {
-		t.Fatalf("the engine got %+v", got)
+		t.Fatalf("Podman got %+v", got)
 	}
 	ct, err := c.Inspect(ctx(t), "web1") // by name
 	if err != nil || ct.State.Status != "created" || ct.State.Running || ct.Name != "web1" || ct.Config.Labels["bunk.managed"] != "true" {
@@ -379,7 +421,7 @@ func TestServeExecOnATerminalFollowsResizes(t *testing.T) {
 	id := running(t, c, e, "a1")
 	resize := make(chan agent.Resize, 1)
 	go func() { time.Sleep(300 * time.Millisecond); resize <- agent.Resize{Rows: 50, Cols: 132} }()
-	// The fake has no real terminal; what is checked is that the size reaches the engine and that
+	// The fake has no real terminal; what is checked is that the size reaches Podman and that
 	// terminal output is one stream.
 	out, errOut, exit, err := session(t, c, id, agent.Request{Argv: []string{"sh", "-c", "echo out; echo err >&2; sleep 1"}, TTY: true, Rows: 24, Cols: 80},
 		agent.IO{Resize: resize})
@@ -387,7 +429,7 @@ func TestServeExecOnATerminalFollowsResizes(t *testing.T) {
 		t.Fatalf("got %q %q %+v %v", out, errOut, exit, err)
 	}
 	if r, cl := e.LastResize(); r != 50 || cl != 132 {
-		t.Errorf("the engine saw size %dx%d", r, cl)
+		t.Errorf("Podman saw size %dx%d", r, cl)
 	}
 }
 
@@ -429,7 +471,7 @@ func TestASignalReachesTheCommandAndWhatItStarted(t *testing.T) {
 		t.Fatal("the command did not end after SIGTERM")
 	}
 	if err != nil || exit.Code != 128+15 {
-		t.Fatalf("exit %+v, err %v: a killed command is 128 plus the signal, as the engines report it", exit, err)
+		t.Fatalf("exit %+v, err %v: a killed command is 128 plus the signal, as Podman report it", exit, err)
 	}
 }
 
@@ -499,7 +541,7 @@ func TestUsageOfARunningContainer(t *testing.T) {
 }
 
 // The reference is put into a request path, where a slash is allowed and "..", a query or an escape would reach another
-// endpoint of the engine.
+// endpoint of Podman.
 func TestAnImageReferenceThatChangesTheRequestIsRefusedBeforeAnythingIsSent(t *testing.T) {
 	c, e := fixture(t)
 	before := len(e.CallsSnapshot())
@@ -512,7 +554,7 @@ func TestAnImageReferenceThatChangesTheRequestIsRefusedBeforeAnythingIsSent(t *t
 		}
 	}
 	if after := len(e.CallsSnapshot()); after != before {
-		t.Errorf("%d requests reached the engine for refused references", after-before)
+		t.Errorf("%d requests reached Podman for refused references", after-before)
 	}
 	for _, ref := range []string{"alpine:3", "docker.io/library/postgres:17", "ghcr.io/org/app@sha256:0123456789abcdef", "localhost:5000/team/app.v2_x-y:1.0"} {
 		if err := checkImageRef(ref); err != nil {

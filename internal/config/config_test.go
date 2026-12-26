@@ -69,7 +69,7 @@ func TestLoadRejects(t *testing.T) {
 		{"http source", "images:\n  sources:\n    - {name: a, url: http://x/a.qcow2, checksum_url: https://x/S, checksum_type: sha256}\n", "url must be an https URL"},
 		{"bad checksum type", "images:\n  sources:\n    - {name: a, url: https://x/a, checksum_url: https://x/S, checksum_type: md5}\n", "checksum_type must be sha256 or sha512"},
 		{"duplicate source", "images:\n  sources:\n    - {name: a, url: https://x/a, checksum_url: https://x/S, checksum_type: sha256}\n    - {name: a, url: https://x/b, checksum_url: https://x/S, checksum_type: sha256}\n", "duplicate name"},
-		{"bad engine", "container_engines: [tcp://1.2.3.4:2375]\n", "must be unix:///absolute/path"},
+		{"bad podman socket", "podman:\n  socket: tcp://1.2.3.4:2375\n", "podman.socket"},
 		{"nat without subnet", "networks:\n  n: {mode: nat, bridge: br0}\n", "must be an IPv4 CIDR"},
 		{"subnet host bits", "networks:\n  n: {mode: nat, subnet: 10.1.2.3/24, bridge: br0}\n", "host bits set (did you mean 10.1.2.0/24?)"},
 		{"subnet too small", "networks:\n  n: {mode: nat, subnet: 10.1.2.0/30, bridge: br0}\n", "too small"},

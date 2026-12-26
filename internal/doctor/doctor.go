@@ -11,8 +11,8 @@ import (
 	"syscall"
 
 	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/engine"
 	"github.com/htcosta/bunk/internal/firewall"
+	"github.com/htcosta/bunk/internal/podman"
 	"github.com/htcosta/bunk/internal/qemu"
 )
 
@@ -43,7 +43,7 @@ type Deps struct {
 	ReadFile func(path string) ([]byte, error)
 	Euid     func() int
 	FreeDisk func(path string) (uint64, error)
-	Engine   func(ctx context.Context, endpoints []string) (string, error) // the socket that answered
+	Podman   func(ctx context.Context, socket string) (string, error) // the socket that answered
 	Daemon   func(ctx context.Context, socket string) (version string, err error)
 	HasVVFAT func(ctx context.Context, bin string, extra ...string) (bool, error)
 }
@@ -70,8 +70,8 @@ func SysDeps() Deps {
 			}
 			return st.Bavail * uint64(st.Bsize), nil
 		},
-		Engine: func(ctx context.Context, eps []string) (string, error) {
-			c, err := engine.Detect(ctx, eps)
+		Podman: func(ctx context.Context, socket string) (string, error) {
+			c, err := podman.Connect(ctx, socket)
 			if err != nil {
 				return "", err
 			}
@@ -190,10 +190,10 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	}
 
 	// Containers.
-	if sock, err := d.Engine(ctx, cfg.ContainerEngines); err != nil {
-		add("container engine", Info, "none answered: containers are unavailable ("+shorten(err.Error())+")", "install podman and systemctl enable --now podman.socket")
+	if sock, err := d.Podman(ctx, cfg.Podman.Socket); err != nil {
+		add("Podman", Info, "none answered: containers are unavailable ("+shorten(err.Error())+")", "install podman and systemctl enable --now podman.socket")
 	} else {
-		add("container engine", OK, sock, "")
+		add("Podman", OK, sock, "")
 	}
 	if b, err := d.ReadFile("/sys/fs/selinux/enforce"); err == nil && strings.TrimSpace(string(b)) == "1" {
 		add("selinux", Info, "SELinux is enforcing: container volumes need the :Z (private) or :z (shared) option, e.g. -v /srv/site:/site:ro,Z", "")

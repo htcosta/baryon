@@ -6,8 +6,8 @@ Please report a vulnerability **privately**, not in a public issue or pull reque
 
 - On GitHub: the repository's **Security** tab, then **Report a vulnerability**.
 
-Describe what you found, how to reproduce it, the version (`bunk version`) and the host (distribution, kernel, QEMU, container
-engine). You will get an answer within a week, and a fix or a plan within a month for anything that is confirmed. Reports are
+Describe what you found, how to reproduce it, the version (`bunk version`) and the host (distribution, kernel, QEMU, Podman
+version). You will get an answer within a week, and a fix or a plan within a month for anything that is confirmed. Reports are
 credited unless you prefer otherwise.
 
 ## Supported versions

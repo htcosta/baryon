@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/engine"
 	"github.com/htcosta/bunk/internal/instance"
 	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/bunk/internal/podman"
 	"github.com/htcosta/bunk/internal/vm"
 )
 
@@ -393,7 +393,7 @@ func (b *Backend) EjectISO(_ context.Context, name string) (*vm.Info, error) {
 }
 
 // Logs writes a fake container's output; with follow it then waits for the caller to leave.
-func (b *Backend) Logs(ctx context.Context, name string, o engine.LogsOptions, stdout, stderr io.Writer) error {
+func (b *Backend) Logs(ctx context.Context, name string, o podman.LogsOptions, stdout, stderr io.Writer) error {
 	b.mu.Lock()
 	b.call("Logs %s follow=%v tail=%d", name, o.Follow, o.Tail)
 	i, ok := b.instances[name]

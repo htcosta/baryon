@@ -1,7 +1,7 @@
-// Package engine is a small client for Podman's Docker-compatible API (the only engine bunk supports). It uses
+// Package podman is a small client for Podman's API (Podman is the only container engine bunk supports). It uses
 // only the standard library: the official client drags in a tree of modules that fails bunk's
 // dependency policy, and the part of the API bunk needs is small.
-package engine
+package podman
 
 import (
 	"bytes"
@@ -27,13 +27,13 @@ var (
 	ErrConflict = errors.New("conflict")
 )
 
-// Error is an error answer from the engine.
+// Error is an error answer from Podman.
 type Error struct {
 	Status  int
 	Message string
 }
 
-func (e *Error) Error() string { return fmt.Sprintf("engine: %s (HTTP %d)", e.Message, e.Status) }
+func (e *Error) Error() string { return fmt.Sprintf("podman: %s (HTTP %d)", e.Message, e.Status) }
 
 func (e *Error) Is(target error) bool {
 	switch target {
@@ -45,13 +45,13 @@ func (e *Error) Is(target error) bool {
 	return false
 }
 
-// Client talks to one engine over its unix socket.
+// Client talks to one Podman over its unix socket.
 type Client struct {
 	socket string
 	http   *http.Client
 }
 
-// New returns a client for the engine listening on a unix socket path.
+// New returns a client for Podman listening on a unix socket path.
 func New(socket string) *Client {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -65,35 +65,49 @@ func New(socket string) *Client {
 // Socket is the path of the socket this client uses.
 func (c *Client) Socket() string { return c.socket }
 
-// Detect returns a client for the first endpoint (unix:///absolute/path) whose socket exists and
-// answers a ping, so a stale socket file does not hide a working engine further down the list.
-func Detect(ctx context.Context, endpoints []string) (*Client, error) {
-	var tried []string
-	for _, e := range endpoints {
-		path, ok := strings.CutPrefix(e, "unix://")
-		if !ok {
-			continue
-		}
-		if _, err := os.Stat(path); err != nil {
-			tried = append(tried, fmt.Sprintf("%s (%v)", e, errors.Unwrap(err)))
-			continue
-		}
-		c := New(path)
-		pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err := c.Ping(pctx)
-		cancel()
-		if err == nil {
-			return c, nil
-		}
-		tried = append(tried, fmt.Sprintf("%s (%v)", e, err))
+// DefaultSocket is where Podman's API socket is when none is configured: the system one for root, the user's own for anybody else
+// (rootless Podman, started with `systemctl --user enable --now podman.socket`).
+func DefaultSocket() string {
+	if os.Geteuid() == 0 {
+		return "/run/podman/podman.sock"
 	}
-	if len(tried) == 0 {
-		return nil, errors.New("no container engine configured")
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = fmt.Sprintf("/run/user/%d", os.Geteuid())
 	}
-	return nil, fmt.Errorf("no container engine answered: %s", strings.Join(tried, "; "))
+	return dir + "/podman/podman.sock"
 }
 
-// Ping checks that the engine answers.
+// Connect returns a client for Podman's socket (unix:///absolute/path; empty means DefaultSocket) once it answers a ping and says it
+// is Podman. Anything else behind that socket, Docker above all, is refused with a message that says so.
+func Connect(ctx context.Context, socket string) (*Client, error) {
+	if socket == "" {
+		socket = "unix://" + DefaultSocket()
+	}
+	path, ok := strings.CutPrefix(socket, "unix://")
+	if !ok || !strings.HasPrefix(path, "/") {
+		return nil, fmt.Errorf("podman.socket %q must be unix:///absolute/path", socket)
+	}
+	if _, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("Podman's socket %s is not there (%v): start it with systemctl enable --now podman.socket (systemctl --user for a user)", socket, errors.Unwrap(err))
+	}
+	c := New(path)
+	pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := c.Ping(pctx); err != nil {
+		return nil, fmt.Errorf("Podman's socket %s does not answer: %w", socket, err)
+	}
+	v, err := c.Version(pctx)
+	if err != nil {
+		return nil, fmt.Errorf("Podman's socket %s: %w", socket, err)
+	}
+	if !strings.Contains(strings.ToLower(v.Platform.Name), "podman") {
+		return nil, fmt.Errorf("the socket %s is %q, not Podman (Docker is not supported)", socket, v.Platform.Name)
+	}
+	return c, nil
+}
+
+// Ping checks that Podman answers.
 func (c *Client) Ping(ctx context.Context) error {
 	resp, err := c.do(ctx, http.MethodGet, "/_ping", nil, nil)
 	if err != nil {
@@ -104,7 +118,7 @@ func (c *Client) Ping(ctx context.Context) error {
 	return nil
 }
 
-// Version describes the engine.
+// Version describes Podman.
 type Version struct {
 	Version    string `json:"Version"`
 	APIVersion string `json:"ApiVersion"`
@@ -113,14 +127,14 @@ type Version struct {
 	} `json:"Platform"`
 }
 
-// Version asks which engine this is; Podman's compat API says so in the platform name.
+// Version asks which Podman this is; Podman's compat API says so in the platform name.
 func (c *Client) Version(ctx context.Context) (*Version, error) {
 	var v Version
 	return &v, c.json(ctx, http.MethodGet, "/version", nil, nil, &v)
 }
 
 // do sends a request and returns the response if its status is a success; any other status
-// becomes an *Error with the engine's message.
+// becomes an *Error with Podman's message.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any) (*http.Response, error) {
 	var rd io.Reader
 	if body != nil {
@@ -130,7 +144,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		}
 		rd = bytes.NewReader(b)
 	}
-	u := "http://engine"
+	u := "http://podman"
 	if path != "/_ping" {
 		u += "/" + apiVersion
 	}
@@ -147,7 +161,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("container engine at %s: %w", c.socket, err)
+		return nil, fmt.Errorf("Podman at %s: %w", c.socket, err)
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 || resp.StatusCode == http.StatusNotModified {
 		return resp, nil
@@ -183,7 +197,7 @@ func (c *Client) json(ctx context.Context, method, path string, query url.Values
 		return nil
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out); err != nil {
-		return fmt.Errorf("engine: reading the answer to %s %s: %w", method, path, err)
+		return fmt.Errorf("podman: reading the answer to %s %s: %w", method, path, err)
 	}
 	return nil
 }

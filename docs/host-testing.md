@@ -1,6 +1,6 @@
 # Testing bunk on a real host
 
-Everything that could be checked without root, KVM or a container engine has been (see the "Verified / Not verified"
+Everything that could be checked without root, KVM or Podman has been (see the "Verified / Not verified"
 paragraph of each section of `design.md`). This is what is left, in the order that finds problems cheapest. Each step
 says what a good result looks like. When something differs, the useful things to send back are the step number, the
 command, its output, and the daemon's log (`journalctl -u bunk` or the stderr of `bunk daemon`).
@@ -123,7 +123,7 @@ ssh -p 8023 debian@<this host's address>
 
 ```sh
 $B launch c1 --container --image docker.io/library/nginx:1.27 -p 8080:80 -v /tmp/site:/usr/share/nginx/html:ro,Z
-curl http://127.0.0.1:8080/                              # engine network, engine port publishing, bind mount
+curl http://127.0.0.1:8080/                              # Podman's network, Podman's port publishing, bind mount
 $B exec c1 nginx -v ; $B logs c1 ; $B exec --user nginx c1 id
 
 $B launch c2 --container --image docker.io/library/nginx:1.27 --network default -p 8081:80
