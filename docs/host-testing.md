@@ -142,9 +142,8 @@ works again.
 
 ```sh
 $B console web1                    # serial; ^] to leave
-$B console web1 --web              # prints a URL: open it in a browser on this host (or ssh -L); noVNC should render and take keys and mouse
 $B launch inst1 --iso ./debian-netinst.iso --disk 20GiB --firmware uefi
-$B console inst1 --web             # install; at the first reboot the ISO is ejected and the installed disk boots
+$B console inst1                   # a text installer on the serial console; at the first reboot the ISO is ejected and the installed disk boots
 $B iso attach inst1 ./other.iso ; $B iso eject inst1
 ```
 

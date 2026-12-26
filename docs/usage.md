@@ -31,10 +31,7 @@ bunk snapshot create web1 before-upgrade     # a running VM is snapshotted with 
 bunk launch win1 --iso win11.iso --disk 80GiB --secure-boot --tpm    # UEFI Secure Boot enforced and a TPM 2.0, for Windows 11
 bunk top                                     # CPU, memory, disk and network of every instance, live (--once, --json, --sort mem)
 bunk console web1                            # serial console: boot log, login prompt; Ctrl-] detaches
-bunk launch inst2 --image debian-13 --vnc    # a VM with a display (ISO installs always have one)
 bunk iso attach web1 ./drivers.iso           # put an ISO in a VM's CD-ROM drive (running or not); 'iso eject' takes it out
-bunk console inst2 --vnc                     # open it in a desktop VNC viewer (vncviewer or remote-viewer)
-bunk console inst2 --web                     # or print a URL for a browser on this host (noVNC)
 bunk apply -f vms.yaml [--dry-run]           # declarative: create or update instances to match the file(s)
 bunk export web1 web2 > vms.yaml             # the other way round: an existing instance as a manifest
 bunk network list                            # networks from the config and whether they are up
@@ -199,33 +196,9 @@ allows and shares it: several people can attach at once, each first sees what th
 slowing the guest. Ctrl-] detaches; the instance keeps running; it ends by itself when the instance stops.
 It travels as a WebSocket over the daemon's unix socket.
 
-`bunk console NAME --vnc` shows the graphical console of a VM created with `--vnc` (ISO installs have one)
-in a desktop viewer (`vncviewer` or `remote-viewer`, if installed; otherwise it prints the local port to use).
-The port is on 127.0.0.1 and takes one connection.
-
-`bunk console NAME --web` prints a URL instead: the daemon serves noVNC (embedded in the binary) on a loopback port of
-its own host, behind a random token, for `--ttl` (default 15 minutes, at most 8 hours). It works in a browser on the
-machine the daemon runs on; from elsewhere use a tunnel (`ssh -L PORT:127.0.0.1:PORT host`). The link carries the
-access token, so do not share it. Binding beyond localhost is not supported.
-
-## Exec
-
-`bunk exec NAME [COMMAND [ARG...]]` runs a command inside a guest through the **bunk agent**, which is the
-bunk binary itself running as `bunk agent`. It talks over virtio-vsock, so it works before the guest has a
-network. Without a command you get the guest's login shell. When stdin and stdout are terminals the
-command runs on a terminal of its own (window resizes follow, ^C reaches the command; `-t`/`-T` force it
-either way), otherwise stdout and stderr stay separate and piping works. bunk exits with the command's
-status, passes signals sent to it on to the command, and `-e KEY=value`, `--cwd` set its environment.
-
-An instance needs `agent: true` (`launch --agent`). That attaches a vsock device and has cloud-init install
-the agent on the guest's first boot (it needs `cloud-init` and `systemd` in the guest; other guests can
-run `bunk agent` themselves). So **the host needs the `vhost_vsock` kernel module**
-(`modprobe vhost_vsock`, and the daemon's user must be able to open `/dev/vhost-vsock`); a start that cannot
-have it fails with that hint. Right after `launch` the agent does not exist yet: give the guest time with
-`bunk exec --wait 3m ...`. The agent runs commands as root unless `--user NAME|UID[:GROUP|GID]` says otherwise (looked up
-in the guest's `/etc/passwd` and `/etc/group`; HOME, USER, LOGNAME and SHELL follow, and with no `:GROUP` the user's
-supplementary groups apply) and only accepts connections from the host. See
-`docs/design.md` for the protocol.
+There is no graphical console. A VM's screen is not available yet: the VNC and noVNC console was removed, and a window
+that QEMU draws itself (with copy and paste through `bunk clipboard`) is planned. Until then, work through the serial
+console, `bunk exec` or ssh.
 
 ## Clipboard
 

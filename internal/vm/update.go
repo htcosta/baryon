@@ -24,10 +24,10 @@ type UpdateResult struct {
 
 // restartFields are the changes a running guest only sees after a restart. Autostart is read by
 // the daemon at its own start, and a network change is refused while running.
-var restartFields = []string{"cpus", "memory", "kernel", "initrd", "cmdline", "cloud_init", "agent", "vnc", "ports", "disks", "nics", "tpm"}
+var restartFields = []string{"cpus", "memory", "kernel", "initrd", "cmdline", "cloud_init", "agent", "ports", "disks", "nics", "tpm"}
 
 // Update makes the mutable parts of an instance match spec: cpus, memory, autostart, network,
-// kernel, initrd, cmdline, cloud_init, agent, vnc and ports. Changes apply at the next start. What was decided
+// kernel, initrd, cmdline, cloud_init, agent and ports. Changes apply at the next start. What was decided
 // when the instance was made (kind, image, iso) cannot change, and clone and disk are only
 // compared when spec sets them. An empty network keeps the current one.
 func (m *Manager) Update(ctx context.Context, name string, spec instance.Spec, dryRun bool) (*UpdateResult, error) {
@@ -90,7 +90,6 @@ func (m *Manager) Update(ctx context.Context, name string, spec instance.Spec, d
 	next.Kernel, next.Initrd, next.Cmdline = spec.Kernel, spec.Initrd, spec.Cmdline
 	next.CloudInit = spec.CloudInit
 	next.Agent = spec.Agent
-	next.VNC = spec.VNC
 	next.Ports = spec.Ports
 	if spec.Network != "" {
 		next.Network = spec.Network
@@ -114,7 +113,6 @@ func (m *Manager) Update(ctx context.Context, name string, spec instance.Spec, d
 	diff("cmdline", cur.Cmdline == next.Cmdline)
 	diff("cloud_init", sameCloudInit(cur.CloudInit, next.CloudInit))
 	diff("agent", cur.Agent == next.Agent)
-	diff("vnc", cur.VNC == next.VNC)
 	diff("tpm", cur.TPM == next.TPM)
 	diff("disks", slices.Equal(cur.Disks, next.Disks))
 	diff("nics", slices.Equal(cur.NICs, next.NICs))

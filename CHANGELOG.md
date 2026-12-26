@@ -24,7 +24,7 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 - Containers through Podman or Docker, with ports, volumes and bunk networks.
 - Networks with a bridge, NAT through nftables, DHCP and DNS by instance name, and QEMU user networking.
 - `bunk exec` over vsock through the guest agent, with a pty, signals and exit status passthrough.
-- Serial console, VNC and a noVNC web console served on the loopback interface.
+- Serial console.
 - Declarative manifests: `bunk apply` (with `--dry-run` and `--prune`) and `bunk export`.
 - cloud-init (user-data, network-config, SSH keys) through a seed image.
 - Image download with checksum verification, resume and retry; Debian and AlmaLinux sources.
@@ -62,7 +62,6 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 - Release pipeline: a release is made only from a `v*` tag whose commit is on main, each file has a signed provenance attestation, and
   each uploaded file is downloaded again and compared with what was built. Dependency exceptions are for one version and may run at most 180 days; a
   module whose origin is not on GitHub (the `golang.org/x/` modules apart) fails the dependency check unless excepted.
-  `mise run verify-novnc` checks the embedded noVNC files against the upstream archive.
 - A landing page and the documentation as a site (`site/`, Astro and Starlight on the bunk design system), published to GitHub
   Pages by `.github/workflows/pages.yml`. `mise run site` builds it.
 - Containers: Start, Stop, Delete and Update of one instance no longer run at the same time (a Delete racing a Start could leave a
@@ -77,3 +76,5 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
   so in the error, instead of leaving the record behind the guest.
 - `bunk clipboard send|get NAME` moves text between the host's Wayland clipboard and a desktop guest's, through the agent and
   wl-clipboard on both sides. Nothing moves unless asked; text only, up to 1 MiB.
+- **Removed:** the graphical console (VNC, `bunk console --vnc|--web`, `launch --vnc`, `vnc: true`) and the vendored noVNC client. A
+  manifest that sets `vnc` is refused with a message saying so; a stored record that has it still loads. A QEMU window is planned.

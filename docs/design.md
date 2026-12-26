@@ -36,7 +36,7 @@ Library choices and their health/security screening are in `dependencies.md`.
 - Caveat: an installer that resets mid-install (two-stage installs) would trigger an early
   eject. Mitigation is the manual override (`bunk iso attach` and `bunk iso eject`); to be confirmed
   with real installers (Debian, Alma, Windows).
-- A graphical installer needs the VNC console (`bunk console <name> --vnc|--web`).
+- A graphical installer needs a screen, which bunk does not have yet (see "Graphical console").
 
 ## 2. Container networking
 
@@ -109,8 +109,8 @@ Decision: **HTTP/JSON over a unix socket, standard library `net/http`**, no gRPC
 
 - Lightweight: zero extra dependencies for the API; gRPC would add `grpc`, `protobuf` and a
   codegen toolchain, plus a bigger binary and supply chain.
-- Streams: events via **Server-Sent Events**; console, exec and the noVNC proxy via
-  **WebSocket** (`coder/websocket`, also needed for noVNC anyway).
+- Streams: events via **Server-Sent Events**; console and exec via
+  **WebSocket** (`coder/websocket`).
 - Typed: request/response structs live in one shared Go package used by the daemon and the CLI.
   An OpenAPI description can be generated later if external clients appear.
 - Debuggable: `curl --unix-socket /run/bunk/bunk.sock http://bunk/v1/instances`.
@@ -120,8 +120,6 @@ Security:
   authorization is by real identity, not just file access. v1 policy: members of the group
   may do everything; root-only operations (host network changes) are checked separately.
 - No TCP listener in v1. Remote access later: opt-in TCP with mTLS (stdlib `crypto/tls`).
-- noVNC listener: `127.0.0.1` only, random per-session token, short lifetime (see
-  requirements section 5).
 - Strict request decoding (unknown fields rejected), size limits, no shelling out with
   user-controlled strings (arguments are passed as argv, never through a shell).
 
@@ -145,7 +143,7 @@ Security:
     leases.yaml                       IPAM: instance -> address
 /run/bunk/                            runtime (tmpfs)
   bunk.sock                           daemon API
-  instances/<name>/{qmp.sock,vnc.sock,serial.sock,vsock-cid,pid}
+  instances/<name>/{qmp.sock,serial.sock,vsock-cid,pid}
 ```
 
 - **No database in v1.** Desired state is plain YAML files (also what `apply -f` consumes);
@@ -342,44 +340,14 @@ start, the attributes of event messages (the exit code of a `die` is read from `
 errors, and API version negotiation (bunk sends `/v1.41`). Run `bunk launch x --container --image alpine:3`
 and `bunk exec x -- echo hi` against both engines before relying on it.
 
-## Graphical console: VNC and noVNC (built)
+## Graphical console (removed, to be replaced)
 
-`vnc: true` (`launch --vnc`; ISO installs get it automatically) gives a q35 VM QEMU's VNC server on the unix
-socket `vnc.sock` in its runtime directory, a VGA device and a USB tablet (absolute pointer, so the mouse in a
-viewer lines up with the guest's). It is not possible on a microVM or a container. The socket has no password:
-the access control is that only the daemon's user can enter the runtime directory, and the daemon's API only
-offers it to callers it has authorized.
-
-`GET /v1/instances/{name}/vnc` upgrades to a WebSocket whose binary messages are the bytes of the RFB
-protocol (what noVNC speaks, as `websockify` would carry); the daemon does not interpret them, it only moves
-them (`internal/vnc.Bridge`). Errors before the upgrade (unknown, not running, no `vnc`) are ordinary HTTP errors.
-
-`bunk console NAME --vnc` connects a desktop viewer: the daemon only offers the unix socket, so the CLI opens a
-TCP port on 127.0.0.1 and bridges one connection to the daemon. **One connection only**, because that port, unlike
-the daemon's socket, can be reached by every user of the host. It starts `vncviewer` (TigerVNC) or
-`remote-viewer`, whichever is installed, or says which local port to connect another viewer to. The instance
-is looked up first, so a stopped instance or one without a display fails before any viewer starts.
-
-**Browser (`bunk console NAME --web [--ttl 15m]`)**: `POST /v1/instances/{name}/vnc/web` makes the daemon serve
-noVNC's lite page (embedded, unmodified, see `THIRD_PARTY_NOTICES`) on a loopback port of its own, one listener
-per session, and returns the URL. The URL holds a random 256-bit token once: the first request turns it into an
-`HttpOnly`, `SameSite=Strict` cookie and redirects to an address without it, so it does not stay in the browser's
-history or a referrer. Everything else, including the WebSocket (`/websockify`, which carries the RFB bytes and
-selects noVNC's `binary` subprotocol), needs the cookie. Other protections: the Host header must be a loopback name with the
-session's port (DNS rebinding); the WebSocket's Origin must match the Host (a page on another site cannot use the cookie);
-a strict Content-Security-Policy (`default-src 'none'`, the page's own scripts, same-origin connections only);
-`no-store`, no referrer, `nosniff`. A session ends when its time is up (default 15 minutes, at most 8 hours), cutting open consoles with
-a reason, or when the daemon stops; at most 16 are open at once. The VM is checked first, so a stopped one or one
-without a display is an error and not a blank page. **Only localhost is served**: reaching the console from another
-machine means a tunnel, for example `ssh -L`; binding beyond loopback is deliberately not built.
-
-Verified: a real QEMU VM's VNC server through the daemon-side connection (`TestRealVNC`: RFB handshake with
-security type None, a real screen, and a raw framebuffer that is not blank; `TestRealVNCInTheBrowserPath`: the same VM
-through the web server's WebSocket with the cookie and the `binary` subprotocol), the web server's token, cookie, Host, Origin,
-expiry and shutdown behaviour, the relay and the CLI against fakes. **Not verified: noVNC itself rendering in a real
-browser** (none can run here, so the page, its module imports and the keyboard and pointer path have not been seen
-working; only that the files are the upstream ones, that every import resolves, and that the server delivers them
-with the right types), and any desktop viewer (none is installed).
+bunk had a graphical console: QEMU's VNC server on a unix socket, a desktop-viewer bridge and a noVNC page served by the daemon
+on a loopback port. It was removed. The web part put an HTTP and WebSocket server, a token and a cookie inside a root daemon,
+and carried a vendored JavaScript client to keep up to date, to serve a developer's own workstation. What replaces it is
+smaller: the window that QEMU itself draws (`-display gtk`, which quarkos already ships), with the guest's clipboard moved by
+`bunk clipboard send|get` through the agent. Until that is built, a VM has no screen: use the serial console, `bunk exec` or ssh.
+`vnc: true` in a manifest is refused with a message saying so, and a stored record that has it still loads.
 
 ## Firmware (UEFI) (built)
 

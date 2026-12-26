@@ -19,7 +19,6 @@ import (
 	"github.com/htcosta/bunk/internal/instance"
 	"github.com/htcosta/bunk/internal/network"
 	"github.com/htcosta/bunk/internal/vm"
-	"github.com/htcosta/bunk/internal/vnc"
 )
 
 // Backend keeps instances in memory and records the calls it receives.
@@ -301,35 +300,6 @@ func (b *Backend) DialAgent(_ context.Context, name string, wait time.Duration) 
 	return c1, nil
 }
 
-// FakeRFB is what a fake graphical console says first: the RFB protocol version banner.
-const FakeRFB = "RFB 003.008\n"
-
-// DialVNC connects to a fake graphical console: it sends the RFB banner and then echoes what it is
-// sent. Like the real thing it refuses instances that are unknown, stopped, or without vnc.
-func (b *Backend) DialVNC(_ context.Context, name string) (net.Conn, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.call("DialVNC %s", name)
-	i, ok := b.instances[name]
-	switch {
-	case !ok:
-		return nil, fmt.Errorf("%w: %s", instance.ErrNotFound, name)
-	case i.State != vm.StateRunning:
-		return nil, fmt.Errorf("%w: %s", vm.ErrNotRunning, name)
-	case !i.VNC:
-		return nil, fmt.Errorf("%w: %s was created without vnc: true", vm.ErrNoVNC, name)
-	}
-	c1, c2 := net.Pipe()
-	go func() {
-		defer c2.Close()
-		if _, err := c2.Write([]byte(FakeRFB)); err != nil {
-			return
-		}
-		io.Copy(c2, c2)
-	}()
-	return c1, nil
-}
-
 // Snapshots keeps a list per fake instance, in memory.
 func (b *Backend) Snapshots(_ context.Context, name string) ([]vm.Snapshot, error) {
 	b.mu.Lock()
@@ -420,26 +390,6 @@ func (b *Backend) EjectISO(_ context.Context, name string) (*vm.Info, error) {
 	i.Media, i.ISOAttached = "", false
 	cp := *i
 	return &cp, nil
-}
-
-// FakeWebURL is what a fake browser session points at.
-const FakeWebURL = "http://127.0.0.1:1/?token=fake"
-
-// OpenVNCWeb answers like the real one for what it checks (unknown, stopped, no display) and
-// returns a made-up session.
-func (b *Backend) OpenVNCWeb(ctx context.Context, name string, ttl time.Duration) (*vnc.WebSession, error) {
-	conn, err := b.DialVNC(ctx, name)
-	if err != nil {
-		return nil, err
-	}
-	conn.Close()
-	b.mu.Lock()
-	b.call("OpenVNCWeb %s ttl=%s", name, ttl)
-	b.mu.Unlock()
-	if ttl == 0 {
-		ttl = vnc.DefaultWebTTL
-	}
-	return &vnc.WebSession{URL: FakeWebURL, Expires: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC).Add(ttl)}, nil
 }
 
 // Logs writes a fake container's output; with follow it then waits for the caller to leave.

@@ -34,6 +34,5 @@ by a user who may already run commands as root.
 ## For operators
 
 - Keep the `bunk` group small. Treat it as root.
-- The web console and the VNC viewer bridge listen on the loopback interface only; do not forward them to untrusted networks.
 - Published ports bind to `127.0.0.1` unless you write another address.
 - `bunk doctor` reports what the host lacks and what it will change (firewall rules, forwarding).

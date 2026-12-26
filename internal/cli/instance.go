@@ -36,7 +36,7 @@ func (a *app) launchCmd() *cobra.Command {
 		memory, diskSize, firmware                   string
 		cpus                                         int
 		linked, microvm, autostart, noStart, agent   bool
-		container, vncOn, secureBoot, tpm, wait      bool
+		container, secureBoot, tpm, wait             bool
 		env, ports, volumes                          []string
 	)
 	cmd := &cobra.Command{
@@ -67,7 +67,7 @@ func (a *app) launchCmd() *cobra.Command {
 			}
 			spec := instance.Spec{
 				Command: command, Env: env,
-				Name: args[0], Image: image, CPUs: cpus, Kernel: kernel, Initrd: initrd, Cmdline: cmdline, Autostart: autostart, Network: netName, Ports: ports, Volumes: volumes, Agent: agent, VNC: vncOn, Firmware: firmware, SecureBoot: secureBoot, TPM: tpm,
+				Name: args[0], Image: image, CPUs: cpus, Kernel: kernel, Initrd: initrd, Cmdline: cmdline, Autostart: autostart, Network: netName, Ports: ports, Volumes: volumes, Agent: agent, Firmware: firmware, SecureBoot: secureBoot, TPM: tpm,
 			}
 			var err error
 			if memory != "" {
@@ -144,7 +144,6 @@ func (a *app) launchCmd() *cobra.Command {
 	f.StringVar(&image, "image", "", "golden image to clone the disk from (see: bunk image list); for a container, the OCI image reference")
 	f.StringVar(&firmware, "firmware", "", "uefi or bios (default: uefi when the host has OVMF, else bios); cannot be changed later")
 	f.BoolVar(&wait, "wait", false, "wait until the instance has an address (the default on a terminal)")
-	f.BoolVar(&vncOn, "vnc", false, "give a VM a graphical display, shown by 'bunk console --vnc' (ISO installs always have one)")
 	f.BoolVar(&container, "container", false, "run a container on the host's Podman or Docker instead of a VM")
 	f.StringArrayVarP(&env, "env", "e", nil, "environment variable for a container, KEY=value; repeatable")
 	f.StringVar(&iso, "iso", "", "install from this ISO onto an empty disk (VMs only)")

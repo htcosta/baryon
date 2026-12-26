@@ -31,7 +31,6 @@ var (
 	ErrNotRunning = errors.New("instance is not running")
 	ErrInvalid    = errors.New("invalid instance")
 	ErrNoAgent    = errors.New("instance has no guest agent")
-	ErrNoVNC      = errors.New("instance has no graphical console")
 
 	// ErrAgentUnreachable means the instance has an agent that did not answer: the guest may still
 	// be booting, or the agent is not installed or not running.

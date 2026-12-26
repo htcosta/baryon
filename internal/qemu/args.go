@@ -110,7 +110,6 @@ type Spec struct {
 
 	QMPSocket    string // unix socket for the monitor
 	SerialSocket string // unix socket for the serial console
-	VNCSocket    string // optional unix socket for a graphical console (VMs only)
 	PIDFile      string // optional
 	VsockCID     uint32 // optional, >= 3: enables the guest agent transport (needs vhost_vsock on the host)
 }
@@ -173,7 +172,6 @@ func (s *Spec) Validate() error {
 	}
 	abs("qmp socket", s.QMPSocket, true)
 	abs("serial socket", s.SerialSocket, true)
-	abs("vnc socket", s.VNCSocket, false)
 	abs("pid file", s.PIDFile, false)
 	abs("firmware code", s.FirmwareCode, false)
 	abs("firmware vars", s.FirmwareVars, false)
@@ -196,7 +194,7 @@ func (s *Spec) Validate() error {
 		}
 		abs("kernel", s.Kernel, true)
 		abs("initrd", s.Initrd, false)
-		for field, v := range map[string]string{"iso": s.ISO, "vnc socket": s.VNCSocket, "firmware": s.FirmwareCode} {
+		for field, v := range map[string]string{"iso": s.ISO, "firmware": s.FirmwareCode} {
 			if v != "" {
 				add("%s is not supported on a microVM (no PCI, no UEFI, no graphics)", field)
 			}
@@ -405,12 +403,6 @@ func (s *Spec) Args() ([]string, error) {
 			dev = "vhost-vsock-device"
 		}
 		a = append(a, "-device", dev+",guest-cid="+strconv.FormatUint(uint64(s.VsockCID), 10))
-	}
-	if s.VNCSocket != "" {
-		// The tablet reports absolute positions, so the pointer in a VNC viewer lines up with the guest's
-		// without the capture and drift of a relative mouse.
-		a = append(a, "-vnc", "unix:"+opt(s.VNCSocket), "-device", "VGA",
-			"-device", "qemu-xhci,id=xhci", "-device", "usb-tablet,bus=xhci.0")
 	}
 
 	if s.MicroVM {

@@ -381,30 +381,32 @@ func TestCommandAndEnvAreOnlyForContainers(t *testing.T) {
 	}
 }
 
-func TestAnISOInstallGetsADisplayAndOthersDoNot(t *testing.T) {
-	iso := Spec{Name: "inst1", ISO: "/isos/debian.iso"}.WithDefaults()
-	if !iso.VNC || iso.Disk != DefaultDisk {
+func TestAnISOInstallGetsADefaultDisk(t *testing.T) {
+	if iso := (Spec{Name: "inst1", ISO: "/isos/debian.iso"}).WithDefaults(); iso.Disk != DefaultDisk {
 		t.Fatalf("got %+v", iso)
-	}
-	if vm := validVM().WithDefaults(); vm.VNC {
-		t.Error("a VM from an image got a display it did not ask for")
-	}
-	on := validVM()
-	on.VNC = true
-	if err := on.WithDefaults().Validate(); err != nil {
-		t.Errorf("vnc on a VM: %v", err)
 	}
 }
 
-func TestVNCIsRefusedWhereThereIsNoDisplay(t *testing.T) {
-	m := Spec{Name: "m1", Kind: KindMicroVM, Image: "debian-13", Kernel: "/k", VNC: true}.WithDefaults()
-	if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "no graphics") {
-		t.Errorf("microvm: %v", err)
+// vnc: true no longer means anything. A manifest that says it is told so, and a stored record that has it still loads.
+func TestTheRemovedVNCFieldIsRefusedInAManifestAndToleratedInAStoredRecord(t *testing.T) {
+	s := validVM()
+	s.RemovedVNC = true
+	if err := s.WithDefaults().Validate(); err == nil || !strings.Contains(err.Error(), "vnc was removed") {
+		t.Errorf("a spec with vnc: %v", err)
 	}
-	c := validContainer().WithDefaults()
-	c.VNC = true
-	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "vnc is not for containers") {
-		t.Errorf("container: %v", err)
+	st := &Store{Root: t.TempDir()}
+	if err := st.Create(newInstance("old1")); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := st.Dir("old1")
+	p := filepath.Join(dir, specFile)
+	b, _ := os.ReadFile(p)
+	if err := os.WriteFile(p, append(b, []byte("vnc: true\n")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Get("old1")
+	if err != nil || got.RemovedVNC {
+		t.Fatalf("a record with vnc: true: %v (flag %v)", err, got != nil && got.RemovedVNC)
 	}
 }
 

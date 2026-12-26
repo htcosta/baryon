@@ -247,9 +247,6 @@ func (m *Manager) start(ctx context.Context, name string, load *loadSnapshot) er
 	}
 	spec.TPMSocket = tpmSock
 	spec.Paused = load != nil
-	if inst.VNC {
-		spec.VNCSocket = filepath.Join(runDir, "vnc.sock")
-	}
 	if inst.Firmware == instance.FirmwareUEFI {
 		if spec.FirmwareCode, spec.FirmwareVars, err = m.uefi(name, dir, inst.SecureBoot); err != nil {
 			return err
@@ -406,36 +403,6 @@ func (m *Manager) notRunning(name string) error {
 		return err
 	}
 	return fmt.Errorf("%w: %s", ErrNotRunning, name)
-}
-
-// DialVNC connects to the graphical console of a running instance: a stream of the RFB protocol
-// that any VNC client (or noVNC through the daemon) can speak. QEMU's VNC server has no
-// password, which is safe because the socket lives in a directory only the daemon's user can enter.
-func (m *Manager) DialVNC(ctx context.Context, name string) (net.Conn, error) {
-	m.mu.Lock()
-	p, ok := m.running[name]
-	m.mu.Unlock()
-	if !ok {
-		return nil, m.notRunning(name)
-	}
-	inst, err := m.store.Get(name)
-	if err != nil {
-		return nil, err
-	}
-	if !inst.VNC {
-		return nil, fmt.Errorf("%w: %s was created without vnc: true", ErrNoVNC, name)
-	}
-	var d net.Dialer
-	c, err := d.DialContext(ctx, "unix", filepath.Join(m.runtimeDir(name), "vnc.sock"))
-	if err != nil {
-		select {
-		case <-p.done:
-			return nil, fmt.Errorf("%w: %s", ErrNotRunning, name)
-		default:
-		}
-		return nil, fmt.Errorf("connect to the graphical console of %s: %w", name, err)
-	}
-	return c, nil
 }
 
 // DialAgent connects to the agent inside a running instance. The agent starts late in the

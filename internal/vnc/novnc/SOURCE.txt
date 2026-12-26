@@ -1,9 +1,0 @@
-noVNC v1.7.0, https://github.com/novnc/noVNC, tag v1.7.0
-Source archive: https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz
-Archive SHA-256: b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6
-
-Included, unmodified: vnc_lite.html, core/, vendor/pako/ (without its README).
-Not included on purpose: app/ (the full UI), its styles, images (CC BY-SA 3.0), the Orbitron font (OFL 1.1),
-locales, tests and docs: bunk uses the lite page, which needs none of them.
-Check it against the upstream archive with `mise run verify-novnc` (tools/verify-novnc.sh; needs network).
-Licences: see licenses/ and THIRD_PARTY_NOTICES at the top of the repository.

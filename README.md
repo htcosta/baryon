@@ -26,7 +26,7 @@ The daemon, the CLI and the guest agent are the same binary.
   containers, all launched, listed, stopped and deleted the same way.
 - **Declarative.** `bunk apply -f vms.yaml` makes the host match the file; `bunk export` writes the other way.
 - **Batteries included.** Image download with checksum verification, cloud-init, NAT networks with DHCP and DNS by name,
-  published ports, snapshots (with memory), live memory, disk and NIC changes, a serial console, VNC and a noVNC web console.
+  published ports, snapshots (with memory), live memory, disk and NIC changes, a serial console and copy and paste to a desktop guest.
 - **Run commands in the guest.** `bunk exec` over vsock with the guest agent, for VMs and containers alike.
 - **Made to be read.** The terminal output follows one contract ([docs/cli-design.md](docs/cli-design.md)): colour and glyphs
   for people, plain text for scripts and pipes.
