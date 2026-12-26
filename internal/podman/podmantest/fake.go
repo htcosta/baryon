@@ -385,7 +385,7 @@ func (e *Server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e.find(name) != nil {
-		msg(w, 409, "creating container storage: the container name \"%s\" is already in use", name)
+		msg(w, 500, "creating container storage: the container name \"%s\" is already in use by %s. You have to remove that container to be able to reuse that name: that name is already in use", name, e.find(name).ID)
 		return
 	}
 	e.n++

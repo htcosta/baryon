@@ -52,7 +52,7 @@ differences are small and listed below.
 | connect | `GET /libpod/_ping`, `GET /libpod/version` | only a Podman sends the header `Libpod-API-Version` (its own version, `6.2.1`), which is how bunk tells Podman from Docker and checks the minimum; the version body's top-level `Version` is for messages (its `Platform.Name` is `linux/amd64/fedora-45`, not Podman's name; `Components[0].Name` is `Podman Engine`) |
 | image present? | `GET /libpod/images/{name}/exists` | 204 / 404 |
 | pull | `POST /libpod/images/pull?reference=REF&policy=missing&quiet=true` | the default policy is `always`, so bunk sets `missing`; with `quiet` the answer is one object `{Images, ID}`; without it, a stream of `{Stream, Error, Images, ID}` lines; errors are HTTP errors; `reference` must be a registry reference (`utils.IsRegistryReference`) |
-| create | `POST /libpod/containers/create`, body `SpecGenerator` | 201 `{Id, Warnings}`; 404 no such image; 409 name taken |
+| create | `POST /libpod/containers/create`, body `SpecGenerator` | 201 `{Id, Warnings}`; 404 no such image; a name that is taken is a **500** ("the container name ... is already in use", seen on 6.2.1, not the 409 the source suggests), which the client turns into its own conflict |
 | start | `POST /libpod/containers/{name}/start` | 204; **304** when already running |
 | stop | `POST /libpod/containers/{name}/stop?timeout=N` | 204; **304** when already stopped |
 | kill | `POST /libpod/containers/{name}/kill?signal=SIGKILL` | 204; 409 when not running |

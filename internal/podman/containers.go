@@ -185,6 +185,11 @@ func (c *Client) Create(ctx context.Context, o CreateOptions) (string, error) {
 		ID string `json:"Id"`
 	}
 	if err := c.json(ctx, http.MethodPost, "/libpod/containers/create", nil, b, &out); err != nil {
+		// Podman 6.2 answers a name that is taken with a 500 (its source suggests a 409); the sentence is the only thing that says so.
+		var pe *Error
+		if errors.As(err, &pe) && pe.Status == http.StatusInternalServerError && strings.Contains(pe.Message, "is already in use") {
+			return "", &Error{Status: http.StatusConflict, Message: pe.Message}
+		}
 		return "", err
 	}
 	if out.ID == "" {
