@@ -40,12 +40,14 @@ func initOwner(t *testing.T, pid int) int {
 // namespace of a container that Podman runs (for a user, in the rootless case), the other on a bunk bridge. The container has no
 // network of its own (netns none), so its namespace is /proc/PID/ns/net of the init process Podman reports.
 //
-// It needs root, and a Podman whose pids are this machine's (the service run with --pid=host), which is why it is a test of its own:
+// It needs root, and a Podman in the pid namespace the test runs in (BUNK_ITEST_SHARED_PIDNS), which is why it is a test of its own:
 //
 //	sudo env BUNK_PODMAN_SOCKET=unix:///... BUNK_ITEST_SHARED_PIDNS=1 go test -tags integration -run TestRealPodmanContainerLink ./internal/podman
+//
+// In CI it is run by docker exec, as root, in the container that holds Podman (.github/workflows/podman.yml).
 func TestRealPodmanContainerLink(t *testing.T) {
 	if os.Geteuid() != 0 || os.Getenv("BUNK_ITEST_SHARED_PIDNS") == "" {
-		t.Skip("needs root and a Podman that shares this machine's pids")
+		t.Skip("needs root and a Podman in this pid namespace")
 	}
 	c := realClient(t)
 	if err := c.Pull(realCtx(t), testImage, nil); err != nil {
