@@ -3,15 +3,14 @@ package podman
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
-	"sort"
+	"reflect"
 	"strconv"
 	"strings"
 	"syscall"
@@ -114,16 +113,53 @@ func TestTheDefaultSocketIsTheUsersOwnUnlessRoot(t *testing.T) {
 
 func TestPingAndVersion(t *testing.T) {
 	c, _ := fixture(t)
-	if err := c.Ping(ctx(t)); err != nil {
-		t.Fatal(err)
+	v, err := c.Ping(ctx(t))
+	if err != nil || v != "6.2.1" {
+		t.Fatalf("ping: %q %v: want the Libpod-API-Version header", v, err)
 	}
-	v, err := c.Version(ctx(t))
-	if err != nil || v.APIVersion != "1.41" || v.Platform.Name != "Podman Engine (fake)" {
-		t.Fatalf("got %+v, %v", v, err)
+	ver, err := c.Version(ctx(t))
+	if err != nil || ver.Version != "6.2.1" || len(ver.Components) == 0 || ver.Components[0].Name != "Podman Engine" {
+		t.Fatalf("got %+v, %v", ver, err)
 	}
 	dead := New(filepath.Join(t.TempDir(), "none.sock"))
-	if err := dead.Ping(ctx(t)); err == nil || !strings.Contains(err.Error(), "none.sock") {
+	if _, err := dead.Ping(ctx(t)); err == nil || !strings.Contains(err.Error(), "none.sock") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestOnlyPodman62OrLaterIsAccepted(t *testing.T) {
+	for _, tc := range []struct {
+		version string // what the ping header says; empty: no such header, as from Docker
+		want    string // "" for accepted
+	}{
+		{"6.2.1", ""}, {"6.2.0", ""}, {"6.10.0", ""}, {"7.0.0", ""}, {"6.3.0-rc1", ""},
+		{"6.1.9", "older than 6.2.0"}, {"5.8.11", "older than 6.2.0"}, {"4.9.3", "older than 6.2.0"},
+		{"", "not Podman"}, {"banana", "older than 6.2.0"},
+	} {
+		_, e := fixture(t)
+		e.LibpodVersion = tc.version
+		_, err := Connect(ctx(t), "unix://"+e.Socket)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%q: %v", tc.version, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%q: %v, want %q", tc.version, err, tc.want)
+		}
+	}
+}
+
+func TestVersionAtLeast(t *testing.T) {
+	for _, tc := range []struct {
+		have, min string
+		want      bool
+	}{
+		{"6.2.0", "6.2.0", true}, {"6.2.1", "6.2.0", true}, {"6.3", "6.2.0", true}, {"v6.2.1", "6.2.0", true}, {"10.0.0", "6.2.0", true},
+		{"6.1.99", "6.2.0", false}, {"5.99.99", "6.2.0", false}, {"6.2", "6.2.1", false}, {"", "6.2.0", false}, {"6", "6.2.0", false},
+		{"6.x.0", "6.2.0", false}, {"6.2.0.1", "6.2.0", false},
+	} {
+		if got := VersionAtLeast(tc.have, tc.min); got != tc.want {
+			t.Errorf("VersionAtLeast(%q, %q) = %v, want %v", tc.have, tc.min, got, tc.want)
+		}
 	}
 }
 
@@ -136,39 +172,27 @@ func TestPull(t *testing.T) {
 	if err := c.Pull(ctx(t), "alpine:3", &progress); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(progress.String(), "Downloaded newer image") {
+	if !strings.Contains(progress.String(), "Trying to pull alpine:3") {
 		t.Errorf("progress = %q", progress.String())
 	}
 	if has, _ := c.HasImage(ctx(t), "alpine:3"); !has {
 		t.Error("the image is not there after pulling it")
 	}
-	// A failed pull is an error although Podman answered 200.
+	// Podman's default is to pull again whatever is there; bunk asks only for what is missing.
+	if len(e.Pulls) != 1 || e.Pulls[0] != "alpine:3 policy=missing" {
+		t.Errorf("the pull asked %v", e.Pulls)
+	}
+	// A pull that fails is an HTTP error (Podman 6 answers with a status, no longer a 200 with the failure in the stream).
 	err := c.Pull(ctx(t), "nope/none:1", nil)
-	if err == nil || !strings.Contains(err.Error(), "pull access denied") {
+	if err == nil || !strings.Contains(err.Error(), "requested access to the resource is denied") {
 		t.Fatalf("got %v", err)
 	}
 	var found bool
 	for _, call := range e.CallsSnapshot() {
-		found = found || call == "POST /images/create"
+		found = found || call == "POST /images/pull"
 	}
 	if !found {
 		t.Error("no pull request was made")
-	}
-}
-
-func TestSplitRef(t *testing.T) {
-	for ref, want := range map[string][2]string{
-		"alpine":                     {"alpine", ""},
-		"alpine:3":                   {"alpine", "3"},
-		"docker.io/library/nginx:1":  {"docker.io/library/nginx", "1"},
-		"localhost:5000/app":         {"localhost:5000/app", ""},
-		"localhost:5000/app:v2":      {"localhost:5000/app", "v2"},
-		"nginx@sha256:abcdef":        {"nginx@sha256:abcdef", ""},
-		"ghcr.io/x/y@sha256:abc:def": {"ghcr.io/x/y@sha256:abc:def", ""},
-	} {
-		if n, tag := splitRef(ref); n != want[0] || tag != want[1] {
-			t.Errorf("%s: got %q %q, want %q %q", ref, n, tag, want[0], want[1])
-		}
 	}
 }
 
@@ -241,7 +265,7 @@ func TestKillAndList(t *testing.T) {
 	e.Local["alpine:3"] = true
 	c.Create(ctx(t), CreateOptions{Name: "foreign", Image: "alpine:3"}) // not ours
 	l, err := c.List(ctx(t), managed)
-	if err != nil || len(l) != 1 || l[0].Names[0] != "/a1" || l[0].State != "running" {
+	if err != nil || len(l) != 1 || l[0].Names[0] != "a1" || l[0].State != "running" {
 		t.Fatalf("got %+v, %v", l, err)
 	}
 	if err := c.Kill(ctx(t), id); err != nil {
@@ -337,7 +361,7 @@ func TestEventsOnlyForOurContainers(t *testing.T) {
 			t.Fatalf("saw only %v", seen)
 		}
 	}
-	if strings.Join(seen, ",") != "create,start,die,stop" {
+	if strings.Join(seen, ",") != "create,start,died,stop" {
 		t.Errorf("seen %v", seen)
 	}
 	cancel()
@@ -446,12 +470,14 @@ func TestServeExecDefaultsToAShellAndReportsFailures(t *testing.T) {
 		t.Fatalf("missing binary: %v", err)
 	}
 	_, _, _, err = session(t, c, "nope", agent.Request{Argv: []string{"true"}}, agent.IO{})
-	if !errors.As(err, &re) || !strings.Contains(re.Msg, "No such container") {
+	if !errors.As(err, &re) || !strings.Contains(re.Msg, "no such container") {
 		t.Fatalf("unknown container: %v", err)
 	}
 }
 
-func TestASignalReachesTheCommandAndWhatItStarted(t *testing.T) {
+// Podman's exec kill signals the exec session's process, which is the command itself (what the command started is not reached: a
+// terminal would do that through its foreground group, and a command without one gets only the signal).
+func TestASignalReachesTheCommand(t *testing.T) {
 	c, e := fixture(t)
 	id := running(t, c, e, "a1")
 	sig := make(chan string, 1)
@@ -460,8 +486,7 @@ func TestASignalReachesTheCommandAndWhatItStarted(t *testing.T) {
 	var err error
 	go func() {
 		defer close(done)
-		// A shell whose child is the one that matters: a signal to the shell alone would leave `sleep` behind.
-		_, _, exit, err = session(t, c, id, agent.Request{Argv: []string{"sh", "-c", "sleep 60 & wait"}}, agent.IO{Signals: sig})
+		_, _, exit, err = session(t, c, id, agent.Request{Argv: []string{"sleep", "60"}}, agent.IO{Signals: sig})
 	}()
 	time.Sleep(500 * time.Millisecond) // let the command start
 	sig <- "TERM"
@@ -471,7 +496,16 @@ func TestASignalReachesTheCommandAndWhatItStarted(t *testing.T) {
 		t.Fatal("the command did not end after SIGTERM")
 	}
 	if err != nil || exit.Code != 128+15 {
-		t.Fatalf("exit %+v, err %v: a killed command is 128 plus the signal, as Podman report it", exit, err)
+		t.Fatalf("exit %+v, err %v: a killed command is 128 plus the signal, as Podman reports it", exit, err)
+	}
+	var kills []string
+	for _, call := range e.CallsSnapshot() {
+		if strings.Contains(call, "/exec/") && strings.HasSuffix(call, "/kill") {
+			kills = append(kills, call)
+		}
+	}
+	if len(kills) != 1 {
+		t.Errorf("the signal went by %v: it must be Podman's exec kill, once", kills)
 	}
 }
 
@@ -508,25 +542,6 @@ func TestAClientThatGoesAwayTakesItsCommandWithIt(t *testing.T) {
 	t.Fatal("the command outlived its client")
 }
 
-func TestDescendantsFindsTheWholeTree(t *testing.T) {
-	proc := t.TempDir()
-	stat := func(pid, ppid int, comm string) {
-		os.MkdirAll(filepath.Join(proc, strconv.Itoa(pid)), 0o755)
-		os.WriteFile(filepath.Join(proc, strconv.Itoa(pid), "stat"), []byte(fmt.Sprintf("%d (%s) S %d 1 1 0\n", pid, comm, ppid)), 0o644)
-	}
-	stat(10, 1, "init-ish")
-	stat(20, 10, "sh")
-	stat(21, 10, "a (weird) name") // a comm with spaces and parentheses must not confuse the parse
-	stat(30, 20, "sleep")
-	stat(99, 5, "unrelated")
-	os.WriteFile(filepath.Join(proc, "self"), nil, 0o644) // not a pid
-	got := descendants(proc, 10)
-	sort.Ints(got)
-	if want := []int{10, 20, 21, 30}; !slices.Equal(got, want) {
-		t.Errorf("descendants = %v, want %v", got, want)
-	}
-}
-
 func TestUsageOfARunningContainer(t *testing.T) {
 	c, e := fixture(t)
 	id := running(t, c, e, "a1")
@@ -560,5 +575,80 @@ func TestAnImageReferenceThatChangesTheRequestIsRefusedBeforeAnythingIsSent(t *t
 		if err := checkImageRef(ref); err != nil {
 			t.Errorf("%q is a fine reference: %v", ref, err)
 		}
+	}
+}
+
+// The body of a create is Podman's SpecGenerator. The names in it are the JSON tags of Podman's source (docs/podman-api.md); this pins
+// them, so that a rename here cannot pass for a change Podman asked for.
+func TestCreateSendsPodmansSpecGenerator(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "p.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	var body map[string]any
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(201)
+		io.WriteString(w, `{"Id":"abc123","Warnings":[]}`)
+	})}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+
+	id, err := New(sock).Create(ctx(t), CreateOptions{
+		Name: "web1", Image: "docker.io/library/nginx:1.27", Cmd: []string{"sleep", "60"}, Env: []string{"A=b", "C=d=e", "A=z"},
+		Labels: map[string]string{"bunk.managed": "true"}, WorkingDir: "/srv", NetworkMode: "none",
+		MemoryBytes: 256 << 20, NanoCPUs: 2_500_000_000,
+		Ports: []PortBinding{{HostIP: "127.0.0.1", HostPort: 8080, ContainerPort: 80, Proto: "tcp"}},
+		Binds: []string{"/srv/site:/usr/share/nginx/html:ro,Z", "data:/var/lib/data"},
+	})
+	if err != nil || id != "abc123" || path != "/v6.2.0/libpod/containers/create" {
+		t.Fatalf("id %q, path %q, err %v", id, path, err)
+	}
+	want := map[string]string{ // each value is JSON, compared as data, so key order does not matter
+		"name": `"web1"`, "hostname": `"web1"`, "image": `"docker.io/library/nginx:1.27"`, "command": `["sleep","60"]`,
+		"env": `{"A":"z","C":"d=e"}`, "labels": `{"bunk.managed":"true"}`, "work_dir": `"/srv"`, "netns": `{"nsmode":"none"}`, "utsns": `{"nsmode":"private"}`,
+		"portmappings":    `[{"host_ip":"127.0.0.1","host_port":8080,"container_port":80,"range":1,"protocol":"tcp"}]`,
+		"mounts":          `[{"destination":"/usr/share/nginx/html","type":"bind","source":"/srv/site","options":["rbind","ro","Z"]}]`,
+		"volumes":         `[{"Name":"data","Dest":"/var/lib/data"}]`,
+		"resource_limits": `{"memory":{"limit":268435456,"swap":268435456},"cpu":{"quota":250000,"period":100000}}`,
+		"terminal":        `false`, "stdin": `false`,
+	}
+	for key, js := range want {
+		var w any
+		if err := json.Unmarshal([]byte(js), &w); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(body[key], w) {
+			t.Errorf("%s = %v, want %s", key, body[key], js)
+		}
+	}
+	got, _ := json.Marshal(body)
+	for _, not := range []string{"HostConfig", "ExposedPorts", "Cmd", "Image\""} {
+		if strings.Contains(string(got), not) {
+			t.Errorf("the body has %q, a Docker field:\n%s", not, got)
+		}
+	}
+}
+
+func TestBadBindsAndEnvAreRefusedBeforeAnythingIsSent(t *testing.T) {
+	c, e := fixture(t)
+	e.Local["alpine:3"] = true
+	before := len(e.CallsSnapshot())
+	for _, o := range []CreateOptions{
+		{Name: "a", Image: "alpine:3", Env: []string{"NOEQUALS"}},
+		{Name: "a", Image: "alpine:3", Env: []string{"=x"}},
+		{Name: "a", Image: "alpine:3", Binds: []string{"/only/one"}},
+		{Name: "a", Image: "alpine:3", Binds: []string{":/x"}},
+		{Name: "a", Image: "alpine:3", Binds: []string{"/h:relative"}},
+	} {
+		if _, err := c.Create(ctx(t), o); err == nil {
+			t.Errorf("%+v was accepted", o)
+		}
+	}
+	if after := len(e.CallsSnapshot()); after != before {
+		t.Errorf("%d requests were sent for bad options", after-before)
 	}
 }

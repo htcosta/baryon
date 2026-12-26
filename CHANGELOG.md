@@ -85,3 +85,7 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
   `container_engines` list of sockets is one `podman.socket` (empty: the system socket for root, the user's own for anybody else, so
   rootless Podman is found), a socket that does not call itself Podman is refused (Docker says so by name), the network a container
   gets from Podman itself is `network: podman` (it was `engine`), and the doctor and the messages say Podman.
+- The Podman client speaks Podman's own (libpod) API and nothing else, and needs **Podman 6.2 or later** (it says so, with the version it
+  found, when it is older, and says Docker is not supported when it is Docker). A container is made from Podman's SpecGenerator, a
+  pull asks only for what is missing, a command in a container is signalled with Podman's exec kill (which works for a user that is not
+  the daemon's, as in rootless Podman), the exit of a container is Podman's `died` event, and a real Podman 6.2 runs the tests in CI.

@@ -48,7 +48,7 @@ func (c *Client) StartExec(ctx context.Context, container string, o ExecOptions)
 	if o.User != "" {
 		body["User"] = o.User
 	}
-	if err := c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(container)+"/exec", nil, body, &created); err != nil {
+	if err := c.json(ctx, http.MethodPost, "/libpod/containers/"+url.PathEscape(container)+"/exec", nil, body, &created); err != nil {
 		return nil, err
 	}
 
@@ -57,7 +57,7 @@ func (c *Client) StartExec(ctx context.Context, container string, o ExecOptions)
 		return nil, fmt.Errorf("Podman at %s: %w", c.socket, err)
 	}
 	payload, _ := json.Marshal(map[string]any{"Detach": false, "Tty": o.TTY})
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://podman/"+apiVersion+"/exec/"+created.ID+"/start", bytes.NewReader(payload))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://podman"+libpodPath("/libpod/exec/"+created.ID+"/start"), bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "tcp")
@@ -105,7 +105,7 @@ func (e *Exec) Copy(stdout, stderr io.Writer) error {
 // Resize tells the command's terminal its size.
 func (e *Exec) Resize(ctx context.Context, rows, cols uint16) error {
 	q := url.Values{"h": {strconv.Itoa(int(rows))}, "w": {strconv.Itoa(int(cols))}}
-	return e.c.json(ctx, http.MethodPost, "/exec/"+e.id+"/resize", q, nil, nil)
+	return e.c.json(ctx, http.MethodPost, "/libpod/exec/"+e.id+"/resize", q, nil, nil)
 }
 
 // ExitCode waits for the command to be reported as finished and returns its status.
@@ -115,7 +115,7 @@ func (e *Exec) ExitCode(ctx context.Context) (int, error) {
 			Running  bool `json:"Running"`
 			ExitCode int  `json:"ExitCode"`
 		}
-		if err := e.c.json(ctx, http.MethodGet, "/exec/"+e.id+"/json", nil, nil, &st); err != nil {
+		if err := e.c.json(ctx, http.MethodGet, "/libpod/exec/"+e.id+"/json", nil, nil, &st); err != nil {
 			return 0, err
 		}
 		if !st.Running {
@@ -129,37 +129,18 @@ func (e *Exec) ExitCode(ctx context.Context) (int, error) {
 	}
 }
 
-// ErrNoPID means Podman did not say which process the command is.
-var ErrNoPID = errors.New("Podman did not report the command's process")
-
-// Signal delivers a signal to the command and to everything it started. Podman API has no way to
-// signal an exec'd process, but its inspect reports the command's pid on this host, and the daemon runs here
-// with the privilege to signal it: the same as a terminal sending ^C to a whole foreground job.
+// Signal delivers a signal to the command: Podman's own exec kill, which signals the exec session's process (not what it started,
+// which a terminal would reach through its foreground group). A command that has already ended is not an error.
 func (e *Exec) Signal(ctx context.Context, sig syscall.Signal) error {
-	var st struct {
-		Running bool `json:"Running"`
-		Pid     int  `json:"Pid"`
+	err := e.c.json(ctx, http.MethodPost, "/libpod/exec/"+e.id+"/kill", url.Values{"signal": {strconv.Itoa(int(sig))}}, nil, nil)
+	var pe *Error
+	if errors.As(err, &pe) && pe.Status == http.StatusConflict { // the session is not running any more
+		return nil
 	}
-	if err := e.c.json(ctx, http.MethodGet, "/exec/"+e.id+"/json", nil, nil, &st); err != nil {
-		return err
-	}
-	if !st.Running {
-		return nil // it is already gone
-	}
-	if st.Pid <= 1 {
-		return ErrNoPID
-	}
-	var errs []error
-	for _, pid := range descendants("/proc", st.Pid) {
-		if err := syscall.Kill(pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
-			errs = append(errs, fmt.Errorf("signal %d: %w", pid, err))
-		}
-	}
-	return errors.Join(errs...)
+	return err
 }
 
-// Close drops the connection. A command still running in the container keeps running: the
-// Podman has no way to stop an exec'd process.
+// Close drops the connection. A command still running in the container keeps running until it is signalled.
 func (e *Exec) Close() error {
 	err := e.conn.Close()
 	if errors.Is(err, net.ErrClosed) {

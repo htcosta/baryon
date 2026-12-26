@@ -1,9 +1,11 @@
 # Podman's API, and how bunk uses it
 
+*Status: implemented (`internal/podman`) against the shapes below, tested against a fake that speaks them and, in CI, against a real Podman
+6.2.1, rootful and rootless (`.github/workflows/podman.yml`). Where the real one disagrees, this note is wrong, and is corrected.*
+
 bunk runs containers on Podman and on nothing else, and builds on Podman's own model. This note is what was learned from
 Podman's source (the tag `v6.2.1`, read file by file) before the client was moved from Podman's Docker-compatible endpoints to its
-native ones (the *libpod* tree). Nothing here was run against a real Podman yet: it is the specification the client is written to
-and the list of what a real Podman has to confirm.
+native ones (the *libpod* tree). It was written from the source and then run against a real Podman, which corrected it (see the section on what a real Podman confirmed).
 
 ## Versions
 
@@ -19,10 +21,12 @@ message that names it and the minimum. Code written for 6.2 does not carry the s
 with the failure in its stream, the version-dependent shape of `Config` in inspect, `slirp4netns`, CNI, iptables).
 
 The libpod API is versioned with Podman itself: `/libpod/version` says 6.2.1, and the oldest version it accepts in a path is 4.0.0
-(`version/version.go`). A path may carry the version (`/v5.0.0/libpod/...`) or not. The handlers hardly look at it: the one place that
-does (`GetContainer`) only changes the shape of `Config` for a client that asks for a version below 5.0.0. So bunk calls
-**unversioned `/libpod/...` paths** and reads `Libpod-API-Version` and `API-Version` from `GET /libpod/_ping` to check the version
-once, at connect. (The Docker-compatible tree is a separate line, at API 1.44 in this release.)
+(`version/version.go`). **A libpod route exists only with the version in its path** (`/v6.2.0/libpod/containers/json`); the one route that
+also exists without it is `GET /libpod/_ping`. (The source was misread at first as "the version is optional": the first run against a
+real Podman answered 404 Not Found to every unversioned path.) The handlers hardly look at the version: the one place that does
+(`GetContainer`) only changes the shape of `Config` for a client that asks for a version below 5.0.0. So bunk reads
+`Libpod-API-Version` from the unversioned ping once, at connect, and then calls every route as `/v6.2.0/libpod/...`, the
+minimum it supports, which every newer Podman still serves. (The Docker-compatible tree is a separate line, at API 1.44 in this release.)
 
 ### What 6.0 changed that matters here
 From the release notes of 6.0.0: cgroups v1, iptables, CNI and the **slirp4netns** rootless network stack are gone (nftables,
@@ -47,7 +51,7 @@ differences are small and listed below.
 | connect | `GET /libpod/_ping`, `GET /libpod/version` | only a Podman sends the header `Libpod-API-Version` (its own version, `6.2.1`), which is how bunk tells Podman from Docker and checks the minimum; the version body's top-level `Version` is for messages (its `Platform.Name` is `linux/amd64/fedora-45`, not Podman's name; `Components[0].Name` is `Podman Engine`) |
 | image present? | `GET /libpod/images/{name}/exists` | 204 / 404 |
 | pull | `POST /libpod/images/pull?reference=REF&policy=missing&quiet=true` | the default policy is `always`, so bunk sets `missing`; with `quiet` the answer is one object `{Images, ID}`; without it, a stream of `{Stream, Error, Images, ID}` lines; errors are HTTP errors; `reference` must be a registry reference (`utils.IsRegistryReference`) |
-| create | `POST /libpod/containers/create`, body `SpecGenerator` | 201 `{Id, Warnings}`; 404 no such image; 409 name taken |
+| create | `POST /libpod/containers/create`, body `SpecGenerator` | 201 `{Id, Warnings}`; 404 no such image; a name that is taken is a **500** ("the container name ... is already in use", seen on 6.2.1, not the 409 the source suggests), which the client turns into its own conflict |
 | start | `POST /libpod/containers/{name}/start` | 204; **304** when already running |
 | stop | `POST /libpod/containers/{name}/stop?timeout=N` | 204; **304** when already stopped |
 | kill | `POST /libpod/containers/{name}/kill?signal=SIGKILL` | 204; 409 when not running |
@@ -73,6 +77,7 @@ Field names are the JSON tags of `pkg/specgen/specgen.go`. The ones bunk sets:
 | env | `env` | a **map**, not Docker's `KEY=value` list |
 | labels | `labels` | `bunk.managed`, `bunk.instance`, `bunk.spec` |
 | no network of Podman's | `netns: {"nsmode": "none"}` | what a container on a bunk network gets: a loopback only; its address comes from the bunk helper |
+| own hostname | `utsns: {"nsmode": "private"}` | always set: a hostname cannot be set in the host's UTS namespace, and the default comes from the host's `containers.conf` (the official Podman image says `host`) |
 | Podman's own network | `netns` left out | the default: Netavark bridge for root, **pasta** for a user |
 | published ports | `portmappings: [{"host_ip","host_port","container_port","protocol"}]` | |
 | bind mounts | `mounts: [{"destination","type":"bind","source","options":[...]}]` | the SELinux relabel is an option (`z`, `Z`) |
@@ -90,14 +95,26 @@ of its init process, and `State.Pid` is that pid in the host's pid namespace, fo
 namespace). So the helper opens `/proc/<pid>/ns/net` after checking that the process belongs to the caller. What a real rootless
 Podman does with this is the first thing to prove.
 
-## What a real Podman has to confirm
-1. Every field name above, against a real 6.2 (the list comes from the source, not from running anything).
-2. The shape of `events` for a container start, stop and crash, and the exit code attribute.
-3. That `update` changes the limits of a stopped and of a running container, and that `inspect` then shows them in `HostConfig`.
-4. The hijack of `exec/{id}/start` and the frames it carries, with and without a terminal; `exec/{id}/kill` for a command that ignores a
-   signal.
-5. That the helper can enter `/proc/<pid>/ns/net` of a rootless container and put an interface in it.
-6. Rootless: ports below 1024, `host.docker.internal`-style names (none), SELinux labels on binds in the user's home.
+## What a real Podman confirmed, and what is still open
+Run against Podman 6.2.1 in CI (`.github/workflows/podman.yml`, rootful and rootless), the first runs found three things the source had
+not said, all fixed:
+
+1. **A libpod route exists only with a version in the path** (`/v6.2.0/libpod/...`); only the ping also exists without.
+2. **A taken container name is a 500**, not a 409.
+3. **The default namespaces come from the host's `containers.conf`**: the official image says `utsns="host"`, where a hostname is refused,
+   and `cgroups="disabled"`, where no limit can be set. bunk now asks for a private UTS namespace itself.
+
+Confirmed, rootful and rootless: connect and version, image exists and pull (`policy=missing`), create from the SpecGenerator
+(env, labels, limits, bind and named-volume mounts, `netns none`), inspect, start/stop (already running/stopped are not errors), remove,
+list by label, update of a stopped container, events (`died` with `containerExitCode`), logs split into stdout and stderr, exec with
+separate streams and exit code, and **exec kill**, with the exit code `128+15`. Confirmed rootful only: the update of a *running*
+container (a rootless user has no cgroup in a CI container) and `stats`.
+
+Still open, to be tried where it can be:
+- `NetworkSettings.SandboxKey` has the expected form `/proc/<pid>/ns/net`, but whether the helper can enter it from outside (rootless
+  above all) is not tried: Podman runs in a container of its own in CI, and the pid is not the runner's.
+- The update of a running container, and `stats`, for a rootless user with real cgroups (a desktop session).
+- Rootless: ports below 1024, SELinux labels on binds in the user's home.
 
 ## Testing it
 The unit tests use `podmantest`, a fake that must now speak the libpod shapes above. That proves bunk's half only. The other half is a
@@ -105,7 +122,7 @@ real Podman in CI, in 6.2:
 
 - `quay.io/podman/stable:v6.2.1`, run privileged under the runner's Docker, with the user `podman` of that image for the
   rootless case and `podman system service --time=0 unix:///...` on a socket the test reaches through a volume;
-- the tests carry the build tag `podman`, run `podman.Connect` against that socket, and make a real container, list it, update its
+- the tests carry the build tag `integration`, run `podman.Connect` against that socket, and make a real container, list it, update its
   limits, run a command in it, kill the command, read its events and logs, and remove it.
 
 (The runners' own Podman is 4.9, which is not supported.)

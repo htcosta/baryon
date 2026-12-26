@@ -1,5 +1,7 @@
-// Package podmantest is an in-process Podman that speaks the subset of the Docker API
-// bunk uses, on a unix socket, for tests. Its exec runs real local processes, so streams, exit
+// Package podmantest is an in-process Podman that speaks the subset of Podman's native (libpod) API
+// bunk uses, on a unix socket, for tests: the paths, bodies and answers of Podman 6.2 as docs/podman-api.md
+// lists them, from its source. It answers nothing outside /libpod, so a call that strays to the Docker-compatible
+// endpoints fails. Its exec runs real local processes, so streams, exit
 // statuses and the HTTP upgrade behave as they do against a real Podman. It cannot say anything
 // about how Podman differs in the details.
 package podmantest
@@ -58,6 +60,8 @@ type execState struct {
 // Server is the fake. Set the exported fields before starting containers.
 type Server struct {
 	Socket string
+	// LibpodVersion is what the ping header Libpod-API-Version says; empty answers like a Docker, with no such header.
+	LibpodVersion string
 
 	eventsDelay time.Duration
 
@@ -66,6 +70,7 @@ type Server struct {
 	Local      map[string]bool // images already present
 	Containers map[string]*Container
 	Calls      []string                                   // "POST /containers/create" ...
+	Pulls      []string                                   // "alpine:3 policy=missing": each pull, with what the request asked
 	Removals   []string                                   // "bunk-web1 v=true": each container removal, with whether its volumes went too
 	Output     func(c *Container) (stdout, stderr string) // what a started container logs
 	Fail       func(method, path string) int              // a request it gives a status for fails with it (500, say); nil: none
@@ -89,7 +94,7 @@ func Start(t *testing.T) *Server {
 		t.Cleanup(func() { os.RemoveAll(d) })
 	}
 	e := &Server{
-		Socket: filepath.Join(d, "podman.sock"), Images: map[string]bool{"alpine:3": true, "busybox": true},
+		Socket: filepath.Join(d, "podman.sock"), LibpodVersion: "6.2.1", Images: map[string]bool{"alpine:3": true, "busybox": true},
 		Local: map[string]bool{}, Containers: map[string]*Container{}, NextPID: 4242,
 		subs: map[chan []byte]struct{}{}, execs: map[string]*execState{}, wake: map[string]chan struct{}{},
 	}
@@ -205,7 +210,7 @@ func (e *Server) stopLocked(c *Container, code int) {
 		close(w)
 		delete(e.wake, c.ID)
 	}
-	e.eventAttrs("die", c, map[string]string{"exitCode": strconv.Itoa(code)})
+	e.eventAttrs("died", c, map[string]string{"containerExitCode": strconv.Itoa(code)})
 	e.event("stop", c)
 }
 
@@ -217,15 +222,32 @@ func reply(w http.ResponseWriter, status int, v any) {
 	}
 }
 
+// msg answers with Podman's error model: {"cause", "message", "response"}.
 func msg(w http.ResponseWriter, status int, format string, a ...any) {
-	reply(w, status, map[string]string{"message": fmt.Sprintf(format, a...)})
+	m := fmt.Sprintf(format, a...)
+	reply(w, status, map[string]any{"cause": m, "message": m, "response": status})
 }
 
 func (e *Server) serve(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/v1.41")
+	// Podman's libpod routes exist only with a version in the path (/v6.2.0/libpod/...), except the ping.
+	raw := r.URL.Path
+	if strings.HasPrefix(raw, "/v") {
+		if i := strings.Index(raw[1:], "/"); i > 0 {
+			raw = raw[1+i:]
+		}
+	} else if raw != "/libpod/_ping" {
+		http.NotFound(w, r) // what Podman answers for a route that is not there: plain text
+		return
+	}
+	path, ok := strings.CutPrefix(raw, "/libpod")
+	if !ok {
+		msg(w, 404, "page not found: %s (bunk must use the libpod API)", r.URL.Path)
+		return
+	}
 	e.mu.Lock()
 	e.Calls = append(e.Calls, r.Method+" "+path)
 	fail := e.Fail
+	version := e.LibpodVersion
 	e.mu.Unlock()
 	if fail != nil {
 		if status := fail(r.Method, path); status != 0 {
@@ -235,11 +257,20 @@ func (e *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case path == "/_ping":
+		if version != "" {
+			w.Header().Set("Libpod-API-Version", version)
+		}
+		w.Header().Set("API-Version", "1.44")
 		w.Write([]byte("OK"))
 	case path == "/version":
-		reply(w, 200, map[string]any{"Version": "0.0-fake", "ApiVersion": "1.41", "Platform": map[string]string{"Name": "Podman Engine (fake)"}})
-	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
-		ref := strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")
+		v := version
+		if v == "" {
+			v = "27.0"
+		}
+		reply(w, 200, map[string]any{"Version": v, "ApiVersion": "1.44", "Platform": map[string]string{"Name": "linux/amd64/fedora-45"},
+			"Components": []map[string]string{{"Name": "Podman Engine", "Version": v}}})
+	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/exists"):
+		ref := strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/exists")
 		e.mu.Lock()
 		ok := e.Local[ref]
 		e.mu.Unlock()
@@ -247,8 +278,8 @@ func (e *Server) serve(w http.ResponseWriter, r *http.Request) {
 			msg(w, 404, "no such image: %s", ref)
 			return
 		}
-		reply(w, 200, map[string]string{"Id": "sha256:fake"})
-	case path == "/images/create" && r.Method == "POST":
+		w.WriteHeader(204)
+	case path == "/images/pull" && r.Method == "POST":
 		e.pull(w, r)
 	case path == "/containers/create" && r.Method == "POST":
 		e.create(w, r)
@@ -265,72 +296,143 @@ func (e *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// pull answers POST /libpod/images/pull?reference=REF&policy=...: with quiet one report, else a stream of reports. A failed pull is an
+// HTTP error.
 func (e *Server) pull(w http.ResponseWriter, r *http.Request) {
-	name, tag := r.URL.Query().Get("fromImage"), r.URL.Query().Get("tag")
-	ref := name
-	if tag != "" {
-		ref += ":" + tag
+	q := r.URL.Query()
+	ref := q.Get("reference")
+	if ref == "" {
+		msg(w, 400, "reference parameter cannot be empty")
+		return
+	}
+	policy := q.Get("policy")
+	if policy == "" {
+		policy = "always" // Podman's default, which is why bunk always says what it wants
 	}
 	e.mu.Lock()
+	e.Pulls = append(e.Pulls, ref+" policy="+policy)
+	have := e.Local[ref]
 	ok := e.Images[ref]
-	if ok {
+	if ok && !(have && policy == "missing") {
 		e.Local[ref] = true
 	}
 	e.mu.Unlock()
-	w.WriteHeader(200)
-	enc := json.NewEncoder(w)
-	enc.Encode(map[string]string{"status": "Pulling from " + name, "id": tag})
-	if !ok { // Podman reports a failed pull inside a successful response
-		enc.Encode(map[string]string{"error": "pull access denied for " + name + ", repository does not exist"})
+	if !ok && !have {
+		msg(w, 404, "initializing source docker://%s: reading manifest: requested access to the resource is denied", ref)
 		return
 	}
-	enc.Encode(map[string]string{"status": "Download complete", "id": "layer1"})
-	enc.Encode(map[string]string{"status": "Status: Downloaded newer image for " + ref})
+	id := "sha256:fake" + hex.EncodeToString([]byte(ref))
+	if q.Get("quiet") == "true" {
+		reply(w, 200, map[string]any{"images": []string{id}, "id": id})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	enc := json.NewEncoder(w)
+	enc.Encode(map[string]any{"stream": "Trying to pull " + ref + "...\n"})
+	enc.Encode(map[string]any{"stream": "Getting image source signatures\n"})
+	enc.Encode(map[string]any{"images": []string{id}, "id": id})
 }
 
+// create answers POST /libpod/containers/create, whose body is Podman's SpecGenerator.
 func (e *Server) create(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Image      string
-		Cmd, Env   []string
-		Labels     map[string]string
-		HostConfig struct {
-			NetworkMode  string
-			Memory       int64
-			NanoCpus     int64
-			PortBindings map[string][]struct{ HostIp, HostPort string }
-			Binds        []string
-		}
+		Name    string            `json:"name"`
+		Image   string            `json:"image"`
+		Command []string          `json:"command"`
+		Env     map[string]string `json:"env"`
+		Labels  map[string]string `json:"labels"`
+		NetNS   struct {
+			NSMode string `json:"nsmode"`
+		} `json:"netns"`
+		PortMappings []struct {
+			HostIP        string `json:"host_ip"`
+			HostPort      uint16 `json:"host_port"`
+			ContainerPort uint16 `json:"container_port"`
+			Protocol      string `json:"protocol"`
+		} `json:"portmappings"`
+		Mounts []struct {
+			Destination string   `json:"destination"`
+			Type        string   `json:"type"`
+			Source      string   `json:"source"`
+			Options     []string `json:"options"`
+		} `json:"mounts"`
+		Volumes []struct {
+			Name    string   `json:"Name"`
+			Dest    string   `json:"Dest"`
+			Options []string `json:"Options"`
+		} `json:"volumes"`
+		ResourceLimits struct {
+			Memory struct {
+				Limit *int64 `json:"limit"`
+			} `json:"memory"`
+			CPU struct {
+				Quota  *int64  `json:"quota"`
+				Period *uint64 `json:"period"`
+			} `json:"cpu"`
+		} `json:"resource_limits"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&b); err != nil {
 		msg(w, 400, "bad body: %v", err)
 		return
 	}
-	name := r.URL.Query().Get("name")
+	name := b.Name
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if !e.Local[b.Image] {
-		msg(w, 404, "No such image: %s", b.Image)
+		msg(w, 404, "no such image: %s", b.Image)
 		return
 	}
 	if e.find(name) != nil {
-		msg(w, 409, "Conflict. The container name \"/%s\" is already in use", name)
+		msg(w, 500, "creating container storage: the container name \"%s\" is already in use by %s. You have to remove that container to be able to reuse that name: that name is already in use", name, e.find(name).ID)
 		return
 	}
 	e.n++
 	raw := make([]byte, 32)
 	copy(raw, fmt.Sprintf("fake-container-%04d", e.n))
-	c := &Container{ID: hex.EncodeToString(raw), Name: name, Image: b.Image, Cmd: b.Cmd, Env: b.Env, Labels: b.Labels,
-		NetworkMode: b.HostConfig.NetworkMode, MemoryBytes: b.HostConfig.Memory, NanoCPUs: b.HostConfig.NanoCpus, Status: "created"}
-	for key, binds := range b.HostConfig.PortBindings {
-		for _, h := range binds {
-			c.Ports = append(c.Ports, fmt.Sprintf("%s:%s->%s", h.HostIp, h.HostPort, key))
-		}
+	c := &Container{ID: hex.EncodeToString(raw), Name: name, Image: b.Image, Cmd: b.Command, Labels: b.Labels, Status: "created"}
+	if b.NetNS.NSMode == "none" {
+		c.NetworkMode = "none"
+	}
+	for k, v := range b.Env {
+		c.Env = append(c.Env, k+"="+v)
+	}
+	sort.Strings(c.Env)
+	if l := b.ResourceLimits.Memory.Limit; l != nil {
+		c.MemoryBytes = *l
+	}
+	if q, p := b.ResourceLimits.CPU.Quota, b.ResourceLimits.CPU.Period; q != nil && p != nil && *p > 0 {
+		c.NanoCPUs = *q * 1_000_000_000 / int64(*p)
+	}
+	for _, p := range b.PortMappings {
+		c.Ports = append(c.Ports, fmt.Sprintf("%s:%d->%d/%s", p.HostIP, p.HostPort, p.ContainerPort, p.Protocol))
 	}
 	sort.Strings(c.Ports)
-	c.Binds = b.HostConfig.Binds
+	for _, m := range b.Mounts {
+		c.Binds = append(c.Binds, bindString(m.Source, m.Destination, m.Options))
+	}
+	for _, v := range b.Volumes {
+		c.Binds = append(c.Binds, bindString(v.Name, v.Dest, v.Options))
+	}
 	e.Containers[c.ID] = c
 	e.event("create", c)
 	reply(w, 201, map[string]any{"Id": c.ID, "Warnings": []string{}})
+}
+
+// bindString is how the fake keeps a mount for tests: SOURCE:TARGET[:options], without the options Podman adds itself.
+func bindString(source, dest string, opts []string) string {
+	var keep []string
+	for _, o := range opts {
+		if o != "rbind" && o != "rprivate" {
+			keep = append(keep, o)
+		}
+	}
+	s := source + ":" + dest
+	if len(keep) > 0 {
+		s += ":" + strings.Join(keep, ",")
+	}
+	return s
 }
 
 func (e *Server) list(w http.ResponseWriter, r *http.Request) {
@@ -343,7 +445,7 @@ func (e *Server) list(w http.ResponseWriter, r *http.Request) {
 		if !matchLabels(c.Labels, f["label"]) {
 			continue
 		}
-		out = append(out, map[string]any{"Id": c.ID, "Names": []string{"/" + c.Name}, "Image": c.Image, "State": c.Status, "Labels": c.Labels})
+		out = append(out, map[string]any{"Id": c.ID, "Names": []string{c.Name}, "Image": c.Image, "State": c.Status, "Labels": c.Labels, "Pid": c.Pid})
 	}
 	reply(w, 200, out)
 }
@@ -395,7 +497,7 @@ func (e *Server) container(w http.ResponseWriter, r *http.Request, rest string) 
 	c := e.find(id)
 	if c == nil {
 		e.mu.Unlock()
-		msg(w, 404, "No such container: %s", id)
+		msg(w, 404, "no container with name or ID %q found: no such container", id)
 		return
 	}
 	switch {
@@ -410,9 +512,10 @@ func (e *Server) container(w http.ResponseWriter, r *http.Request, rest string) 
 		}
 		e.Removals = append(e.Removals, c.Name+" v="+r.URL.Query().Get("v"))
 		delete(e.Containers, c.ID)
-		e.event("destroy", c)
+		e.event("remove", c)
+		cid := c.ID
 		e.mu.Unlock()
-		w.WriteHeader(204)
+		reply(w, 200, []map[string]any{{"Id": cid, "Err": nil}})
 	case action == "json":
 		cp := *c
 		e.mu.Unlock()
@@ -431,22 +534,38 @@ func (e *Server) container(w http.ResponseWriter, r *http.Request, rest string) 
 				mounts = append(mounts, map[string]any{"Type": "volume", "Name": parts[0], "Destination": parts[1], "RW": true})
 			}
 		}
+		sandbox := ""
+		if cp.NetworkMode == "none" && cp.Pid > 0 { // as Podman does for a container with no network of its own
+			sandbox = fmt.Sprintf("/proc/%d/ns/net", cp.Pid)
+		}
 		reply(w, 200, map[string]any{
-			"Id": cp.ID, "Name": "/" + cp.Name,
-			"State":      map[string]any{"Status": cp.Status, "Running": cp.Status == "running", "Pid": cp.Pid, "ExitCode": cp.ExitCode},
-			"Config":     map[string]any{"Image": cp.Image, "Labels": cp.Labels},
-			"HostConfig": map[string]any{"Memory": cp.MemoryBytes, "NanoCpus": cp.NanoCPUs},
-			"Mounts":     mounts,
+			"Id": cp.ID, "Name": cp.Name,
+			"State":           map[string]any{"Status": cp.Status, "Running": cp.Status == "running", "Pid": cp.Pid, "ExitCode": cp.ExitCode},
+			"Config":          map[string]any{"Image": cp.Image, "Labels": cp.Labels, "Env": cp.Env},
+			"HostConfig":      map[string]any{"Memory": cp.MemoryBytes, "NanoCpus": cp.NanoCPUs, "NetworkMode": cp.NetworkMode},
+			"Mounts":          mounts,
+			"NetworkSettings": map[string]any{"SandboxKey": sandbox},
 		})
 	case action == "update":
+		// the body is an OCI LinuxResources at the top level
 		var b struct {
-			Memory   int64
-			NanoCpus int64
+			Memory struct {
+				Limit *int64 `json:"limit"`
+			} `json:"memory"`
+			CPU struct {
+				Quota  *int64  `json:"quota"`
+				Period *uint64 `json:"period"`
+			} `json:"cpu"`
 		}
 		json.NewDecoder(r.Body).Decode(&b)
-		c.MemoryBytes, c.NanoCPUs = b.Memory, b.NanoCpus
+		if b.Memory.Limit != nil {
+			c.MemoryBytes = *b.Memory.Limit
+		}
+		if b.CPU.Quota != nil && b.CPU.Period != nil && *b.CPU.Period > 0 {
+			c.NanoCPUs = *b.CPU.Quota * 1_000_000_000 / int64(*b.CPU.Period)
+		}
 		e.mu.Unlock()
-		reply(w, 200, map[string]any{"Warnings": []string{}})
+		reply(w, 201, map[string]any{"Warnings": []string{}})
 	case action == "stats":
 		// What Docker reports for a running container; the counters are fixed so tests can compare them.
 		n := c.Pid
@@ -487,6 +606,11 @@ func (e *Server) container(w http.ResponseWriter, r *http.Request, rest string) 
 		e.mu.Unlock()
 		w.WriteHeader(204)
 	case action == "logs":
+		if r.URL.Query().Get("stdout") != "true" && r.URL.Query().Get("stderr") != "true" {
+			e.mu.Unlock()
+			msg(w, 400, "you must choose at least one stream")
+			return
+		}
 		cc := *c
 		wake := e.wake[c.ID]
 		out, errOut := e.Output(&cc)
@@ -552,7 +676,7 @@ func (e *Server) execAPI(w http.ResponseWriter, r *http.Request, rest string) {
 		running, code := x.running, x.exitCode
 		e.mu.Unlock()
 		pid := x.pid
-		reply(w, 200, map[string]any{"Running": running, "ExitCode": code, "Pid": pid})
+		reply(w, 200, map[string]any{"ID": x.id, "ContainerID": x.container, "Running": running, "ExitCode": code, "Pid": pid})
 	case "resize":
 		rows, _ := strconv.Atoi(r.URL.Query().Get("h"))
 		cols, _ := strconv.Atoi(r.URL.Query().Get("w"))
@@ -560,6 +684,21 @@ func (e *Server) execAPI(w http.ResponseWriter, r *http.Request, rest string) {
 		x.resized = [2]int{rows, cols}
 		e.mu.Unlock()
 		w.WriteHeader(200)
+	case "kill":
+		// Podman signals the exec session's own process, not what it started
+		sig, err := strconv.Atoi(r.URL.Query().Get("signal"))
+		e.mu.Lock()
+		pid, running := x.pid, x.running
+		e.mu.Unlock()
+		switch {
+		case err != nil:
+			msg(w, 400, "bad signal %q", r.URL.Query().Get("signal"))
+		case !running:
+			msg(w, 409, "exec session %s is not running", x.id)
+		default:
+			syscall.Kill(pid, syscall.Signal(sig))
+			reply(w, 200, "OK")
+		}
 	case "start":
 		io.Copy(io.Discard, r.Body) // a real Podman reads the request before it takes over the connection
 		e.runExec(w, x)

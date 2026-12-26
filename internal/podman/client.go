@@ -14,12 +14,27 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// apiVersion is the API version bunk speaks. Podman 3+ (compat API) accepts it.
-const apiVersion = "v1.41"
+// MinVersion is the oldest Podman bunk works with, and the only API it speaks is that Podman's own (libpod). Its routes carry the
+// version in the path (/v6.2.0/libpod/containers/json): all but the ping only exist that way. bunk asks for the version it is
+// written for, the minimum, which every newer Podman still serves. See docs/podman-api.md.
+const MinVersion = "6.2.0"
+
+// libpodPath puts the version into a path of the libpod tree (/libpod/...). The ping is the one route that exists without it, and
+// is how the version is found out before any other is used.
+func libpodPath(path string) string {
+	if path == "/libpod/_ping" {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, "/libpod/"); ok {
+		return "/v" + MinVersion + "/libpod/" + rest
+	}
+	return path
+}
 
 // Errors by HTTP status.
 var (
@@ -78,8 +93,8 @@ func DefaultSocket() string {
 	return dir + "/podman/podman.sock"
 }
 
-// Connect returns a client for Podman's socket (unix:///absolute/path; empty means DefaultSocket) once it answers a ping and says it
-// is Podman. Anything else behind that socket, Docker above all, is refused with a message that says so.
+// Connect returns a client for Podman's socket (unix:///absolute/path; empty means DefaultSocket) once it answers a ping that says it
+// is Podman, of a version bunk works with. Anything else behind that socket, Docker above all, is refused with a message that says so.
 func Connect(ctx context.Context, socket string) (*Client, error) {
 	if socket == "" {
 		socket = "unix://" + DefaultSocket()
@@ -94,43 +109,75 @@ func Connect(ctx context.Context, socket string) (*Client, error) {
 	c := New(path)
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if err := c.Ping(pctx); err != nil {
+	have, err := c.Ping(pctx)
+	if err != nil {
 		return nil, fmt.Errorf("Podman's socket %s does not answer: %w", socket, err)
 	}
-	v, err := c.Version(pctx)
-	if err != nil {
-		return nil, fmt.Errorf("Podman's socket %s: %w", socket, err)
+	if have == "" { // only a Podman sends this header
+		return nil, fmt.Errorf("the socket %s is not Podman (Docker is not supported)", socket)
 	}
-	if !strings.Contains(strings.ToLower(v.Platform.Name), "podman") {
-		return nil, fmt.Errorf("the socket %s is %q, not Podman (Docker is not supported)", socket, v.Platform.Name)
+	if !VersionAtLeast(have, MinVersion) {
+		return nil, fmt.Errorf("Podman %s at %s is older than %s, the oldest bunk supports", have, socket, MinVersion)
 	}
 	return c, nil
 }
 
-// Ping checks that Podman answers.
-func (c *Client) Ping(ctx context.Context) error {
-	resp, err := c.do(ctx, http.MethodGet, "/_ping", nil, nil)
+// VersionAtLeast reports whether version (MAJOR.MINOR.PATCH, anything after a dash ignored) is at least min. A version that does not
+// parse is not.
+func VersionAtLeast(version, min string) bool {
+	parse := func(s string) (v [3]int, ok bool) {
+		s, _, _ = strings.Cut(strings.TrimPrefix(s, "v"), "-")
+		parts := strings.Split(s, ".")
+		if len(parts) < 2 || len(parts) > 3 {
+			return v, false
+		}
+		for i, p := range parts {
+			n, err := strconv.Atoi(p)
+			if err != nil || n < 0 {
+				return v, false
+			}
+			v[i] = n
+		}
+		return v, true
+	}
+	a, ok1 := parse(version)
+	b, ok2 := parse(min)
+	if !ok1 || !ok2 {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] > b[i]
+		}
+	}
+	return true
+}
+
+// Ping checks that Podman answers and returns the version it says it is (the header Libpod-API-Version, which Podman alone sends: empty
+// from anything else).
+func (c *Client) Ping(ctx context.Context) (libpodVersion string, err error) {
+	resp, err := c.do(ctx, http.MethodGet, "/libpod/_ping", nil, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<10))
-	return nil
+	return resp.Header.Get("Libpod-API-Version"), nil
 }
 
 // Version describes Podman.
 type Version struct {
 	Version    string `json:"Version"`
-	APIVersion string `json:"ApiVersion"`
-	Platform   struct {
-		Name string `json:"Name"`
-	} `json:"Platform"`
+	Components []struct {
+		Name    string `json:"Name"`
+		Version string `json:"Version"`
+	} `json:"Components"`
 }
 
-// Version asks which Podman this is; Podman's compat API says so in the platform name.
+// Version asks which Podman this is.
 func (c *Client) Version(ctx context.Context) (*Version, error) {
 	var v Version
-	return &v, c.json(ctx, http.MethodGet, "/version", nil, nil, &v)
+	return &v, c.json(ctx, http.MethodGet, "/libpod/version", nil, nil, &v)
 }
 
 // do sends a request and returns the response if its status is a success; any other status
@@ -144,11 +191,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		}
 		rd = bytes.NewReader(b)
 	}
-	u := "http://podman"
-	if path != "/_ping" {
-		u += "/" + apiVersion
-	}
-	u += path
+	u := "http://podman" + libpodPath(path)
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
@@ -173,7 +216,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 func decodeError(resp *http.Response) error {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	msg := strings.TrimSpace(string(b))
-	var e struct {
+	var e struct { // Podman's error model: {"cause", "message", "response"}
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(b, &e) == nil && e.Message != "" {
