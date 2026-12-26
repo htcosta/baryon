@@ -138,3 +138,30 @@ func TestACommandRunsWithTheIdentityOfItsUser(t *testing.T) {
 		t.Fatalf("unknown user: %+v", r)
 	}
 }
+
+// An id is a 31-bit number. One above that is not a real id (4294967295 means "none"), and converted to int it could turn negative,
+// which chown reads as "leave it as it is".
+func TestIdsAreLimitedToThirtyOneBits(t *testing.T) {
+	dir := t.TempDir()
+	passwd, group := filepath.Join(dir, "passwd"), filepath.Join(dir, "group")
+	os.WriteFile(passwd, []byte(strings.Join([]string{
+		"top:x:2147483647:2147483647::/home/top:/bin/sh",
+		"toohigh:x:2147483648:1000::/home/th:/bin/sh",
+		"nobody2:x:4294967295:4294967295::/:/bin/sh",
+		"badgid:x:1234:2147483648::/home/bg:/bin/sh",
+	}, "\n")), 0o644)
+	os.WriteFile(group, []byte("top:x:2147483647:\nhigh:x:2147483648:top\n"), 0o644)
+
+	id, err := resolveUser("top", passwd, group)
+	if err != nil || id.uid != 2147483647 || id.gid != 2147483647 {
+		t.Fatalf("the largest id: %+v %v", id, err)
+	}
+	for _, spec := range []string{"toohigh", "2147483648", "nobody2", "4294967295", "badgid", "top:2147483648"} {
+		if id, err := resolveUser(spec, passwd, group); err == nil {
+			t.Errorf("%q was accepted as %+v", spec, id)
+		}
+	}
+	if slices.Contains(id.groups, 2147483648) {
+		t.Errorf("a group above the range was taken: %v", id.groups)
+	}
+}
