@@ -96,7 +96,7 @@ func TestStartPullsCreatesAndStarts(t *testing.T) {
 	}
 	var pulled bool
 	for _, c := range e.CallsSnapshot() {
-		pulled = pulled || c == "POST /images/create"
+		pulled = pulled || c == "POST /images/pull"
 	}
 	if !pulled {
 		t.Error("the missing image was not pulled")
@@ -111,7 +111,7 @@ func TestStartDoesNotPullAnImagePodmanHas(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range e.CallsSnapshot() {
-		if c == "POST /images/create" {
+		if c == "POST /images/pull" {
 			t.Fatal("pulled an image that was already there")
 		}
 	}
@@ -123,7 +123,7 @@ func TestStartWithAnImageThatCannotBePulled(t *testing.T) {
 	s.Image = "nope/none:1"
 	m.Create(ctx(t), s)
 	err := m.Start(ctx(t), "web1")
-	if err == nil || !strings.Contains(err.Error(), "pull access denied") {
+	if err == nil || !strings.Contains(err.Error(), "requested access to the resource is denied") {
 		t.Fatalf("got %v", err)
 	}
 	if state(t, m, "web1") != vm.StateStopped {

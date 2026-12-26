@@ -917,13 +917,13 @@ func (m *Manager) translate(ev podman.Event) {
 	switch ev.Action {
 	case "start":
 		m.publish(vm.Event{Instance: name, Type: "started"})
-	case "die":
+	case "died": // Podman's name for the exit of a container
 		m.closePorts(name)
 		m.mu.Lock()
 		_, asked := m.stopping[name]
 		delete(m.stopping, name)
 		m.mu.Unlock()
-		code := ev.Attributes["exitCode"]
+		code := ev.Attributes["containerExitCode"]
 		switch {
 		case asked:
 			m.publish(vm.Event{Instance: name, Type: "stopped", Detail: "stopped"})

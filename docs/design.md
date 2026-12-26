@@ -303,8 +303,10 @@ container-related is Podman's. `podman.socket` names its API socket; left empty 
 own (`$XDG_RUNTIME_DIR/podman/podman.sock`, rootless Podman) for anybody else. `podman.Connect` pings it and asks its version, and
 refuses anything that does not call itself Podman, with a message that says so. Podman is contacted lazily and again after a failure, so a daemon that starts before Podman
 still works once Podman is there. The client (`internal/podman`) is standard library only: the official
-client's module tree fails the dependency gate (see `dependencies.md`). It speaks Podman's Docker-compatible endpoints today; moving
-it to Podman's native (libpod) API is planned, so that bunk uses Podman's own model (its networks, its pods, its inspect data).
+client's module tree fails the dependency gate (see `dependencies.md`). It speaks Podman's **native (libpod) API** and nothing else, from Podman 6.2: the
+paths, bodies and answers are in `docs/podman-api.md`, written from Podman's source. `podman.Connect` tells Podman from Docker by the
+header `Libpod-API-Version` of the ping, and refuses anything older than 6.2.0. A container is made from Podman's `SpecGenerator`, exec
+has Podman's own kill, and the events are Podman's (`died`, with `containerExitCode`).
 
 - **Podman owns the containers.** bunk keeps the instance record (the desired spec) and asks Podman for
   state, so a container's state survives a daemon restart, and the daemon's shutdown leaves containers running
@@ -682,4 +684,4 @@ The default image sources are amd64/x86_64 only.
   qcow2 can back both VMs and microVMs. Still open: KVM timing, NIC and cloud-init in the
   guest, vsock end to end and AlmaLinux. The kernel and initrd now come from the image ("MicroVM kernels").
 - Container start ordering with daemon-plumbed networking (section 2).
-- Podman's behaviour (its compatible API today) with the `internal/podman` client (see "Containers" above for what is unverified).
+- Podman's behaviour with the `internal/podman` client (the `integration` tests and `.github/workflows/podman.yml` run it against a real 6.2, rootful and rootless) (see "Containers" above for what is unverified).

@@ -58,11 +58,11 @@ type LogsOptions struct {
 // Logs copies a container's output to stdout and stderr. With Follow it returns when the
 // container stops or ctx ends.
 func (c *Client) Logs(ctx context.Context, id string, o LogsOptions, stdout, stderr io.Writer) error {
-	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "follow": {strconv.FormatBool(o.Follow)}}
+	q := url.Values{"stdout": {"true"}, "stderr": {"true"}, "follow": {strconv.FormatBool(o.Follow)}}
 	if o.Tail >= 0 {
 		q.Set("tail", strconv.Itoa(o.Tail))
 	}
-	resp, err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/logs", q, nil)
+	resp, err := c.do(ctx, http.MethodGet, "/libpod/containers/"+url.PathEscape(id)+"/logs", q, nil)
 	if err != nil {
 		return err
 	}
@@ -74,18 +74,19 @@ func (c *Client) Logs(ctx context.Context, id string, o LogsOptions, stdout, std
 	return nil
 }
 
-// Event is something that happened to a container.
+// Event is something that happened to a container, with Podman's own names: start, stop, died (the exit code is the attribute
+// containerExitCode), remove, ...
 type Event struct {
-	Action     string            // start, die, stop, destroy, ...
+	Action     string            // start, stop, died, remove, ...
 	ID         string            // container id
-	Attributes map[string]string // labels and the container name
+	Attributes map[string]string // labels, the container name and image
 }
 
 // Events streams container events for containers that carry a label, until ctx ends or the
 // Podman closes the stream (then the channel is closed).
 func (c *Client) Events(ctx context.Context, label string) (<-chan Event, error) {
 	f, _ := json.Marshal(map[string][]string{"type": {"container"}, "label": {label}})
-	resp, err := c.do(ctx, http.MethodGet, "/events", url.Values{"filters": {string(f)}}, nil)
+	resp, err := c.do(ctx, http.MethodGet, "/libpod/events", url.Values{"filters": {string(f)}}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -97,8 +98,6 @@ func (c *Client) Events(ctx context.Context, label string) (<-chan Event, error)
 		for {
 			var e struct {
 				Action string `json:"Action"`
-				Status string `json:"status"` // older Podman
-				ID     string `json:"id"`
 				Actor  struct {
 					ID         string            `json:"ID"`
 					Attributes map[string]string `json:"Attributes"`
@@ -108,12 +107,6 @@ func (c *Client) Events(ctx context.Context, label string) (<-chan Event, error)
 				return
 			}
 			ev := Event{Action: e.Action, ID: e.Actor.ID, Attributes: e.Actor.Attributes}
-			if ev.Action == "" {
-				ev.Action = e.Status
-			}
-			if ev.ID == "" {
-				ev.ID = e.ID
-			}
 			select {
 			case out <- ev:
 			case <-ctx.Done():

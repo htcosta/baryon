@@ -39,53 +39,149 @@ type PortBinding struct {
 	Proto         string // "tcp" or "udp"
 }
 
-type hostBinding struct {
-	HostIP   string `json:"HostIp,omitempty"`
-	HostPort string `json:"HostPort"`
+// A container is made from Podman's SpecGenerator (POST /libpod/containers/create). Only the fields bunk sets are here, with the
+// names Podman gives them in JSON (pkg/specgen in Podman's source; docs/podman-api.md).
+type specGenerator struct {
+	Name           string            `json:"name"`
+	Hostname       string            `json:"hostname,omitempty"`
+	Image          string            `json:"image"`
+	Command        []string          `json:"command,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	Labels         map[string]string `json:"labels,omitempty"`
+	WorkDir        string            `json:"work_dir,omitempty"`
+	NetNS          *namespace        `json:"netns,omitempty"`
+	PortMappings   []portMapping     `json:"portmappings,omitempty"`
+	Mounts         []ociMount        `json:"mounts,omitempty"`
+	Volumes        []namedVolume     `json:"volumes,omitempty"`
+	ResourceLimits *resourceLimits   `json:"resource_limits,omitempty"`
+	Terminal       bool              `json:"terminal"`
+	Stdin          bool              `json:"stdin"`
 }
 
-type createBody struct {
-	Image      string            `json:"Image"`
-	Hostname   string            `json:"Hostname,omitempty"`
-	Cmd        []string          `json:"Cmd,omitempty"`
-	Env        []string          `json:"Env,omitempty"`
-	Labels     map[string]string `json:"Labels,omitempty"`
-	WorkingDir string            `json:"WorkingDir,omitempty"`
-	// ExposedPorts and HostConfig.PortBindings are how Podman API publishes ports: the first names the
-	// container ports, the second where they appear on the host.
-	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`
-	HostConfig   struct {
-		NetworkMode  string                   `json:"NetworkMode,omitempty"`
-		Memory       int64                    `json:"Memory,omitempty"`
-		NanoCpus     int64                    `json:"NanoCpus,omitempty"`
-		PortBindings map[string][]hostBinding `json:"PortBindings,omitempty"`
-		Binds        []string                 `json:"Binds,omitempty"`
-	} `json:"HostConfig"`
+type namespace struct {
+	NSMode string `json:"nsmode"`
+}
+
+type portMapping struct {
+	HostIP        string `json:"host_ip,omitempty"`
+	HostPort      uint16 `json:"host_port,omitempty"`
+	ContainerPort uint16 `json:"container_port"`
+	Range         uint16 `json:"range,omitempty"`
+	Protocol      string `json:"protocol,omitempty"`
+}
+
+// ociMount is a bind mount, as the OCI runtime spec writes one.
+type ociMount struct {
+	Destination string   `json:"destination"`
+	Type        string   `json:"type"`
+	Source      string   `json:"source"`
+	Options     []string `json:"options,omitempty"`
+}
+
+// namedVolume has no JSON tags in Podman, so its fields go by their Go names.
+type namedVolume struct {
+	Name    string   `json:"Name,omitempty"`
+	Dest    string   `json:"Dest"`
+	Options []string `json:"Options,omitempty"`
+}
+
+type resourceLimits struct {
+	Memory *memoryLimits `json:"memory,omitempty"`
+	CPU    *cpuLimits    `json:"cpu,omitempty"`
+}
+
+type memoryLimits struct {
+	Limit int64 `json:"limit"`
+	Swap  int64 `json:"swap"` // the same as the limit: no swap, the limit is the limit
+}
+
+type cpuLimits struct {
+	Quota  int64  `json:"quota"`
+	Period uint64 `json:"period"`
+}
+
+// cpuPeriod is the CFS period bunk sets with a quota: 100 ms, the kernel's default. A limit of n CPUs is a quota of n periods.
+const cpuPeriod = 100_000
+
+func limitsFor(memoryBytes, nanoCPUs int64) *resourceLimits {
+	if memoryBytes <= 0 && nanoCPUs <= 0 {
+		return nil
+	}
+	r := &resourceLimits{}
+	if memoryBytes > 0 {
+		r.Memory = &memoryLimits{Limit: memoryBytes, Swap: memoryBytes}
+	}
+	if nanoCPUs > 0 {
+		r.CPU = &cpuLimits{Quota: nanoCPUs * cpuPeriod / 1_000_000_000, Period: cpuPeriod}
+	}
+	return r
+}
+
+// envMap turns KEY=value entries into the map Podman takes. A later entry wins, as in a shell; an entry with no "=" is refused.
+func envMap(env []string) (map[string]string, error) {
+	if len(env) == 0 {
+		return nil, nil
+	}
+	m := make(map[string]string, len(env))
+	for _, e := range env {
+		k, v, ok := strings.Cut(e, "=")
+		if !ok || k == "" {
+			return nil, fmt.Errorf("environment variable %q must be KEY=value", e)
+		}
+		m[k] = v
+	}
+	return m, nil
+}
+
+// mountFor reads a bind "SOURCE:TARGET[:options]" (options are comma separated): a source that is an absolute path is a bind
+// mount of a host path, anything else is the name of a Podman volume.
+func mountFor(bind string) (bm *ociMount, nv *namedVolume, err error) {
+	parts := strings.SplitN(bind, ":", 3)
+	if len(parts) < 2 || parts[0] == "" || !strings.HasPrefix(parts[1], "/") {
+		return nil, nil, fmt.Errorf("volume %q must be SOURCE:/TARGET[:options]", bind)
+	}
+	var opts []string
+	if len(parts) == 3 && parts[2] != "" {
+		opts = strings.Split(parts[2], ",")
+	}
+	if strings.HasPrefix(parts[0], "/") {
+		return &ociMount{Destination: parts[1], Type: "bind", Source: parts[0], Options: append([]string{"rbind"}, opts...)}, nil, nil
+	}
+	return nil, &namedVolume{Name: parts[0], Dest: parts[1], Options: opts}, nil
 }
 
 // Create makes a container (it does not start it) and returns its id.
 func (c *Client) Create(ctx context.Context, o CreateOptions) (string, error) {
-	var b createBody
-	b.Image, b.Hostname, b.Cmd, b.Env, b.Labels, b.WorkingDir = o.Image, o.Name, o.Cmd, o.Env, o.Labels, o.WorkingDir
-	if o.Hostname != "" {
-		b.Hostname = o.Hostname
+	b := specGenerator{Name: o.Name, Hostname: o.Hostname, Image: o.Image, Command: o.Cmd, Labels: o.Labels, WorkDir: o.WorkingDir}
+	if b.Hostname == "" {
+		b.Hostname = o.Name
 	}
-	b.HostConfig.NetworkMode, b.HostConfig.Memory, b.HostConfig.NanoCpus = o.NetworkMode, o.MemoryBytes, o.NanoCPUs
-	b.HostConfig.Binds = o.Binds
-	if len(o.Ports) > 0 {
-		b.ExposedPorts = map[string]struct{}{}
-		b.HostConfig.PortBindings = map[string][]hostBinding{}
-		for _, p := range o.Ports {
-			key := strconv.Itoa(int(p.ContainerPort)) + "/" + p.Proto
-			b.ExposedPorts[key] = struct{}{}
-			b.HostConfig.PortBindings[key] = append(b.HostConfig.PortBindings[key], hostBinding{HostIP: p.HostIP, HostPort: strconv.Itoa(int(p.HostPort))})
+	var err error
+	if b.Env, err = envMap(o.Env); err != nil {
+		return "", err
+	}
+	if o.NetworkMode != "" {
+		b.NetNS = &namespace{NSMode: o.NetworkMode}
+	}
+	b.ResourceLimits = limitsFor(o.MemoryBytes, o.NanoCPUs)
+	for _, p := range o.Ports {
+		b.PortMappings = append(b.PortMappings, portMapping{HostIP: p.HostIP, HostPort: p.HostPort, ContainerPort: p.ContainerPort, Range: 1, Protocol: p.Proto})
+	}
+	for _, bind := range o.Binds {
+		m, v, err := mountFor(bind)
+		if err != nil {
+			return "", err
+		}
+		if m != nil {
+			b.Mounts = append(b.Mounts, *m)
+		} else {
+			b.Volumes = append(b.Volumes, *v)
 		}
 	}
 	var out struct {
 		ID string `json:"Id"`
 	}
-	q := url.Values{"name": {o.Name}}
-	if err := c.json(ctx, http.MethodPost, "/containers/create", q, b, &out); err != nil {
+	if err := c.json(ctx, http.MethodPost, "/libpod/containers/create", nil, b, &out); err != nil {
 		return "", err
 	}
 	if out.ID == "" {
@@ -96,25 +192,25 @@ func (c *Client) Create(ctx context.Context, o CreateOptions) (string, error) {
 
 // Start starts a container; one that already runs is not an error.
 func (c *Client) Start(ctx context.Context, id string) error {
-	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/start", nil, nil, nil)
+	return c.json(ctx, http.MethodPost, "/libpod/containers/"+url.PathEscape(id)+"/start", nil, nil, nil)
 }
 
 // Stop asks the container to stop and kills it after grace. A container that is not running is not an error.
 func (c *Client) Stop(ctx context.Context, id string, grace time.Duration) error {
-	q := url.Values{"t": {strconv.Itoa(int(grace.Seconds()))}}
-	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/stop", q, nil, nil)
+	q := url.Values{"timeout": {strconv.Itoa(int(grace.Seconds()))}}
+	return c.json(ctx, http.MethodPost, "/libpod/containers/"+url.PathEscape(id)+"/stop", q, nil, nil)
 }
 
 // Kill sends SIGKILL.
 func (c *Client) Kill(ctx context.Context, id string) error {
-	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/kill", url.Values{"signal": {"SIGKILL"}}, nil, nil)
+	return c.json(ctx, http.MethodPost, "/libpod/containers/"+url.PathEscape(id)+"/kill", url.Values{"signal": {"SIGKILL"}}, nil, nil)
 }
 
 // Remove deletes a container, running or not. With volumes it also deletes the anonymous volumes the container
 // owns, which is where an image that declares VOLUME (a database, say) keeps its data: only for a container that is
 // going away for good.
 func (c *Client) Remove(ctx context.Context, id string, volumes bool) error {
-	return c.json(ctx, http.MethodDelete, "/containers/"+url.PathEscape(id), url.Values{"force": {"true"}, "v": {strconv.FormatBool(volumes)}}, nil, nil)
+	return c.json(ctx, http.MethodDelete, "/libpod/containers/"+url.PathEscape(id), url.Values{"force": {"true"}, "v": {strconv.FormatBool(volumes)}}, nil, nil)
 }
 
 // State is a container's state as Podman reports it.
@@ -141,7 +237,12 @@ type Container struct {
 		Memory   int64 `json:"Memory"`
 		NanoCpus int64 `json:"NanoCpus"`
 	} `json:"HostConfig"`
-	Mounts []Mount `json:"Mounts"`
+	Mounts          []Mount `json:"Mounts"`
+	NetworkSettings struct {
+		// SandboxKey is the path of the container's network namespace: for a container with no network of its own, /proc/PID/ns/net of
+		// its init process.
+		SandboxKey string `json:"SandboxKey"`
+	} `json:"NetworkSettings"`
 }
 
 // Mount is one mount of a container: a bind of a host path, or a volume (Name), which is anonymous when Podman
@@ -156,7 +257,7 @@ type Mount struct {
 // Inspect returns one container; ErrNotFound if there is none.
 func (c *Client) Inspect(ctx context.Context, id string) (*Container, error) {
 	var ct Container
-	if err := c.json(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/json", nil, nil, &ct); err != nil {
+	if err := c.json(ctx, http.MethodGet, "/libpod/containers/"+url.PathEscape(id)+"/json", nil, nil, &ct); err != nil {
 		return nil, err
 	}
 	ct.Name = strings.TrimPrefix(ct.Name, "/")
@@ -176,7 +277,7 @@ type Summary struct {
 func (c *Client) List(ctx context.Context, label string) ([]Summary, error) {
 	f, _ := json.Marshal(map[string][]string{"label": {label}})
 	var out []Summary
-	err := c.json(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"true"}, "filters": {string(f)}}, nil, &out)
+	err := c.json(ctx, http.MethodGet, "/libpod/containers/json", url.Values{"all": {"true"}, "filters": {string(f)}}, nil, &out)
 	return out, err
 }
 
@@ -198,38 +299,31 @@ func (c *Client) HasImage(ctx context.Context, ref string) (bool, error) {
 	if err := checkImageRef(ref); err != nil {
 		return false, err
 	}
-	err := c.json(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, nil)
+	err := c.json(ctx, http.MethodGet, "/libpod/images/"+ref+"/exists", nil, nil, nil)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}
 	return err == nil, err
 }
 
-// Pull downloads an image. Podman streams progress as JSON lines; an error in the middle of
-// the stream arrives with a success status, so the stream has to be read to find it. Progress
-// lines (status text) are written to progress when it is not nil.
+// Pull downloads an image if Podman does not have it (policy "missing": Podman's own default is "always"). It streams reports
+// ({"stream": text, "error": text, "images": [ids], "id": id}); the text lines are written to progress when it is not nil. A pull
+// that fails is an HTTP error, and an error report in the stream is one too.
 func (c *Client) Pull(ctx context.Context, ref string, progress io.Writer) error {
 	if err := checkImageRef(ref); err != nil {
 		return err
 	}
-	name, tag := splitRef(ref)
-	q := url.Values{"fromImage": {name}}
-	if tag != "" {
-		q.Set("tag", tag)
-	}
-	resp, err := c.do(ctx, http.MethodPost, "/images/create", q, nil)
+	resp, err := c.do(ctx, http.MethodPost, "/libpod/images/pull", url.Values{"reference": {ref}, "policy": {"missing"}}, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("pull %s: %w", ref, err)
 	}
 	defer resp.Body.Close()
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
 		var m struct {
-			Status string `json:"status"`
-			ID     string `json:"id"`
-			Error  string `json:"error"`
 			Stream string `json:"stream"`
+			Error  string `json:"error"`
 		}
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
 			continue
@@ -237,42 +331,20 @@ func (c *Client) Pull(ctx context.Context, ref string, progress io.Writer) error
 		if m.Error != "" {
 			return fmt.Errorf("pull %s: %s", ref, m.Error)
 		}
-		if progress != nil {
-			switch {
-			case m.Status != "" && m.ID != "":
-				fmt.Fprintf(progress, "%s: %s\n", m.ID, m.Status)
-			case m.Status != "":
-				fmt.Fprintln(progress, m.Status)
-			case m.Stream != "":
-				fmt.Fprint(progress, m.Stream)
-			}
+		if progress != nil && m.Stream != "" {
+			fmt.Fprint(progress, m.Stream)
 		}
 	}
 	return sc.Err()
 }
 
-// splitRef separates the tag of an image reference: "nginx:1.27" is ("nginx", "1.27"). A digest
-// reference (name@sha256:...) is passed whole as the name; a colon in a registry host with a port
-// ("localhost:5000/app") is not a tag.
-func splitRef(ref string) (name, tag string) {
-	if strings.Contains(ref, "@") {
-		return ref, ""
-	}
-	i := strings.LastIndex(ref, ":")
-	if i < 0 || strings.Contains(ref[i+1:], "/") {
-		return ref, ""
-	}
-	return ref[:i], ref[i+1:]
-}
-
-// UpdateLimits changes the CPU and memory limits of a container while it runs. Both must be positive: the
-// Podman read 0 as "leave as it is", so lifting a limit is not something this can do.
+// UpdateLimits changes the CPU and memory limits of a container, running or not. Both must be positive: lifting a limit is not
+// something this does. The body is an OCI LinuxResources at the top level, which is what Podman's update takes.
 func (c *Client) UpdateLimits(ctx context.Context, id string, memoryBytes, nanoCPUs int64) error {
 	if memoryBytes <= 0 || nanoCPUs <= 0 {
 		return errors.New("a live update needs both a memory and a CPU limit")
 	}
-	body := map[string]any{"Memory": memoryBytes, "MemorySwap": memoryBytes, "NanoCpus": nanoCPUs} // no swap: the limit is the limit
-	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/update", nil, body, nil)
+	return c.json(ctx, http.MethodPost, "/libpod/containers/"+url.PathEscape(id)+"/update", nil, limitsFor(memoryBytes, nanoCPUs), nil)
 }
 
 // Usage is what Podman reports a container uses right now.
@@ -312,11 +384,11 @@ func (c *Client) Usage(ctx context.Context, id string) (*Usage, error) {
 		} `json:"blkio_stats"`
 	}
 	q := url.Values{"stream": {"false"}, "one-shot": {"true"}}
-	if err := c.json(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/stats", q, nil, &raw); err != nil {
+	if err := c.json(ctx, http.MethodGet, "/libpod/containers/"+url.PathEscape(id)+"/stats", q, nil, &raw); err != nil {
 		return nil, err
 	}
 	u := &Usage{CPUNanos: raw.CPU.Usage.Total, MemBytes: raw.Mem.Usage, MemLimit: raw.Mem.Limit}
-	// The page cache counts as used but is given back under pressure; docker stats leaves it out, and so do we.
+	// The page cache counts as used but is given back under pressure; podman stats leaves it out, and so do we.
 	for _, k := range []string{"inactive_file", "total_inactive_file", "cache"} {
 		if v, ok := raw.Mem.Stats[k]; ok && v <= u.MemBytes {
 			u.MemBytes -= v

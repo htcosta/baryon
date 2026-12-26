@@ -1,5 +1,8 @@
 # Podman's API, and how bunk uses it
 
+*Status: implemented (`internal/podman`) against the shapes below, tested against a fake that speaks them and, in CI, against a real Podman
+6.2.1, rootful and rootless (`.github/workflows/podman.yml`). Where the real one disagrees, this note is wrong, and is corrected.*
+
 bunk runs containers on Podman and on nothing else, and builds on Podman's own model. This note is what was learned from
 Podman's source (the tag `v6.2.1`, read file by file) before the client was moved from Podman's Docker-compatible endpoints to its
 native ones (the *libpod* tree). Nothing here was run against a real Podman yet: it is the specification the client is written to

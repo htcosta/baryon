@@ -1,0 +1,69 @@
+# bunk's container code against a real Podman, the version quarkos ships (6.2), rootful and rootless. The fake the other tests use
+# says what the source of Podman says; this is where that meets Podman itself. The official image runs Podman's API service, and the
+# tests (the build tag `integration`, internal/podman/integration_test.go) talk to it through a socket.
+name: podman
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'internal/podman/**'
+      - 'internal/container/**'
+      - '.github/workflows/podman.yml'
+  pull_request:
+    paths:
+      - 'internal/podman/**'
+      - 'internal/container/**'
+      - '.github/workflows/podman.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: podman-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # quay.io/podman/stable:v6.2.1, by digest (the tag is rebuilt for the base image's updates)
+  PODMAN_IMAGE: quay.io/podman/stable@sha256:63b1833c58a13432c8950e2a5802c1f85ffe176be808a88e5bdc2f82c784bc2b
+
+jobs:
+  real-podman:
+    name: real-podman (${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [rootful, rootless]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Start Podman's API service
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          # the socket, and a directory both sides see at the same path, for the host paths the tests bind
+          mkdir -p "$RUNNER_TEMP/psock" "$RUNNER_TEMP/tmp"
+          chmod 777 "$RUNNER_TEMP/psock" "$RUNNER_TEMP/tmp"
+          user=
+          [ "$MODE" = rootful ] && user="--user root"
+          # shellcheck disable=SC2086
+          docker run -d --name podman --privileged $user \
+            -v "$RUNNER_TEMP/psock:/run/psock" -v "$RUNNER_TEMP/tmp:$RUNNER_TEMP/tmp" \
+            "$PODMAN_IMAGE" podman system service --time=0 unix:///run/psock/podman.sock
+          for _ in $(seq 60); do [ -S "$RUNNER_TEMP/psock/podman.sock" ] && break; sleep 1; done
+          docker exec --user root podman chmod 666 /run/psock/podman.sock
+          docker exec podman podman version
+      - name: The tests
+        env:
+          BUNK_PODMAN_SOCKET: unix://${{ runner.temp }}/psock/podman.sock
+          TMPDIR: ${{ runner.temp }}/tmp
+        run: mise exec -- go test -tags integration -count=1 -v -run TestRealPodman ./internal/podman
+      - name: What Podman said
+        if: always()
+        run: |
+          docker logs podman 2>&1 | tail -80
+          docker rm -f podman
