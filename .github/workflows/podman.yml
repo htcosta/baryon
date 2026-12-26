@@ -63,6 +63,9 @@ jobs:
           else
             echo "BUNK_ITEST_NO_CGROUPS=1" >> "$GITHUB_ENV"
             echo "BUNK_ITEST_ROOTLESS=1" >> "$GITHUB_ENV"
+            # Ubuntu 24.04 lets AppArmor refuse the user namespace a rootless Podman starts in ("failed to reexec: Permission denied");
+            # only this runner is changed, for this job.
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
           # shellcheck disable=SC2086
           docker run -d --name podman --privileged $user $cgroups \
