@@ -60,3 +60,13 @@ footer p { margin: 0; }
   h1 { font-size: 40px; line-height: 44px; }
   .hero { padding-block: var(--space-6) var(--space-7); }
 }
+
+.warning {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-200);
+  border: 1px solid var(--lamp-text);
+  border-left-width: 6px;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+}
