@@ -55,6 +55,7 @@ func (m *Manager) Update(ctx context.Context, name string, spec instance.Spec, d
 	check("clone", cur.Clone, spec.Clone, spec.Clone != "" && cur.Image != "")
 	check("firmware", cur.Firmware, spec.Firmware, spec.Firmware != "")    // the installed system depends on how it boots
 	check("secure_boot", cur.SecureBoot, spec.SecureBoot, spec.SecureBoot) // the variable store it started from has the keys
+	check("display", cur.Display, spec.Display, spec.Display != "")        // whose QEMU it is, and whose files, was decided at creation
 	if len(frozen) > 0 {
 		return nil, fmt.Errorf("%w: %s cannot be changed on an existing instance: %s; delete and recreate it",
 			ErrInvalid, name, strings.Join(frozen, ", "))

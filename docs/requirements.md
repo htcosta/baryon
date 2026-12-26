@@ -74,7 +74,8 @@ binary.
 ## 5. Consoles and exec
 
 - **Serial console** for every VM/microVM (`bunk console <name>`), built in.
-- **Graphical console**: none for now. The VNC and noVNC console was removed; a QEMU window is planned.
+- **Graphical console**: a window of QEMU's own (GTK) on the desktop of the user who made the VM, run as that user (`--window`). No
+  VNC and no web console. Copy and paste through `bunk clipboard`.
 - **Exec into VMs** via the guest agent (`bunk agent`, same binary) over **virtio-vsock**.
   Host needs the `vhost_vsock` kernel module. The agent is delivered in the golden image
   or installed through cloud-init.

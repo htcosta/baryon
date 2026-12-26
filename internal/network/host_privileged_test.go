@@ -199,6 +199,32 @@ func TestSysHostIsolation(t *testing.T) {
 	}
 }
 
+// TestSysHostSetTapOwner gives a tap to a user and reads the owner back: a QEMU that runs as that user can then open it.
+func TestSysHostSetTapOwner(t *testing.T) {
+	inNewNetns(t)
+	h := SysHost{}
+	if _, err := h.EnsureBridge("bunk0", netip.MustParsePrefix("10.88.0.1/24")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.EnsureTap("tapown", "bunk0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetTapOwner("tapown", 4242, 4343); err != nil {
+		t.Fatalf("SetTapOwner: %v", err)
+	}
+	link, err := netlink.LinkByName("tapown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tap, ok := link.(*netlink.Tuntap)
+	if !ok || tap.Owner != 4242 || tap.Group != 4343 {
+		t.Fatalf("the tap is %#v: want owner 4242 and group 4343", link)
+	}
+	if err := SetTapOwner("nosuchtap", 1, 1); err == nil {
+		t.Error("a tap that does not exist was given to somebody")
+	}
+}
+
 // TestSysHostContainerLink joins a "container" (a process in a network namespace of its own) to a bridge and
 // looks at both sides: the host end on the bridge, and eth0 inside the namespace with its address, a default
 // route and lo up. It then checks the cases the daemon relies on: a second call for a link that exists, a

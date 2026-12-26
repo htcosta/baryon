@@ -196,9 +196,15 @@ allows and shares it: several people can attach at once, each first sees what th
 slowing the guest. Ctrl-] detaches; the instance keeps running; it ends by itself when the instance stops.
 It travels as a WebSocket over the daemon's unix socket.
 
-There is no graphical console. A VM's screen is not available yet: the VNC and noVNC console was removed, and a window
-that QEMU draws itself (with copy and paste through `bunk clipboard`) is planned. Until then, work through the serial
-console, `bunk exec` or ssh.
+**A screen.** `bunk launch win1 --iso ~/win11.iso --disk 80GiB --window` (or `display: window` in a manifest) shows the VM in a
+window of QEMU's own (GTK) on your desktop. It is for a Wayland desktop such as sway; the VM belongs to the user who creates it
+and **its QEMU runs as that user, not as root**: the disk, the variable store and the sockets are made theirs, the network tap
+is given to them, and the window opens in the session found in `/run/user/UID`. So the user must be logged in to the desktop
+every time the VM starts (it cannot autostart at boot), and run bunk as themselves, not with sudo. A disk attached by path is
+opened with the user's own rights, which also means a disk they cannot read cannot be attached. The VM must be a full clone
+(the image store is not readable by a QEMU that is not root) and a VM of kind vm; the display is fixed at creation. The window does
+not close the VM when it is closed (stop it with `bunk stop`), scales the picture to its size and has no menu bar. Copy and paste
+goes through `bunk clipboard`, below. Without `--window` a VM has no screen: use the serial console, `bunk exec` or ssh.
 
 ## Clipboard
 

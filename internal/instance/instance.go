@@ -28,6 +28,11 @@ const (
 	FirmwareBIOS = "bios" // SeaBIOS, QEMU's default
 )
 
+// Display of a VM: how its screen is shown. Without one a VM has the serial console, `bunk exec` and ssh.
+const (
+	DisplayWindow = "window" // QEMU's own window (GTK) in the desktop session of the user who made the VM, run as that user
+)
+
 // NetworkEngine is the container network that is the engine's own default: how a container is
 // connected until bunk networks can be joined by containers.
 const NetworkEngine = "engine"
@@ -87,6 +92,11 @@ type Spec struct {
 	// cloud-init and systemd; other guests can run `bunk agent` themselves.
 	Agent bool `yaml:"agent,omitempty" json:"agent,omitempty"`
 
+	// Display gives a VM a screen: "window" opens QEMU's own window in the desktop session of the user who created it, and QEMU
+	// then runs as that user, not as root (its disk files are made theirs). That needs a Wayland session at every start, a
+	// full clone (a QEMU that is not root cannot read the image store) and a VM of kind vm. Fixed at creation.
+	Display string `yaml:"display,omitempty" json:"display,omitempty"`
+
 	// Firmware is how a VM boots: "uefi" or "bios". Left out, a new VM gets UEFI when this host has it,
 	// else BIOS, and the choice is recorded: it cannot change later, as the installed system depends
 	// on it. Instances stored before this field existed boot with BIOS. Not for microVMs (direct kernel
@@ -141,6 +151,10 @@ type Instance struct {
 	// Media is an ISO the user put in the drive with `bunk iso attach`, in the drive at every start until
 	// ejected. It is not booted from first (the install ISO is); it is for drivers, rescue disks and the like.
 	Media string `yaml:"media,omitempty" json:"media,omitempty"`
+	// OwnerUID and OwnerGID are who made a VM with a window: the QEMU of that VM runs as them. Set by the daemon from who is on the
+	// other end of its socket, never taken from a request.
+	OwnerUID uint32 `yaml:"owner_uid,omitempty" json:"owner_uid,omitempty"`
+	OwnerGID uint32 `yaml:"owner_gid,omitempty" json:"owner_gid,omitempty"`
 }
 
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
@@ -248,6 +262,15 @@ func (s Spec) Validate() error {
 	}
 	if s.Firmware != "" && s.Firmware != FirmwareUEFI && s.Firmware != FirmwareBIOS {
 		add("firmware must be %q or %q, got %q", FirmwareUEFI, FirmwareBIOS, s.Firmware)
+	}
+	switch {
+	case s.Display == "":
+	case s.Display != DisplayWindow:
+		add("display must be %q, got %q", DisplayWindow, s.Display)
+	case s.Kind != KindVM:
+		add("display is only for VMs (a microVM has no graphics, a container no screen)")
+	case s.Clone == CloneLinked:
+		add("a VM with a window cannot be a linked clone: its QEMU runs as you and cannot read the image store; use a full clone")
 	}
 	if s.Network != "" && !ValidName(s.Network) {
 		add("network %q must match %s", s.Network, nameRe)

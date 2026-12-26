@@ -246,6 +246,7 @@ func TestMicroVMRejects(t *testing.T) {
 		"no kernel": {func(s *Spec) { s.Kernel = "" }, "kernel is required"},
 		"iso":       {func(s *Spec) { s.ISO = "/x.iso" }, "iso is not supported"},
 		"uefi":      {func(s *Spec) { s.FirmwareCode, s.FirmwareVars = "/c", "/v" }, "firmware is not supported"},
+		"window":    {func(s *Spec) { s.Window = true }, "window is not supported"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := microvm()
@@ -402,5 +403,32 @@ func TestExtraDrivesAndNamedInterfaces(t *testing.T) {
 		if _, err := bad.Args(); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+func TestAWindowReplacesNoDisplayAndAddsAScreenAndATablet(t *testing.T) {
+	s := vm()
+	s.Window = true
+	a, err := s.Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := join(a)
+	for _, want := range []string{
+		"-display gtk,show-menubar=off,zoom-to-fit=on,window-close=off",
+		"-device VGA -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "-display none") {
+		t.Errorf("a window VM also has no display:\n%s", got)
+	}
+	// and without one nothing of it is there
+	plain := vm()
+	a, _ = plain.Args()
+	if got := join(a); !strings.Contains(got, "-display none") || strings.Contains(got, "VGA") || strings.Contains(got, "usb-tablet") {
+		t.Errorf("a VM without a window has display devices:\n%s", got)
 	}
 }

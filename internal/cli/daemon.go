@@ -114,6 +114,7 @@ func (a *app) daemonCmd() *cobra.Command {
 				QEMUArgs:    cfg.QEMU.ExtraArgs,
 				Accel:       cfg.QEMU.Accel,
 				AgentBinary: func() (string, error) { return prepareAgentBinary(cfg.Storage.Path) },
+				SetTapOwner: network.SetTapOwner,
 				Logf:        logger.Printf,
 			})
 

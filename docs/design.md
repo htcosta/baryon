@@ -340,13 +340,32 @@ start, the attributes of event messages (the exit code of a `die` is read from `
 errors, and API version negotiation (bunk sends `/v1.41`). Run `bunk launch x --container --image alpine:3`
 and `bunk exec x -- echo hi` against both engines before relying on it.
 
-## Graphical console (removed, to be replaced)
+## Graphical console: a window of QEMU's own (built, unverified on a real desktop)
 
-bunk had a graphical console: QEMU's VNC server on a unix socket, a desktop-viewer bridge and a noVNC page served by the daemon
-on a loopback port. It was removed. The web part put an HTTP and WebSocket server, a token and a cookie inside a root daemon,
-and carried a vendored JavaScript client to keep up to date, to serve a developer's own workstation. What replaces it is
-smaller: the window that QEMU itself draws (`-display gtk`, which quarkos already ships), with the guest's clipboard moved by
-`bunk clipboard send|get` through the agent. Until that is built, a VM has no screen: use the serial console, `bunk exec` or ssh.
+bunk had a graphical console made of QEMU's VNC server, a desktop-viewer bridge and a noVNC page served by the daemon on a loopback
+port. It was removed: the web part put an HTTP and WebSocket server, a token and a cookie inside a root daemon, and a vendored
+JavaScript client to keep up to date, to serve a developer's own workstation. What replaces it is smaller.
+
+`display: window` (`launch --window`) gives a VM `-display gtk` (scaled to the window, no menu bar, closing it does not stop the
+VM), a standard VGA and an xhci USB tablet (an absolute pointer, so the mouse lines up without a grab). The GTK window is what quarkos
+already ships. The decision that matters is whose QEMU it is. A root QEMU talking to a person's compositor is wrong, so **a window
+VM's QEMU runs as the user who created it**: the daemon records the uid and gid it reads from the socket (`SO_PEERCRED`, never from
+the request) as `owner_uid`/`owner_gid`, and root cannot own one. At each start it finds the owner's Wayland socket in
+`/run/user/UID/wayland-*` (a plain file or a `.lock` does not count) and refuses to start without one, naming what is missing. Then,
+before QEMU starts: the instance directory and the runtime directory are given to the user (symbolic links are not followed), a
+copy of the agent is put in the instance directory (the daemon's own is out of the user's reach), each network tap is given to the
+user (`TUNSETOWNER`, so no capability is needed to open it), and QEMU is started with the user's uid, gid and supplementary groups
+(`kvm` for `/dev/kvm`) and an environment cut down to HOME, USER, PATH, `XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY` and `GDK_BACKEND=wayland`.
+It is not a microVM, not a container, not a linked clone (the image store is not readable by that user) and not changeable after
+creation. The daemon, the swtpm and the networks stay root's. Disks attached by path are opened as the user, so the user cannot
+attach what they cannot read: for these VMs the group's reach over the host is no longer "anything root can read".
+
+Clipboard: `bunk clipboard send|get` (see usage). Not built: a way to give a window to a VM that has none, and any use of the
+host's USB devices through the window.
+
+Unverified, needs a real desktop and root: that QEMU as that user opens the window on sway, the file ownership, the tap ownership
+(`TestSysHostSetTapOwner` runs in CI), vsock for a user QEMU (`/dev/vhost-vsock` must be readable by the user's groups), TPM, and
+a UEFI guest. `docs/host-testing.md` lists what to look at.
 
 ## Firmware (UEFI) (built)
 
