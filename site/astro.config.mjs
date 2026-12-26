@@ -26,7 +26,7 @@ export default defineConfig({
       sidebar: [
         { label: 'Start', items: [{ slug: 'docs/install' }, { slug: 'docs/usage' }] },
         { label: 'Reference', items: [{ slug: 'docs/cli-design' }, { slug: 'docs/host-testing' }, { slug: 'docs/dependencies' }] },
-        { label: 'Design', items: [{ slug: 'docs/design' }, { slug: 'docs/requirements' }, { slug: 'docs/spikes/microvm' }] },
+        { label: 'Design', items: [{ slug: 'docs/design' }, { slug: 'docs/podman-api' }, { slug: 'docs/requirements' }, { slug: 'docs/spikes/microvm' }] },
       ],
     }),
   ],
