@@ -225,17 +225,6 @@ func TestAutostartStartsContainers(t *testing.T) {
 	t.Fatal("the autostart container did not start")
 }
 
-func TestAContainerHasNoGraphicalConsole(t *testing.T) {
-	r, _ := setup(t)
-	r.Create(ctx(t), instance.Spec{Name: "db1", Kind: instance.KindContainer, Image: "alpine:3"})
-	if _, err := r.DialVNC(ctx(t), "db1"); !errors.Is(err, vm.ErrInvalid) || !strings.Contains(err.Error(), "bunk exec") {
-		t.Errorf("got %v", err)
-	}
-	if _, err := r.DialVNC(ctx(t), "nope"); !errors.Is(err, instance.ErrNotFound) {
-		t.Errorf("unknown: %v", err)
-	}
-}
-
 func TestClosingStopsContainersAsWellAsVMsUnlessInstancesAreKept(t *testing.T) {
 	for _, keep := range []bool{false, true} {
 		r, e := setup(t)

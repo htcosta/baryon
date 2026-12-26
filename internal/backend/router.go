@@ -16,7 +16,6 @@ import (
 	"github.com/htcosta/bunk/internal/instance"
 	"github.com/htcosta/bunk/internal/network"
 	"github.com/htcosta/bunk/internal/vm"
-	"github.com/htcosta/bunk/internal/vnc"
 )
 
 // opTimeout bounds calls that have no context of their own (the API's Get, List and Delete).
@@ -31,9 +30,6 @@ type Router struct {
 	Logf       func(format string, args ...any)
 	// KeepVMs leaves running VMs running when Close is called, to be taken over by the next daemon.
 	KeepVMs bool
-
-	webOnce sync.Once
-	web     *vnc.Web
 }
 
 func (r *Router) kind(name string) (instance.Kind, error) {
@@ -194,18 +190,6 @@ func (r *Router) DialAgent(ctx context.Context, name string, wait time.Duration)
 	return r.VMs.DialAgent(ctx, name, wait)
 }
 
-// DialVNC connects to a VM's graphical console.
-func (r *Router) DialVNC(ctx context.Context, name string) (net.Conn, error) {
-	k, err := r.kind(name)
-	if err != nil {
-		return nil, err
-	}
-	if k == instance.KindContainer {
-		return nil, fmt.Errorf("%w: %s is a container and has no graphical console (see 'bunk exec')", vm.ErrInvalid, name)
-	}
-	return r.VMs.DialVNC(ctx, name)
-}
-
 // Snapshots and the commands that follow are for VMs; the VM manager refuses a container, with the reason.
 func (r *Router) Snapshots(_ context.Context, name string) ([]vm.Snapshot, error) {
 	return r.VMs.Snapshots(name)
@@ -228,22 +212,6 @@ func (r *Router) AttachISO(ctx context.Context, name, path string) (*vm.Info, er
 // EjectISO takes the ISO out of a VM's CD-ROM drive.
 func (r *Router) EjectISO(ctx context.Context, name string) (*vm.Info, error) {
 	return r.VMs.EjectISO(ctx, name)
-}
-
-// OpenVNCWeb starts a browser session for a VM's graphical console. The console is reached once
-// first, so a VM that is stopped or has no display is an error now and not a blank page later.
-func (r *Router) OpenVNCWeb(ctx context.Context, name string, ttl time.Duration) (*vnc.WebSession, error) {
-	probe, err := r.DialVNC(ctx, name)
-	if err != nil {
-		return nil, err
-	}
-	probe.Close()
-	r.webOnce.Do(func() { r.web = &vnc.Web{Dial: r.DialVNC, Logf: r.Logf} })
-	sess, err := r.web.Open(name, ttl)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", vm.ErrInvalid, err) // a ttl that is too long, too many sessions
-	}
-	return sess, nil
 }
 
 // Logs writes a container's output. VMs have a console instead.
@@ -291,8 +259,6 @@ func (r *Router) StartAutostart(ctx context.Context) {
 // Close stops the VMs and the containers gracefully, in parallel, or with KeepVMs lets go of them and leaves them
 // running for the next daemon.
 func (r *Router) Close(ctx context.Context) {
-	r.webOnce.Do(func() { r.web = &vnc.Web{} }) // nothing can start one now
-	r.web.Close()
 	if r.KeepVMs {
 		r.VMs.Release()
 	} else {

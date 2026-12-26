@@ -11,7 +11,7 @@ binary.
 - Single host, Linux only. Multi-host and overlay networking are out of scope.
 - Three workload kinds: **VM**, **microVM**, **container**.
 - Non-goals for v1: live migration, clustering, SPICE, a TUI (dropped; the CLI and
-  declarative files are the interface), a web management UI (other than the noVNC console),
+  declarative files are the interface), a web management UI,
   Windows/macOS hosts.
 
 ## 2. Architecture
@@ -74,14 +74,7 @@ binary.
 ## 5. Consoles and exec
 
 - **Serial console** for every VM/microVM (`bunk console <name>`), built in.
-- **VNC** for graphical consoles and ISO installs:
-  - QEMU's built-in VNC server on a unix socket,
-  - `bunk console <name> --vnc` launches an installed viewer,
-  - **`bunk console <name> --web`**: the daemon serves a **noVNC** page with a
-    websocket-to-VNC proxy for local browser access. Binds to `127.0.0.1` only by default,
-    random per-session token in the URL, session-limited lifetime, noVNC assets embedded
-    in the binary (`go:embed`, pinned version, no CDN). Binding beyond localhost needs an
-    explicit opt-in flag.
+- **Graphical console**: none for now. The VNC and noVNC console was removed; a QEMU window is planned.
 - **Exec into VMs** via the guest agent (`bunk agent`, same binary) over **virtio-vsock**.
   Host needs the `vhost_vsock` kernel module. The agent is delivered in the golden image
   or installed through cloud-init.
@@ -124,7 +117,6 @@ gate re-runs in CI.
   screened by `depcheck`; an update bot (Renovate or Dependabot) is not set up yet.
 - **Licenses**: `depcheck` accepts a short list of permissive licenses and warns about any other.
 - **Optional**: OpenSSF Scorecard check for candidate dependencies.
-- The embedded noVNC bundle is a vendored dependency and is held to the same policy.
 - Checks are exposed as mise tasks (e.g. `mise run vulncheck`), and run in GitHub Actions on every change.
 
 Dependency checks done so far:

@@ -23,7 +23,7 @@ has an exception; only the Go project's own `golang.org/x/` modules are let thro
 | `github.com/vishvananda/netlink` | bridges, taps, veth, addresses | 2026-11-19 | v1.3.1 (2025-05-09) | Apache-2.0 | none | also brings in `vishvananda/netns` (v0.0.5, 2024-08-13, push 2026-05-20), which we need for container netns plumbing |
 | `github.com/google/nftables` | NAT/forward rules (pure Go, netlink) | 2026-11-18 | v0.3.0 (2025-02-03) | Apache-2.0 | none | release tag is old but `main` is active; pin a reviewed pseudo-version if needed |
 | `github.com/miekg/dns` | DNS server for instance names | 2026-12-02 | v1.1.74 (2026-12-02) | BSD-3-Clause | none | |
-| `github.com/coder/websocket` | console/exec streams, noVNC proxy | 2026-12-22 | v1.8.17 (2026-12-18) | ISC | none | |
+| `github.com/coder/websocket` | console and exec streams | 2026-12-22 | v1.8.17 (2026-12-18) | ISC | none | |
 | `github.com/spf13/cobra` | CLI framework | 2026-07-11 | v1.10.2 (2025-12-03) | Apache-2.0 | none | |
 | `github.com/spf13/pflag` (pulled in by cobra) | CLI flag parsing | 2026-12-23 | v1.1.0 (2026-10-29) | BSD-3-Clause | none | |
 | `go.yaml.in/yaml/v3` | YAML parsing (strict mode) | 2026-12-09 | v3.0.6 (2026-10-13) | Apache-2.0 | none | maintained fork under the `yaml` GitHub org, replaces the archived `gopkg.in/yaml.v3` |
@@ -32,12 +32,6 @@ has an exception; only the Go project's own `golang.org/x/` modules are let thro
 | `golang.org/x/sync` (indirect) | pulled in by `vishvananda/netlink` and `mdlayher/socket` | n/a | v0.25.0 (2026-10-15) | BSD-3-Clause | none | as `x/sys` |
 | `github.com/mdlayher/netlink` (indirect) | netlink sockets under `google/nftables` and `mdlayher/vsock` | 2026-12-16 | v1.11.2 (2026-05-16) | MIT | none | |
 | `github.com/mdlayher/socket` (indirect) | sockets with a context, under `mdlayher/vsock` and `mdlayher/netlink` | 2026-12-20 | v0.8.0 (2026-10-12) | MIT | none | |
-
-## Vendored asset
-
-| Asset | Purpose | Version | Notes |
-|---|---|---|---|
-| noVNC | browser VNC client, embedded with `go:embed` in `internal/vnc/novnc/` | v1.7.0 (2026-04-28), archive SHA-256 in `THIRD_PARTY_NOTICES` | embedded unmodified: `vnc_lite.html` (BSD-2-Clause), `core/` (MPL-2.0; `core/crypto/des.js` has BSD-style notices) and `vendor/pako/` (MIT). Left out on purpose: `app/` (the full UI), the CC BY-SA 3.0 images, the OFL 1.1 font, locales. The 53 files the lite page imports were checked to resolve inside what is embedded, and none fetches anything at runtime. `internal/vnc/novnc/SHA256SUMS` records every file and a test fails if one differs. Notices and licence texts: `THIRD_PARTY_NOTICES`, `internal/vnc/novnc/licenses/` |
 
 ## Rejected
 

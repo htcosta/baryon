@@ -51,10 +51,6 @@ run = "govulncheck ./..."
 description = "Dependency health gate: archived, stale, license, advisories (needs network; answers are cached and requests spaced, GITHUB_TOKEN avoids the rate limit)"
 run = "go run ./tools/depcheck"
 
-[tasks.verify-novnc]
-description = "Check the embedded noVNC files against the upstream release archive named in internal/vnc/novnc/SOURCE.txt (needs network)"
-run = "tools/verify-novnc.sh"
-
 [tasks.site]
 description = "Build the landing page and the documentation into site/dist (the packages come from site/pnpm-lock.yaml; needs network the first time)"
 run = "cd site && mise run build"

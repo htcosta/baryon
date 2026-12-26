@@ -381,30 +381,9 @@ func TestCommandAndEnvAreOnlyForContainers(t *testing.T) {
 	}
 }
 
-func TestAnISOInstallGetsADisplayAndOthersDoNot(t *testing.T) {
-	iso := Spec{Name: "inst1", ISO: "/isos/debian.iso"}.WithDefaults()
-	if !iso.VNC || iso.Disk != DefaultDisk {
+func TestAnISOInstallGetsADefaultDisk(t *testing.T) {
+	if iso := (Spec{Name: "inst1", ISO: "/isos/debian.iso"}).WithDefaults(); iso.Disk != DefaultDisk {
 		t.Fatalf("got %+v", iso)
-	}
-	if vm := validVM().WithDefaults(); vm.VNC {
-		t.Error("a VM from an image got a display it did not ask for")
-	}
-	on := validVM()
-	on.VNC = true
-	if err := on.WithDefaults().Validate(); err != nil {
-		t.Errorf("vnc on a VM: %v", err)
-	}
-}
-
-func TestVNCIsRefusedWhereThereIsNoDisplay(t *testing.T) {
-	m := Spec{Name: "m1", Kind: KindMicroVM, Image: "debian-13", Kernel: "/k", VNC: true}.WithDefaults()
-	if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "no graphics") {
-		t.Errorf("microvm: %v", err)
-	}
-	c := validContainer().WithDefaults()
-	c.VNC = true
-	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "vnc is not for containers") {
-		t.Errorf("container: %v", err)
 	}
 }
 

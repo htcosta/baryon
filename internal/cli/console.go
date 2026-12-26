@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
@@ -19,8 +18,7 @@ import (
 const detachKey = 0x1d
 
 func (a *app) consoleCmd() *cobra.Command {
-	var noHistory, graphical, web bool
-	var ttl time.Duration
+	var noHistory bool
 	cmd := &cobra.Command{
 		Use:   "console NAME",
 		Short: "Attach to the serial console of a running instance",
@@ -28,11 +26,7 @@ func (a *app) consoleCmd() *cobra.Command {
 			"even before the network works. Press Ctrl-] to detach; the instance keeps running.\n" +
 			"Several people can attach at once. What the guest printed recently is shown first\n" +
 			"(--no-history to skip it).\n\n" +
-			"The guest needs a getty on ttyS0; cloud images have one. The console has no window size.\n\n" +
-			"With --vnc it opens the graphical console (the instance needs vnc: true; ISO installs have it) in a\n" +
-			"desktop VNC viewer (vncviewer or remote-viewer, if installed; otherwise it tells you the local port).\n" +
-			"With --web it prints a URL for a browser on this host: noVNC served from the daemon on 127.0.0.1 only,\n" +
-			"behind a random token, for --ttl (default 15 minutes).",
+			"The guest needs a getty on ttyS0; cloud images have one. The console has no window size.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
@@ -41,15 +35,6 @@ func (a *app) consoleCmd() *cobra.Command {
 			}
 			ctx, cancel := context.WithCancel(cmd.Context())
 			defer cancel()
-			if graphical && web {
-				return fmt.Errorf("--vnc and --web are exclusive")
-			}
-			if graphical {
-				return a.consoleVNC(ctx, c, args[0])
-			}
-			if web {
-				return a.consoleWeb(ctx, c, args[0], ttl)
-			}
 			conn, err := c.Console(ctx, args[0], !noHistory)
 			if err != nil {
 				return err
@@ -79,9 +64,6 @@ func (a *app) consoleCmd() *cobra.Command {
 			}
 		},
 	}
-	cmd.Flags().BoolVar(&web, "web", false, "open the graphical console in a browser on this host (noVNC): prints a URL")
-	cmd.Flags().DurationVar(&ttl, "ttl", 0, "how long the browser session stays open with --web (default 15m, at most 8h)")
-	cmd.Flags().BoolVar(&graphical, "vnc", false, "open the graphical console in a desktop VNC viewer instead")
 	cmd.Flags().BoolVar(&noHistory, "no-history", false, "do not show what the guest printed before you attached")
 	return cmd
 }

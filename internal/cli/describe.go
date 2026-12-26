@@ -106,7 +106,7 @@ func describe(u ui.UI, i *vm.Info, now time.Time) string {
 	for _, f := range []struct {
 		on   bool
 		name string
-	}{{i.SecureBoot, "secure boot"}, {i.TPM, "TPM 2.0"}, {i.Agent, "guest agent"}, {i.VNC, "graphical console"}, {i.Autostart, "autostart"}} {
+	}{{i.SecureBoot, "secure boot"}, {i.TPM, "TPM 2.0"}, {i.Agent, "guest agent"}, {i.Autostart, "autostart"}} {
 		if f.on {
 			feats = append(feats, f.name)
 		}

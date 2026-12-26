@@ -26,7 +26,6 @@ import (
 	"github.com/htcosta/bunk/internal/instance"
 	"github.com/htcosta/bunk/internal/network"
 	"github.com/htcosta/bunk/internal/vm"
-	"github.com/htcosta/bunk/internal/vnc"
 )
 
 const (
@@ -49,8 +48,6 @@ type Backend interface {
 	Console(name string, history bool) (vm.ConsoleViewer, error)
 	DialAgent(ctx context.Context, name string, wait time.Duration) (net.Conn, error)
 	Logs(ctx context.Context, name string, o engine.LogsOptions, stdout, stderr io.Writer) error
-	DialVNC(ctx context.Context, name string) (net.Conn, error)
-	OpenVNCWeb(ctx context.Context, name string, ttl time.Duration) (*vnc.WebSession, error)
 	Snapshots(ctx context.Context, name string) ([]vm.Snapshot, error)
 	SnapshotCreate(ctx context.Context, name, snap, comment string) (*vm.Snapshot, error)
 	SnapshotRestore(ctx context.Context, name, snap string, diskOnly bool) error
@@ -113,14 +110,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/instances/{name}/console", s.console)
 	mux.HandleFunc("GET /v1/instances/{name}/exec", s.exec)
 	mux.HandleFunc("GET /v1/instances/{name}/logs", s.logs)
-	mux.HandleFunc("GET /v1/instances/{name}/vnc", s.vnc)
 	mux.HandleFunc("GET /v1/instances/{name}/snapshots", s.snapshots)
 	mux.HandleFunc("POST /v1/instances/{name}/snapshots", s.snapshotCreate)
 	mux.HandleFunc("POST /v1/instances/{name}/snapshots/{snap}/restore", s.snapshotRestore)
 	mux.HandleFunc("DELETE /v1/instances/{name}/snapshots/{snap}", s.snapshotDelete)
 	mux.HandleFunc("PUT /v1/instances/{name}/iso", s.attachISO)
 	mux.HandleFunc("DELETE /v1/instances/{name}/iso", s.ejectISO)
-	mux.HandleFunc("POST /v1/instances/{name}/vnc/web", s.vncWeb)
 	mux.HandleFunc("GET /v1/networks", s.networks)
 	mux.HandleFunc("GET /v1/events", s.events)
 	return s.guard(mux)
@@ -198,7 +193,7 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, instance.ErrNotFound), errors.Is(err, image.ErrNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, instance.ErrExists), errors.Is(err, vm.ErrRunning), errors.Is(err, vm.ErrNotRunning), errors.Is(err, vm.ErrNoAgent), errors.Is(err, vm.ErrNoVNC):
+	case errors.Is(err, instance.ErrExists), errors.Is(err, vm.ErrRunning), errors.Is(err, vm.ErrNotRunning), errors.Is(err, vm.ErrNoAgent):
 		status = http.StatusConflict
 	case errors.Is(err, vm.ErrAgentUnreachable), errors.Is(err, container.ErrNoEngine):
 		status = http.StatusServiceUnavailable
@@ -296,34 +291,6 @@ func (s *Server) console(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// vnc relays a VM's graphical console: the binary messages of the WebSocket are the bytes of the
-// RFB protocol, which is what noVNC speaks (as "websockify" does) and what the CLI hands to a
-// desktop viewer. Failures before the upgrade are ordinary HTTP errors.
-func (s *Server) vnc(w http.ResponseWriter, r *http.Request) {
-	conn, err := s.Backend.DialVNC(r.Context(), r.PathValue("name"))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	defer conn.Close()
-	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
-	if err != nil {
-		return // Accept has answered
-	}
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	nc := websocket.NetConn(ctx, ws, websocket.MessageBinary)
-	go func() {
-		select {
-		case <-s.stopping():
-			ws.Close(websocket.StatusGoingAway, "the daemon is shutting down")
-			conn.Close()
-		case <-ctx.Done():
-		}
-	}()
-	vnc.Bridge(nc, conn)
-}
-
 // SnapshotRequest is the body of POST /v1/instances/{name}/snapshots.
 type SnapshotRequest struct {
 	Name    string `json:"name"`
@@ -418,27 +385,6 @@ func (s *Server) ejectISO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
-}
-
-// vncWeb opens a browser session for a VM's graphical console: the daemon starts a page on a
-// loopback port of its own host, protected by a random token, and says where it is. ttl says how
-// long it stays open.
-func (s *Server) vncWeb(w http.ResponseWriter, r *http.Request) {
-	var ttl time.Duration
-	if v := r.URL.Query().Get("ttl"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil || d < 0 {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("bad ttl value %q (a duration such as 15m)", v))
-			return
-		}
-		ttl = d
-	}
-	sess, err := s.Backend.OpenVNCWeb(r.Context(), r.PathValue("name"), ttl)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, sess)
 }
 
 // logs streams a container's output as agent frames (stdout and stderr) in a chunked response:

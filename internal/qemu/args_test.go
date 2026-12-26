@@ -74,7 +74,6 @@ func TestVMWithEverything(t *testing.T) {
 	s.ISO, s.BootCD = "/isos/debian-13.iso", true
 	s.SeedDir = "/var/lib/bunk/instances/web1/seed"
 	s.FirmwareCode, s.FirmwareVars = "/usr/share/OVMF/code.fd", "/var/lib/bunk/instances/web1/nvram.fd"
-	s.VNCSocket = "/run/bunk/instances/web1/vnc.sock"
 	s.VsockCID = 7
 	s.PIDFile = "/run/bunk/instances/web1/pid"
 	a, err := s.Args()
@@ -90,7 +89,6 @@ func TestVMWithEverything(t *testing.T) {
 		"-device virtio-blk-pci,drive=disk0,bootindex=2",
 		"-drive id=cd0,if=none,format=raw,media=cdrom,readonly=on,file=/isos/debian-13.iso -device ide-cd,id=cdrom0,drive=cd0,bootindex=1",
 		"-device vhost-vsock-pci,guest-cid=7",
-		"-vnc unix:/run/bunk/instances/web1/vnc.sock -device VGA -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0",
 		"-pidfile /run/bunk/instances/web1/pid",
 	} {
 		if !strings.Contains(got, want) {
@@ -247,7 +245,6 @@ func TestMicroVMRejects(t *testing.T) {
 	}{
 		"no kernel": {func(s *Spec) { s.Kernel = "" }, "kernel is required"},
 		"iso":       {func(s *Spec) { s.ISO = "/x.iso" }, "iso is not supported"},
-		"vnc":       {func(s *Spec) { s.VNCSocket = "/v.sock" }, "vnc socket is not supported"},
 		"uefi":      {func(s *Spec) { s.FirmwareCode, s.FirmwareVars = "/c", "/v" }, "firmware is not supported"},
 	} {
 		t.Run(name, func(t *testing.T) {

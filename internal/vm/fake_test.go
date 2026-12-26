@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"strconv"
@@ -35,7 +34,7 @@ func TestMain(m *testing.M) {
 
 func runFakeQEMU() {
 	args := os.Args[1:]
-	var qmpPath, serialPath, pidfile, vncPath string
+	var qmpPath, serialPath, pidfile string
 	for i, a := range args {
 		if i+1 >= len(args) {
 			break
@@ -51,8 +50,6 @@ func runFakeQEMU() {
 			}
 		case "-pidfile":
 			pidfile = v
-		case "-vnc":
-			vncPath = strings.TrimPrefix(v, "unix:")
 		}
 	}
 	// What a QEMU started with these arguments would report about its CPUs and memory, so hot-add can be tested.
@@ -124,23 +121,6 @@ func runFakeQEMU() {
 							}
 							c.Write(append([]byte("echo: "), buf[:n]...))
 						}
-					}()
-				}
-			}()
-		}
-	}
-	if vncPath != "" { // a VNC server that says the RFB banner and then echoes
-		if l, err := net.Listen("unix", vncPath); err == nil {
-			go func() {
-				for {
-					c, err := l.Accept()
-					if err != nil {
-						return
-					}
-					go func() {
-						defer c.Close()
-						c.Write([]byte("RFB 003.008\n"))
-						io.Copy(c, c)
 					}()
 				}
 			}()

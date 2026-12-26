@@ -87,11 +87,6 @@ type Spec struct {
 	// cloud-init and systemd; other guests can run `bunk agent` themselves.
 	Agent bool `yaml:"agent,omitempty" json:"agent,omitempty"`
 
-	// VNC gives a VM a graphical display, reachable with `bunk console --vnc` or `--web`. ISO installs
-	// get one automatically, as an installer needs to be seen. Not for microVMs (no PCI, no graphics)
-	// or containers.
-	VNC bool `yaml:"vnc,omitempty" json:"vnc,omitempty"`
-
 	// Firmware is how a VM boots: "uefi" or "bios". Left out, a new VM gets UEFI when this host has it,
 	// else BIOS, and the choice is recorded: it cannot change later, as the installed system depends
 	// on it. Instances stored before this field existed boot with BIOS. Not for microVMs (direct kernel
@@ -175,7 +170,6 @@ func (s Spec) WithDefaults() Spec {
 		s.Clone = CloneFull
 	}
 	if s.ISO != "" {
-		s.VNC = true // an installer is of no use unseen
 		if s.Disk == 0 {
 			s.Disk = DefaultDisk
 		}
@@ -267,9 +261,6 @@ func (s Spec) Validate() error {
 		if s.Kernel == "" && s.Image == "" {
 			add("kernel is required for a microVM without an image (an image brings its own)")
 		}
-		if s.VNC {
-			add("a microVM has no graphics, so vnc is not possible")
-		}
 		if s.Firmware != "" {
 			add("a microVM boots a kernel directly, so firmware does not apply")
 		}
@@ -306,7 +297,7 @@ func (s Spec) validateContainer() []error {
 	}
 	for field, set := range map[string]bool{
 		"iso": s.ISO != "", "disk": s.Disk != 0, "clone": s.Clone != "", "kernel": s.Kernel != "", "initrd": s.Initrd != "",
-		"cmdline": s.Cmdline != "", "cloud_init": s.CloudInit != nil, "agent": s.Agent, "vnc": s.VNC, "firmware": s.Firmware != "", "secure_boot": s.SecureBoot, "tpm": s.TPM,
+		"cmdline": s.Cmdline != "", "cloud_init": s.CloudInit != nil, "agent": s.Agent, "firmware": s.Firmware != "", "secure_boot": s.SecureBoot, "tpm": s.TPM,
 	} {
 		if set {
 			add("%s is not for containers", field)

@@ -191,7 +191,7 @@ func TestSlowEventReaderDoesNotBlockCommands(t *testing.T) {
 	c, f := connect(t)
 	go func() {
 		for range 50 {
-			f.send(`{"event":"VNC_CONNECTED","data":{},"timestamp":{"seconds":1,"microseconds":0}}`)
+			f.send(`{"event":"RTC_CHANGE","data":{},"timestamp":{"seconds":1,"microseconds":0}}`)
 		}
 		m := f.recv()
 		f.send(`{"return":{},"id":` + id(m) + `}`)

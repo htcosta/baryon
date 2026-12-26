@@ -34,7 +34,6 @@ var recipes = []struct {
 	}},
 	{"Install an operating system from an ISO", []string{
 		"bunk launch win1 --iso ~/win11.iso --disk 80GiB --cpus 4 --memory 8GiB --secure-boot --tpm",
-		"bunk console win1 --web             # a URL for noVNC in a browser",
 		"bunk iso attach win1 ~/virtio-win.iso",
 	}},
 	{"Change a running VM", []string{
