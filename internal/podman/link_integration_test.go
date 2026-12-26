@@ -4,15 +4,37 @@ package podman
 
 import (
 	"bytes"
+	"fmt"
 	"net/netip"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 
 	"github.com/htcosta/bunk/internal/network"
 )
+
+// initOwner is the real uid of a process, as the host sees it.
+func initOwner(t *testing.T, pid int) int {
+	t.Helper()
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) > 1 && f[0] == "Uid:" {
+			n, err := strconv.Atoi(f[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+	}
+	t.Fatalf("no Uid in /proc/%d/status", pid)
+	return -1
+}
 
 // The private segment of the user-mode design stands on this: a helper running as root puts one end of a veth pair into the network
 // namespace of a container that Podman runs (for a user, in the rootless case), the other on a bunk bridge. The container has no
@@ -37,11 +59,15 @@ func TestRealPodmanContainerLink(t *testing.T) {
 	if err != nil || ct.State.Pid <= 0 {
 		t.Fatalf("inspect: %+v %v", ct.State, err)
 	}
-	// The pid is real here: its namespace is a file this process can open, as root, whatever user the container belongs to.
-	if st, err := os.Stat(ct.NetworkSettings.SandboxKey); err != nil {
+	// The pid is real here: its namespace is a file this process can open, as root, whatever user the container belongs to. Whose
+	// container it is shows in the owner of its init process (a rootless one is a user's, or a sub-uid of it, never root).
+	if _, err := os.Stat(ct.NetworkSettings.SandboxKey); err != nil {
 		t.Fatalf("the namespace %s cannot be reached: %v", ct.NetworkSettings.SandboxKey, err)
-	} else if uid := st.Sys().(*syscall.Stat_t).Uid; uid != 0 {
-		t.Logf("the namespace belongs to uid %d: a container of a user, not of root", uid)
+	}
+	owner := initOwner(t, ct.State.Pid)
+	t.Logf("the init process %d of the container belongs to uid %d", ct.State.Pid, owner)
+	if os.Getenv("BUNK_ITEST_ROOTLESS") != "" && owner == 0 {
+		t.Fatal("this is meant to be a rootless container, and its init process is root's")
 	}
 
 	// A namespace of its own for the bridge, so that nothing of the runner's is touched; the thread is not given back.

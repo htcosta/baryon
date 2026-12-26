@@ -60,6 +60,7 @@ jobs:
             cgroups="-e CONTAINERS_CONF_OVERRIDE=/etc/itest-containers.conf -v $RUNNER_TEMP/itest-containers.conf:/etc/itest-containers.conf:ro"
           else
             echo "BUNK_ITEST_NO_CGROUPS=1" >> "$GITHUB_ENV"
+            echo "BUNK_ITEST_ROOTLESS=1" >> "$GITHUB_ENV"
           fi
           # shellcheck disable=SC2086
           # --pid=host: the pids Podman reports are this machine's, which the root helper's test (below) needs
@@ -82,7 +83,7 @@ jobs:
         run: |
           sudo modprobe nf_tables || true
           mise exec -- go test -c -tags integration -o "$RUNNER_TEMP/podman.test" ./internal/podman
-          sudo env BUNK_PODMAN_SOCKET="$BUNK_PODMAN_SOCKET" BUNK_ITEST_SHARED_PIDNS=1 TMPDIR="$TMPDIR" \
+          sudo env BUNK_PODMAN_SOCKET="$BUNK_PODMAN_SOCKET" BUNK_ITEST_SHARED_PIDNS=1 BUNK_ITEST_ROOTLESS="${BUNK_ITEST_ROOTLESS:-}" TMPDIR="$TMPDIR" \
             "$RUNNER_TEMP/podman.test" -test.count=1 -test.v -test.run TestRealPodmanContainerLink
       - name: What Podman said
         if: always()
