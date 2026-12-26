@@ -62,7 +62,8 @@ jobs:
             echo "BUNK_ITEST_NO_CGROUPS=1" >> "$GITHUB_ENV"
           fi
           # shellcheck disable=SC2086
-          docker run -d --name podman --privileged $user $cgroups \
+          # --pid=host: the pids Podman reports are this machine's, which the root helper's test (below) needs
+          docker run -d --name podman --privileged --pid=host $user $cgroups \
             -v "$RUNNER_TEMP/psock:/run/psock" -v "$RUNNER_TEMP/tmp:$RUNNER_TEMP/tmp" \
             "$PODMAN_IMAGE" podman system service --time=0 unix:///run/psock/podman.sock
           for _ in $(seq 60); do [ -S "$RUNNER_TEMP/psock/podman.sock" ] && break; sleep 1; done
@@ -72,7 +73,17 @@ jobs:
         env:
           BUNK_PODMAN_SOCKET: unix://${{ runner.temp }}/psock/podman.sock
           TMPDIR: ${{ runner.temp }}/tmp
-        run: mise exec -- go test -tags integration -count=1 -v -run TestRealPodman ./internal/podman
+        run: mise exec -- go test -tags integration -count=1 -v -run 'TestRealPodman(Pull|Logs|Exec)' ./internal/podman
+      - name: A container of Podman linked to a bridge by root
+        # what the private segment of the user-mode design stands on: root enters the network namespace of a (rootless) container
+        env:
+          BUNK_PODMAN_SOCKET: unix://${{ runner.temp }}/psock/podman.sock
+          TMPDIR: ${{ runner.temp }}/tmp
+        run: |
+          sudo modprobe nf_tables || true
+          mise exec -- go test -c -tags integration -o "$RUNNER_TEMP/podman.test" ./internal/podman
+          sudo env BUNK_PODMAN_SOCKET="$BUNK_PODMAN_SOCKET" BUNK_ITEST_SHARED_PIDNS=1 TMPDIR="$TMPDIR" \
+            "$RUNNER_TEMP/podman.test" -test.count=1 -test.v -test.run TestRealPodmanContainerLink
       - name: What Podman said
         if: always()
         run: |

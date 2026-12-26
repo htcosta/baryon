@@ -136,11 +136,6 @@ func TestRealPodmanPullInspectLimitsAndRemove(t *testing.T) {
 	if want := fmt.Sprintf("/proc/%d/ns/net", ct.State.Pid); ct.NetworkSettings.SandboxKey != want {
 		t.Errorf("the network namespace of a container with none of its own is %q, want %q", ct.NetworkSettings.SandboxKey, want)
 	}
-	if os.Getenv("BUNK_ITEST_SHARED_PIDNS") != "" { // the pid is only this machine's when Podman runs in it, not in a container of its own
-		if _, err := os.Stat(ct.NetworkSettings.SandboxKey); err != nil {
-			t.Errorf("the namespace cannot be reached from here: %v", err)
-		}
-	}
 	if os.Getenv("BUNK_ITEST_NO_CGROUPS") == "" { // the stats are the cgroup's
 		if u, err := c.Usage(realCtx(t), id); err != nil || u.MemLimit == 0 {
 			t.Errorf("usage: %+v %v", u, err)
