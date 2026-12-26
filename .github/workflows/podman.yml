@@ -48,7 +48,9 @@ jobs:
           # the socket, and a directory both sides see at the same path, for the host paths the tests bind
           mkdir -p "$RUNNER_TEMP/psock" "$RUNNER_TEMP/tmp"
           chmod 777 "$RUNNER_TEMP/psock" "$RUNNER_TEMP/tmp"
-          user=
+          # The image runs as root unless told otherwise; the rootless job must say --user podman (the image's own user), and the test
+          # of the root helper checks that the container's init process is not root's.
+          user="--user podman"
           [ "$MODE" = rootful ] && user="--user root"
           # The image's containers.conf is made for running inside a container and turns cgroups off, where no limit can be set or
           # changed (crun: "cannot set limits without cgroups"). Rootful gets them back; a rootless user has no delegated cgroup in
