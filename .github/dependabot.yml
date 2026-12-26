@@ -1,0 +1,40 @@
+# Dependabot keeps the Go modules, the GitHub actions (pinned by commit) and the site's packages up to date, and its alerts and
+# security updates are on in the repository's settings. A new release waits a week before it is proposed, so a release that is
+# pulled or found to be malicious soon after publication is not taken in on the day.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go-modules:
+        patterns: ['*']
+    commit-message:
+      prefix: "chore(deps)"
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: "chore(ci)"
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      site:
+        patterns: ['*']
+    commit-message:
+      prefix: "chore(site)"
