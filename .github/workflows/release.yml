@@ -1,0 +1,63 @@
+# A release: pushing a tag vX.Y.Z builds the tarballs (amd64 and arm64) and SHA256SUMS with packaging/package.sh, attaches a signed
+# provenance attestation to each file (who built it, from which commit, in which workflow), publishes them as a GitHub release and
+# downloads them again to check what was published is what was built. The tag has to be on main and, in the repository's rules,
+# only maintainers may create `v*` tags.
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write      # create the release
+      id-token: write      # sign the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tag must be on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "tag ${REF_NAME} is not on main: a release is made from main only"; exit 1; }
+        env:
+          REF_NAME: ${{ github.ref_name }}
+      - uses: ./.github/actions/setup
+      - name: Build the tarballs
+        run: |
+          version=${REF_NAME#v}
+          packaging/package.sh "$version"
+          (cd dist && sha256sum -c SHA256SUMS)
+        env:
+          REF_NAME: ${{ github.ref_name }}
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          flags=
+          case "$REF_NAME" in *-*) flags=--prerelease ;; esac
+          gh release create "$REF_NAME" dist/* --verify-tag --title "bunk ${REF_NAME#v}" $flags --notes "Static binary, install script and systemd unit per architecture. Unpack, then: sudo ./install.sh --add-user \$USER. Check the download against SHA256SUMS, or with: gh attestation verify FILE --repo ${GITHUB_REPOSITORY}. What changed: CHANGELOG.md."
+      - name: What was published is what was built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p /tmp/published
+          gh release download "$REF_NAME" --dir /tmp/published
+          cd /tmp/published
+          sha256sum -c SHA256SUMS
+          for f in "$GITHUB_WORKSPACE"/dist/*; do cmp "$f" "/tmp/published/$(basename "$f")"; done

@@ -1,0 +1,11 @@
+bin/
+*.test
+*.out
+dist/
+.cache/
+
+# the site (site/): installed packages, build output and the documentation copied in from docs/
+/site/node_modules/
+/site/dist/
+/site/.astro/
+/site/src/content/docs/docs/

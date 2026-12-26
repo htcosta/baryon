@@ -1,0 +1,40 @@
+# The tests that need root: the host network layer (bridges, taps, nftables, the isolated-network rules) run for real, each in a
+# network namespace of its own so that the runner is not touched. This is the check that the kernel accepts what bunk sends it.
+name: privileged
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'internal/network/**'
+      - 'internal/firewall/**'
+      - '.github/workflows/privileged.yml'
+  pull_request:
+    paths:
+      - 'internal/network/**'
+      - 'internal/firewall/**'
+      - '.github/workflows/privileged.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: privileged-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  network:
+    name: network
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Run the host network tests as root
+        run: |
+          sudo modprobe nf_tables || true
+          # built as the user (the toolchain is the user's), run as root
+          mise exec -- go test -c -tags privileged -o /tmp/network.test ./internal/network
+          sudo /tmp/network.test -test.count=1 -test.v -test.run TestSysHost

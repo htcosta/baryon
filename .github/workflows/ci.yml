@@ -1,0 +1,30 @@
+# What every change has to pass: formatting, vet (also over the integration and privileged tests), the unit tests and the
+# build, then the same tests with the race detector. The same `mise run check` a developer runs.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # qemu-img and qemu-io make the disk tests run instead of skip; swtpm is for the TPM ones
+      - name: Install what the tests use
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-utils
+      - run: mise run check
+      - run: mise run test-race

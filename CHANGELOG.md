@@ -1,0 +1,77 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
+project uses [Semantic Versioning](https://semver.org/) once it is released. No version has been tagged yet.
+
+## [Unreleased]
+
+### Security
+
+- A disk attached by path is raw unless the spec says `format: qcow2`, and a qcow2 image with a backing file or an external data
+  file is refused. A pulled image is rejected when it names one. Before, the contents of a disk the guest can write decided how the
+  root daemon opened it. **Breaking:** an attached qcow2 disk needs `format: qcow2` (`bunk disk add --format qcow2`).
+- A second `bunk daemon` started on the same host is refused before it touches anything (a lock file in the runtime directory).
+  Before, it removed the first daemon's bridge and NAT rules, which cut the network of every running guest, and then failed.
+- The API socket is created with mode 0660 at once (the umask no longer matters), and the group is given with `lchown`, which
+  does not follow a symlink; for root a failure to give the group is an error.
+
+### Added
+
+- The daemon, the CLI and the guest agent as one binary; the daemon API on a unix socket, authorised by group.
+- VMs on QEMU driven through QMP: UEFI (OVMF), Secure Boot, TPM 2.0 (swtpm), hot-plugged memory, disks and network interfaces,
+  snapshots with memory, ISO attach and eject, linked clones, taking over running VMs after a daemon restart.
+- MicroVMs on QEMU's `microvm` machine, booting the image's own kernel and initrd (ext4 and XFS images).
+- Containers through Podman or Docker, with ports, volumes and bunk networks.
+- Networks with a bridge, NAT through nftables, DHCP and DNS by instance name, and QEMU user networking.
+- `bunk exec` over vsock through the guest agent, with a pty, signals and exit status passthrough.
+- Serial console, VNC and a noVNC web console served on the loopback interface.
+- Declarative manifests: `bunk apply` (with `--dry-run` and `--prune`) and `bunk export`.
+- cloud-init (user-data, network-config, SSH keys) through a seed image.
+- Image download with checksum verification, resume and retry; Debian and AlmaLinux sources.
+- `bunk doctor`, `bunk status`, `bunk top`, `bunk examples` and shell completion; `bunk version --long` (commit, build time, Go).
+- A command-line contract: colour and glyphs for terminals, plain text for scripts ([docs/cli-design.md](docs/cli-design.md)).
+- Installation on classic and immutable operating systems, and release tarballs for amd64 and arm64.
+- A dependency health gate (`mise run depcheck`) and vulnerability scan (`mise run vulncheck`).
+- The Apache-2.0 licence, a security policy and contribution guide.
+
+### Fixed
+
+- Changing a container's spec no longer loses its data: the anonymous volumes of the old container (a database's `VOLUME`) are
+  carried over to the new one instead of being deleted. A change of `cpus` or `memory` no longer recreates the container at all;
+  it is applied to the existing one at the next start. bunk no longer replaces a container it did not make. Existing containers
+  are recreated once, with their volumes, after this upgrade (the hash no longer includes the limits).
+- `bunk image pull` no longer crashes, hangs or fills the disk on a hostile image: the ext4 and XFS readers refuse an extent tree
+  that points at itself or fans out, a negative size, an extent whose byte offset wraps around and a directory block that ends
+  inside an entry; a kernel or initrd copied out of an image is capped at 1 GiB.
+- Stopping an instance while it is still starting (or shutting the daemon down then) no longer hangs: the start gives up before it
+  launches QEMU, and the stop returns. Deleting an instance can no longer race with starting it. A snapshot restore on an instance
+  whose monitor is not up yet is refused instead of crashing the daemon. bunk no longer signals a QEMU it has already reaped, and
+  kills a swtpm only after checking that the process is that instance's swtpm.
+- The install script runs the new binary before it replaces the installed one, asks for the `--purge` confirmation before it removes
+  anything (and fails when there is no answer to read), refuses to purge while a guest is still running, and relabels only the
+  `bunk` binary for SELinux, not the whole directory. The systemd unit gained the hardening that does not get in the daemon's way.
+  Release tarballs are built only with GNU tar (they are reproducible), and `SHA256SUMS` lists only the tarballs built in that run.
+- `bunk image pull` is bounded: an image over 64 GiB is refused (and not kept on disk), and a download that receives no data for
+  two minutes is given up and resumed, instead of waiting for ever. The checksum file has a time limit as well.
+- New `isolated: true` for a nat network: its guests reach only DHCP, DNS and ping on the host, and no other bunk network, whatever
+  the host's firewall trusts. Off by default. The firewall commands run in the C locale, so a host whose ufw or firewalld speaks
+  another language is no longer taken for one with no firewall.
+- The DNS server of a nat network answers only addresses of that network (a packet routed to the bridge address no longer gets an
+  open resolver), allows at most 16 lookups in flight per guest and 64 in all (more are answered SERVFAIL instead of piling up), and
+  the DHCP and DNS servers log at most 20 lines per 10 seconds, with a count of what was held back, so one guest cannot fill the journal.
+- Release pipeline: a release is made only from a `v*` tag whose commit is on main, each file has a signed provenance attestation, and
+  each uploaded file is downloaded again and compared with what was built. Dependency exceptions are for one version and may run at most 180 days; a
+  module whose origin is not on GitHub (the `golang.org/x/` modules apart) fails the dependency check unless excepted.
+  `mise run verify-novnc` checks the embedded noVNC files against the upstream archive.
+- A landing page and the documentation as a site (`site/`, Astro and Starlight on the bunk design system), published to GitHub
+  Pages by `.github/workflows/pages.yml`. `mise run site` builds it.
+- Containers: Start, Stop, Delete and Update of one instance no longer run at the same time (a Delete racing a Start could leave a
+  container running for a deleted instance); a stop the engine refuses no longer closes the container's published ports or marks
+  its later exit as asked for; and an engine that went away and came back no longer gets a second event follower, which published
+  every event twice.
+- `bunk logs` on a terminal drops what a guest could use against it: the sequences that set the title, write the clipboard, make the
+  terminal answer, move the cursor or reset it (colours stay); in a pipe the output is untouched. An image reference that would
+  change the engine request (`..`, a query, an escape) is refused. Empty stdin frames from the host are no longer queued without
+  bound, and a fast console no longer costs a copy of its history for every chunk.
+- `bunk set` on a running VM that fails half-way (CPUs hot-added, then the memory step fails) records what did take effect, and says
+  so in the error, instead of leaving the record behind the guest.

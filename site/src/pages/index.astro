@@ -1,0 +1,107 @@
+---
+// The landing page. It stands on its own: the documentation is published under /docs/ but nothing here points to it yet.
+import '@fontsource-variable/recursive';
+import '@fontsource-variable/figtree';
+import '@fontsource-variable/jetbrains-mono';
+import '../styles/bunk-tokens.css';
+import '../styles/landing.css';
+import logo from '../assets/bunk-logo.svg';
+import logoDark from '../assets/bunk-logo-dark.svg';
+import { repo } from '../../site.config.mjs';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const title = 'bunk: VMs, microVMs and containers on one host';
+const description = 'One Go binary, a declarative YAML format and a daemon that keeps everything running. QEMU over QMP, no libvirt; Podman or Docker for containers.';
+
+const kinds = [
+  { name: 'VMs', text: 'Full machines on QEMU with KVM: UEFI, Secure Boot and a TPM 2.0 when you want them, cloud-init, snapshots with memory, live changes to memory, disks and network interfaces.' },
+  { name: 'microVMs', text: 'QEMU’s microvm machine, booting the kernel from the image you already pulled: small, fast to start, and managed with the same commands.' },
+  { name: 'Containers', text: 'Rootful Podman or Docker, launched, listed and deleted like the machines, on the same networks, with the same names.' },
+];
+
+const points = [
+  { name: 'One binary', text: 'The daemon, the command line and the guest agent are the same static binary. Nothing to assemble, no libvirt.' },
+  { name: 'Its own networks', text: 'A bridge, NAT, DHCP and DNS by name, run by bunk itself, with published ports for what the outside needs to reach.' },
+  { name: 'Declarative', text: '`bunk apply -f` makes the host match a file. `bunk export` writes the other way, and `--prune` removes only what an earlier apply made.' },
+  { name: 'Made to be read', text: 'Colour and glyphs for people, plain text for scripts and pipes. Errors say what happened, what to do, and the cause underneath.' },
+];
+---
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <script is:inline>
+      // The theme follows the reader's setting, like the documentation's (which stores its choice under this key).
+      try {
+        const stored = localStorage.getItem('starlight-theme');
+        const dark = stored ? stored === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href={`${base}/`} aria-label="bunk">
+        <img class="on-light" src={logo.src} alt="bunk" height="40" />
+        <img class="on-dark" src={logoDark.src} alt="" height="40" />
+      </a>
+      <a class="source" href={repo}>Source</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>bunk</h1>
+        <p class="lead">VMs, microVMs and containers on one host.</p>
+        <p class="sub">{description}</p>
+        <pre class="term" aria-label="Launching a machine with bunk"><code><span class="c"># every workload gets a berth</span>
+<span class="p">$</span> bunk image pull debian-13
+<span class="p">$</span> bunk launch web1 --image debian-13 --cpus 2 --memory 2GiB --disk 20GiB
+<span class="p">$</span> bunk ssh web1
+<span class="p">$</span> bunk list</code></pre>
+      </section>
+
+      <section class="kinds" aria-labelledby="kinds-h">
+        <h2 id="kinds-h">One tool for every workload</h2>
+        <div class="cards">
+          {kinds.map((k) => (
+            <article class="card">
+              <h3>{k.name}</h3>
+              <p>{k.text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section class="points" aria-labelledby="points-h">
+        <h2 id="points-h">Small on purpose</h2>
+        <dl>
+          {points.map((p) => (
+            <div>
+              <dt>{p.name}</dt>
+              <dd set:html={p.text.replace(/`([^`]+)`/g, '<code>$1</code>')} />
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section class="status" aria-labelledby="status-h">
+        <h2 id="status-h">Early development</h2>
+        <p>
+          VMs and microVMs on one host work and are tested against real QEMU. The parts that need root, KVM or a real container
+          engine have had little real-host testing so far. The daemon runs as root: members of the <code>bunk</code> group are as
+          powerful as root on that host, the same trust model as the <code>docker</code> group.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <p>bunk is open source under the Apache License 2.0.</p>
+    </footer>
+  </body>
+</html>

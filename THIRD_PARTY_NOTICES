@@ -1,0 +1,31 @@
+Third-party code shipped inside bunk
+====================================
+
+bunk's Go dependencies are listed in go.mod and checked by `mise run depcheck`. Code that is
+copied into the repository and embedded in the binary is listed here.
+
+noVNC 1.7.0 (browser VNC client)
+--------------------------------
+Source:   https://github.com/novnc/noVNC (tag v1.7.0)
+Archive:  https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz
+          SHA-256 b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6
+Where:    internal/vnc/novnc/ (embedded in the binary and served by `bunk console --web`)
+Changes:  none. The files are byte for byte those of the release; internal/vnc/novnc/SHA256SUMS records
+          each one and a test fails if any differs.
+Included: vnc_lite.html, core/, vendor/pako/.
+Left out: the full UI (app/), its images (CC BY-SA 3.0), the Orbitron font (OFL 1.1), locales, tests and docs.
+
+noVNC is Copyright (C) 2022 The noVNC authors (see https://github.com/novnc/noVNC/blob/v1.7.0/AUTHORS).
+
+  - core/**/*.js and the other code files: Mozilla Public License 2.0 (MPL-2.0). The source of these
+    files is the file itself, unmodified, as in the repository and the release above, so the MPL's
+    source-availability requirement is met by this repository. Full text: internal/vnc/novnc/licenses/LICENSE.MPL-2.0
+  - vnc_lite.html: 2-Clause BSD licence. Text: internal/vnc/novnc/licenses/LICENSE.BSD-2-Clause
+  - core/crypto/des.js: carries the notices of AT&T Laboratories Cambridge (1999), Widget Workshop, Inc. (1996)
+    and Jef Poskanzer (1996); noVNC describes it as "various BSD style licenses". The headers are kept in the file.
+    Texts noVNC ships for the BSD licences: internal/vnc/novnc/licenses/LICENSE.BSD-3-Clause (and -2-Clause above)
+  - vendor/pako/: MIT, "Copyright (C) 2014-2016 by Vitaly Puzrin" (as in its LICENSE file).
+    Text: internal/vnc/novnc/licenses/pako-LICENSE-MIT.txt
+  - noVNC's own summary of the above: internal/vnc/novnc/licenses/noVNC-LICENSE.txt
+
+The licence files are embedded in the binary with the code.

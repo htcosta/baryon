@@ -1,0 +1,68 @@
+# Developer tooling for bunk. `mise install` pins the toolchain; `mise run <task>` runs it.
+
+[tools]
+go = "1.27.5"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"   # Go team; reachability-aware vulnerability scan
+
+[tasks.build]
+description = "Build the bunk binary into ./bin"
+run = 'CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/bunk ./cmd/bunk'
+
+[tasks.package]
+description = "Build the release tarballs into ./dist (amd64 and arm64; VERSION=1.2.3 mise run package, default dev)"
+run = 'packaging/package.sh "${VERSION:-dev}"'
+
+[tasks.test]
+description = "Run unit tests"
+run = "go test -count=1 ./..."
+
+[tasks.test-race]
+description = "Run unit tests with the race detector (needs cgo and a C compiler)"
+run = "CGO_ENABLED=1 go test -race -count=1 ./..."
+
+[tasks.fmt]
+description = "Fail if any file is not gofmt-formatted"
+run = '''
+out=$(gofmt -l .)
+if [ -n "$out" ]; then echo "not formatted:"; echo "$out"; exit 1; fi
+'''
+
+[tasks.vet]
+description = "Run go vet, also over the integration and privileged tests so they cannot rot unseen"
+run = "go vet ./... && go vet -tags integration,privileged ./..."
+
+[tasks.test-privileged]
+description = "Run the host networking tests (bridges, taps, nftables) in throwaway network namespaces; needs root and /dev/net/tun"
+run = "go test -tags privileged -count=1 -v -run TestSysHost ./internal/network"
+
+[tasks.lint]
+description = "Formatting and vet"
+depends = ["fmt", "vet"]
+
+[tasks.check]
+description = "Formatting, vet, unit tests and the build (CI also runs test-race and security)"
+depends = ["lint", "test", "build"]
+
+[tasks.vulncheck]
+description = "Scan for known vulnerabilities that are actually reachable from bunk's code (needs network)"
+run = "govulncheck ./..."
+
+[tasks.depcheck]
+description = "Dependency health gate: archived, stale, license, advisories (needs network; answers are cached and requests spaced, GITHUB_TOKEN avoids the rate limit)"
+run = "go run ./tools/depcheck"
+
+[tasks.verify-novnc]
+description = "Check the embedded noVNC files against the upstream release archive named in internal/vnc/novnc/SOURCE.txt (needs network)"
+run = "tools/verify-novnc.sh"
+
+[tasks.site]
+description = "Build the landing page and the documentation into site/dist (the packages come from site/pnpm-lock.yaml; needs network the first time)"
+run = "cd site && mise run build"
+
+[tasks.site-dev]
+description = "Serve the site on this machine, rebuilding as the files change"
+run = "cd site && mise run dev"
+
+[tasks.security]
+description = "Everything that needs network: vulncheck and depcheck"
+depends = ["vulncheck", "depcheck"]

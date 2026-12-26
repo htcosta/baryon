@@ -1,0 +1,39 @@
+/* Starlight wears the bunk design system: its colour and type variables point at the tokens (bunk-tokens.css). */
+:root {
+  --sl-font: var(--font-sans);
+  --sl-font-mono: var(--font-mono);
+  --sl-text-body: 1rem;
+  --sl-line-height: 1.5;
+  --sl-content-width: 46rem;
+  --sl-color-accent: var(--brand);
+  --sl-color-accent-high: var(--brand-hover);
+  --sl-color-accent-low: var(--surface-300);
+  --sl-color-text-accent: var(--brand);
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink-muted);
+  --sl-color-gray-3: var(--ink-muted);
+  --sl-color-gray-4: var(--border-strong);
+  --sl-color-gray-5: var(--border);
+  --sl-color-gray-6: var(--surface-300);
+  --sl-color-gray-7: var(--surface-200);
+  --sl-color-black: var(--surface-100);
+  --sl-color-bg: var(--surface-100);
+  --sl-color-bg-nav: var(--surface-100);
+  --sl-color-bg-sidebar: var(--surface-100);
+  --sl-color-bg-inline-code: var(--surface-300);
+  --sl-color-hairline: var(--border);
+  --sl-color-hairline-light: var(--border);
+  --sl-color-hairline-shade: var(--border);
+  --sl-color-text: var(--ink);
+  --sl-color-orange: var(--lamp-text);
+  --sl-color-red: var(--status-failed);
+  --sl-color-green: var(--status-running);
+  --sl-color-blue: var(--brand);
+  --sl-shadow-sm: var(--shadow-sm);
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4) { font-family: var(--font-sans); font-weight: 700; }
+.sl-markdown-content code { border-radius: var(--radius-sm); }
+.sl-markdown-content pre { background: var(--surface-300); border-radius: var(--radius-md); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

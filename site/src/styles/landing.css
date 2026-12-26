@@ -1,0 +1,62 @@
+/* The landing page, on the tokens of the bunk design system. */
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light dark; }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+body {
+  margin: 0;
+  background: var(--surface-100);
+  color: var(--ink);
+  font: 400 16px/24px var(--font-sans);
+}
+a { color: var(--brand); }
+a:hover { color: var(--brand-hover); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+code { font-family: var(--font-mono); font-size: 0.9em; background: var(--surface-300); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
+
+.top, main, footer { width: min(100% - 2 * var(--space-4), 60rem); margin-inline: auto; }
+.top { display: flex; align-items: center; justify-content: space-between; padding-block: var(--space-5); }
+.brand img { display: block; }
+.on-dark { display: none !important; }
+:root[data-theme='dark'] .on-light { display: none !important; }
+:root[data-theme='dark'] .on-dark { display: block !important; }
+.source { font-weight: 600; text-decoration: none; }
+.source:hover { text-decoration: underline; }
+
+.hero { padding-block: var(--space-7) var(--space-8); }
+h1 { margin: 0; font: 700 56px/58px var(--font-display); letter-spacing: -0.01em; }
+.lead { margin: var(--space-3) 0 0; font: 600 24px/30px var(--font-sans); }
+.sub { margin: var(--space-3) 0 var(--space-6); max-width: 40rem; color: var(--ink-muted); }
+.term {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface-300);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  font: 400 13px/20px var(--font-mono);
+}
+.term code { background: none; padding: 0; font-size: inherit; }
+.term .c { color: var(--ink-muted); }
+.term .p { color: var(--status-copy); user-select: none; }
+
+h2 { margin: 0 0 var(--space-5); font: 700 24px/30px var(--font-sans); }
+h3 { margin: 0 0 var(--space-2); font: 700 18px/24px var(--font-sans); }
+section { padding-block: var(--space-6); }
+
+.cards { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.card { background: var(--surface-200); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: var(--shadow-sm); }
+.card p { margin: 0; color: var(--ink-muted); }
+
+dl { margin: 0; display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+dt { font: 700 18px/24px var(--font-sans); margin-bottom: var(--space-1); }
+dd { margin: 0; color: var(--ink-muted); }
+
+.status p { margin: 0; max-width: 42rem; color: var(--ink-muted); }
+footer { padding-block: var(--space-7); color: var(--ink-muted); font-size: 14px; line-height: 20px; border-top: 1px solid var(--border); margin-top: var(--space-6); }
+footer p { margin: 0; }
+
+@media (max-width: 40rem) {
+  h1 { font-size: 40px; line-height: 44px; }
+  .hero { padding-block: var(--space-6) var(--space-7); }
+}

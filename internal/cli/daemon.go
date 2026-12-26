@@ -1,0 +1,164 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/htcosta/bunk/internal/api"
+	"github.com/htcosta/bunk/internal/backend"
+	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/bunk/internal/container"
+	"github.com/htcosta/bunk/internal/disk"
+	"github.com/htcosta/bunk/internal/firewall"
+	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/bunk/internal/vm"
+)
+
+// shutdownMargin is what the daemon allows itself beyond a guest's stop timeout to finish stopping everything.
+const shutdownMargin = 20 * time.Second
+
+func (a *app) daemonCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "daemon",
+		Short: "Run the bunk daemon",
+		Long: "Run the daemon that owns all instances. It listens on the unix socket from the configuration\n" +
+			"(mode 0660, group daemon.group), starts instances marked autostart, and on SIGINT or SIGTERM\n" +
+			"shuts every running VM and container down gracefully before it exits (each gets daemon.stop_timeout, at most\n" +
+			"a minute, before it is killed), unless daemon.keep_instances is set: then they keep running, and the next\n" +
+			"daemon takes them over, as it does after a crash.\n\n" +
+			"It needs access to /dev/kvm for hardware acceleration; without it guests run under software\n" +
+			"emulation, which works but is slow. Run it as root (e.g. from systemd), or as a user that can\n" +
+			"use KVM and write to the storage and runtime directories.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := a.loadConfig()
+			if err != nil {
+				return err
+			}
+			logger := log.New(a.Stderr, "bunkd: ", log.LstdFlags)
+
+			// One daemon per host, decided before anything is touched: a second one would find the first one's
+			// bridge, NAT rules and socket "stale", and take them down with the guests' network.
+			release, err := lockDaemon(filepath.Dir(cfg.Daemon.Socket))
+			if err != nil {
+				return err
+			}
+			defer release()
+
+			if err := os.MkdirAll(cfg.Storage.Path, 0o755); err != nil {
+				return err
+			}
+			nets := network.New(network.Config{Networks: cfg.Networks, Dir: cfg.Storage.Path, Logf: logger.Printf})
+			nets.Start()
+			defer func() { // after the guests are stopped: their taps go with them
+				if cfg.Daemon.KeepInstances {
+					nets.Leave() // the guests run on, so their bridge, taps and NAT stay
+				} else {
+					nets.Close()
+				}
+			}()
+			if cfg.Firewall != "off" {
+				fwall := &firewall.Firewall{Logf: logger.Printf}
+				fwCtx, stopFirewall := context.WithCancel(context.Background())
+				natBridges := func() []string { // the bridges bunk made and runs DHCP and DNS on; a bridged one is the admin's own
+					var out []string
+					for _, s := range nets.Statuses() {
+						if s.Up && s.Mode == config.ModeNAT {
+							out = append(out, s.Bridge)
+						}
+					}
+					return out
+				}
+				go fwall.Keep(fwCtx, natBridges, 30*time.Second)
+				defer func() {
+					stopFirewall()
+					if !cfg.Daemon.KeepInstances { // guests that keep running still need it
+						ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+						defer cancel()
+						for _, b := range natBridges() {
+							fwall.Close(ctx, b)
+						}
+					}
+				}()
+			}
+			fw := qemu.Firmware{Code: cfg.QEMU.Firmware.Code, Vars: cfg.QEMU.Firmware.Vars, SecureVars: cfg.QEMU.Firmware.SecureVars}
+			if fw.Code == "" {
+				var found bool
+				if fw, found = qemu.FindFirmware(qemu.DataDirs(cfg.QEMU.ExtraArgs)...); found {
+					logger.Printf("UEFI firmware: %s (SMM: %v, Secure Boot ready: %v)", fw.Code, fw.SMM(), fw.SecureBootReady())
+				} else {
+					logger.Printf("no UEFI firmware (OVMF) found: new VMs boot with BIOS (see qemu.firmware in the configuration)")
+				}
+			} else if !fw.Usable() {
+				logger.Printf("qemu.firmware names files that do not exist (%s, %s): new VMs boot with BIOS", fw.Code, fw.Vars)
+				fw = qemu.Firmware{}
+			}
+			mgr := vm.New(vm.Config{
+				StopGrace:   cfg.Daemon.StopTimeout,
+				Firmware:    fw,
+				SwtpmBin:    cfg.QEMU.Swtpm,
+				Networks:    nets,
+				StorageRoot: cfg.Storage.Path,
+				RuntimeDir:  filepath.Dir(cfg.Daemon.Socket),
+				QEMUBin:     cfg.QEMU.Binary,
+				QEMUImg:     disk.QemuImg{Bin: cfg.QEMU.Img},
+				QEMUArgs:    cfg.QEMU.ExtraArgs,
+				Accel:       cfg.QEMU.Accel,
+				AgentBinary: func() (string, error) { return prepareAgentBinary(cfg.Storage.Path) },
+				Logf:        logger.Printf,
+			})
+
+			containers := container.New(container.Config{StopGrace: cfg.Daemon.StopTimeout, StorageRoot: cfg.Storage.Path, Engines: cfg.ContainerEngines, Networks: nets, Logf: logger.Printf})
+			router := &backend.Router{VMs: mgr, Containers: containers, Store: &instance.Store{Root: cfg.Storage.Path}, Nets: nets, Logf: logger.Printf, KeepVMs: cfg.Daemon.KeepInstances}
+
+			l, err := api.Listen(cfg.Daemon.Socket, cfg.Daemon.Group)
+			if err != nil {
+				return err
+			}
+			defer os.Remove(cfg.Daemon.Socket)
+			logger.Printf("version %s listening on %s (storage %s)", a.Version, cfg.Daemon.Socket, cfg.Storage.Path)
+
+			if names := router.Adopt(cmd.Context()); len(names) > 0 {
+				logger.Printf("took over %d running instance(s): %s", len(names), strings.Join(names, ", "))
+			}
+			if all, err := mgr.List(); err == nil { // an unreadable instance directory must not release addresses
+				nets.Prune(func(name string) bool {
+					for _, i := range all {
+						if i.Name == name {
+							return true
+						}
+					}
+					return false
+				})
+			}
+
+			srv := &api.Server{Backend: router, Authorize: api.GroupAuthorizer(cfg.Daemon.Group), Version: a.Version, Logf: logger.Printf}
+			go router.StartAutostart(cmd.Context())
+
+			err = srv.Serve(cmd.Context(), l)
+
+			if cfg.Daemon.KeepInstances {
+				logger.Printf("shutting down: leaving running instances running")
+			} else {
+				logger.Printf("shutting down: stopping running instances")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), cfg.Daemon.StopTimeout+shutdownMargin)
+			defer cancel()
+			router.Close(ctx)
+			logger.Printf("bye")
+			if err != nil {
+				return fmt.Errorf("serve: %w", err)
+			}
+			return nil
+		},
+	}
+}

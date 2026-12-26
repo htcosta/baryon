@@ -1,0 +1,34 @@
+name: setup
+description: Install the pinned mise (its hash is checked before it is unpacked) and the tools of mise.toml, kept between runs
+inputs:
+  directory:
+    description: where the mise.toml to install is
+    required: false
+    default: '.'
+runs:
+  using: composite
+  steps:
+    - name: Install mise
+      shell: bash
+      env:
+        # Release tarball of mise; the same pin as pages.yml
+        MISE_VERSION: "2026.12.14"
+        MISE_SHA256: "36c2132109d8edefa142736e6d1cce12b7dcf590c46bbe48c9a8e5da890de598"
+      run: |
+        curl -fsSL -o /tmp/mise.tar.xz "https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64.tar.xz"
+        echo "${MISE_SHA256}  /tmp/mise.tar.xz" | sha256sum -c -
+        sudo tar -xJf /tmp/mise.tar.xz -C /usr/local
+        sudo ln -s /usr/local/mise/bin/mise /usr/local/bin/mise
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.local/share/mise
+        key: mise-${{ runner.os }}-${{ hashFiles('mise.toml', 'site/mise.toml') }}
+    - name: Install the tools
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        MISE_YES: "1"
+        GITHUB_TOKEN: ${{ github.token }} # mise asks GitHub for releases; the token keeps it under the rate limit
+      run: |
+        mise trust
+        mise install

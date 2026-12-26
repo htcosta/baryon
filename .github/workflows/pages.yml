@@ -1,0 +1,70 @@
+# The landing page and the documentation, published to GitHub Pages on every push to main that changes what they are built
+# from. The build is the one a developer runs (`mise run site`: tokens checked, docs copied from docs/, Astro, and a check
+# that every address inside the site resolves) and the site is published only if that passes. A deployment that is queued is
+# replaced by a newer one, because each publishes the whole site of its commit; one that is running is never cancelled.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Release tarball of mise; the hash is checked before anything is unpacked (the same pin as .github/actions/setup).
+  MISE_VERSION: "2026.12.14"
+  MISE_SHA256: "36c2132109d8edefa142736e6d1cce12b7dcf590c46bbe48c9a8e5da890de598"
+
+jobs:
+  site:
+    name: site
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install mise
+        run: |
+          curl -fsSL -o /tmp/mise.tar.xz "https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64.tar.xz"
+          echo "${MISE_SHA256}  /tmp/mise.tar.xz" | sha256sum -c -
+          sudo tar -xJf /tmp/mise.tar.xz -C /usr/local
+          sudo ln -s /usr/local/mise/bin/mise /usr/local/bin/mise
+      - name: Build the site
+        working-directory: site
+        env:
+          MISE_YES: "1"
+          MISE_CEILING_PATHS: ${{ github.workspace }} # only site/mise.toml: not the Go toolchain of the repository's own
+          GITHUB_TOKEN: ${{ github.token }}           # mise downloads pnpm from GitHub; this keeps it under the rate limit
+        run: |
+          mise trust
+          mise run build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          path: site/dist
+
+  deploy:
+    name: deploy
+    needs: [site]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

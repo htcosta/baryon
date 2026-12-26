@@ -1,0 +1,13 @@
+# The tools the site needs, and nothing else: the Pages workflow runs with MISE_CEILING_PATHS set to the repository's root,
+# so it does not also install the Go toolchain of the parent directory.
+[tools]
+node = "26.15.1"
+"github:pnpm/pnpm" = "12.30.1"
+
+[tasks.build]
+description = "Build the landing page and the documentation into dist/ (packages come from the lockfile)"
+run = "pnpm install --frozen-lockfile && pnpm build"
+
+[tasks.dev]
+description = "Serve the site on this machine, rebuilding as the files change"
+run = "pnpm install --frozen-lockfile && pnpm dev"
