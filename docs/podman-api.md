@@ -5,8 +5,7 @@
 
 bunk runs containers on Podman and on nothing else, and builds on Podman's own model. This note is what was learned from
 Podman's source (the tag `v6.2.1`, read file by file) before the client was moved from Podman's Docker-compatible endpoints to its
-native ones (the *libpod* tree). Nothing here was run against a real Podman yet: it is the specification the client is written to
-and the list of what a real Podman has to confirm.
+native ones (the *libpod* tree). It was written from the source and then run against a real Podman, which corrected it (see the section on what a real Podman confirmed).
 
 ## Versions
 
@@ -96,14 +95,26 @@ of its init process, and `State.Pid` is that pid in the host's pid namespace, fo
 namespace). So the helper opens `/proc/<pid>/ns/net` after checking that the process belongs to the caller. What a real rootless
 Podman does with this is the first thing to prove.
 
-## What a real Podman has to confirm
-1. Every field name above, against a real 6.2 (the list comes from the source, not from running anything).
-2. The shape of `events` for a container start, stop and crash, and the exit code attribute.
-3. That `update` changes the limits of a stopped and of a running container, and that `inspect` then shows them in `HostConfig`.
-4. The hijack of `exec/{id}/start` and the frames it carries, with and without a terminal; `exec/{id}/kill` for a command that ignores a
-   signal.
-5. That the helper can enter `/proc/<pid>/ns/net` of a rootless container and put an interface in it.
-6. Rootless: ports below 1024, `host.docker.internal`-style names (none), SELinux labels on binds in the user's home.
+## What a real Podman confirmed, and what is still open
+Run against Podman 6.2.1 in CI (`.github/workflows/podman.yml`, rootful and rootless), the first runs found three things the source had
+not said, all fixed:
+
+1. **A libpod route exists only with a version in the path** (`/v6.2.0/libpod/...`); only the ping also exists without.
+2. **A taken container name is a 500**, not a 409.
+3. **The default namespaces come from the host's `containers.conf`**: the official image says `utsns="host"`, where a hostname is refused,
+   and `cgroups="disabled"`, where no limit can be set. bunk now asks for a private UTS namespace itself.
+
+Confirmed, rootful and rootless: connect and version, image exists and pull (`policy=missing`), create from the SpecGenerator
+(env, labels, limits, bind and named-volume mounts, `netns none`), inspect, start/stop (already running/stopped are not errors), remove,
+list by label, update of a stopped container, events (`died` with `containerExitCode`), logs split into stdout and stderr, exec with
+separate streams and exit code, and **exec kill**, with the exit code `128+15`. Confirmed rootful only: the update of a *running*
+container (a rootless user has no cgroup in a CI container) and `stats`.
+
+Still open, to be tried where it can be:
+- `NetworkSettings.SandboxKey` has the expected form `/proc/<pid>/ns/net`, but whether the helper can enter it from outside (rootless
+  above all) is not tried: Podman runs in a container of its own in CI, and the pid is not the runner's.
+- The update of a running container, and `stats`, for a rootless user with real cgroups (a desktop session).
+- Rootless: ports below 1024, SELinux labels on binds in the user's home.
 
 ## Testing it
 The unit tests use `podmantest`, a fake that must now speak the libpod shapes above. That proves bunk's half only. The other half is a
