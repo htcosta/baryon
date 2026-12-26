@@ -14,7 +14,7 @@ command, its output, and the daemon's log (`journalctl -u bunk` or the stderr of
 | UEFI VMs | OVMF (`edk2-ovmf` / `ovmf` package; bunk finds it next to QEMU or in the usual places) |
 | networks, tap, nftables | root (or `CAP_NET_ADMIN` + `CAP_SYS_ADMIN`), `/dev/net/tun`, kernel `nf_tables` |
 | `bunk exec` in VMs | `sudo modprobe vhost_vsock`, `/dev/vhost-vsock` openable by the daemon |
-| containers | rootful Podman (`systemctl enable --now podman.socket`) or Docker; the daemon's user must reach the socket |
+| containers | Podman (`systemctl enable --now podman.socket`); the daemon's user must reach the socket |
 | web console | a browser on the host, or an ssh tunnel to it |
 
 ```sh
@@ -25,12 +25,12 @@ sudo bin/bunk doctor        # what this host has and lacks, with the command tha
 sudo packaging/install.sh   # optional: the systemd service (otherwise run the daemon by hand as below); on an immutable OS it picks /opt/bunk/bin by itself, or pass --bindir
 ```
 
-**Firewalls.** firewalld (AlmaLinux, Rocky, Fedora), ufw (Ubuntu) and Docker's forwarding rules drop what guests on a
+**Firewalls.** firewalld (AlmaLinux, Rocky, Fedora), and ufw (Ubuntu) drop what guests on a
 bunk network need (DHCP and DNS to the host, forwarding out). With `firewall: auto` (the default) the daemon asks
 whichever of them is active to trust the bunk bridge: firewalld gets it in the `trusted` zone at runtime and again after
-a reload, ufw gets `allow in on` and `route allow in on` rules commented "bunk", Docker gets rules in `DOCKER-USER`. This
+a reload, ufw gets `allow in on` and `route allow in on` rules commented "bunk". This
 has only been tested against fake command runners: if guests get no address, check
-`firewall-cmd --get-zone-of-interface=bunk0`, `ufw status`, `iptables -S DOCKER-USER`, and
+`firewall-cmd --get-zone-of-interface=bunk0`, `ufw status`, and
 `tcpdump -ni bunk0 port 67` (requests and no replies is the symptom). `bunk doctor` lists what is active. SELinux: the
 volumes example below uses `:Z` for that reason.
 
@@ -119,7 +119,7 @@ $B launch web5 --image debian-13 --network default -p 0.0.0.0:8023:22 --ssh-key 
 ssh -p 8023 debian@<this host's address>
 ```
 
-## 7. Containers (needs Podman or Docker)
+## 7. Containers (needs Podman)
 
 ```sh
 $B launch c1 --container --image docker.io/library/nginx:1.27 -p 8080:80 -v /tmp/site:/usr/share/nginx/html:ro,Z

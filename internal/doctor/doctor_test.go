@@ -164,15 +164,14 @@ func TestActiveFirewallsAreReportedAsHandledOrNot(t *testing.T) {
 	h := healthy()
 	h.cmds["firewall-cmd --state"] = "running\n"
 	h.cmds["ufw status"] = "Status: active\n"
-	h.cmds["iptables -S DOCKER-USER"] = "-N DOCKER-USER\n"
 	got := run(t, h, nil)
-	for _, b := range []string{"firewalld", "ufw", "docker"} {
+	for _, b := range []string{"firewalld", "ufw"} {
 		if r := got["firewall "+b]; r.Level != OK || !strings.Contains(r.Detail, "trusts the bunk bridges") {
 			t.Errorf("%s: %+v", b, r)
 		}
 	}
 	got = run(t, h, func(c *config.Config) { c.Firewall = "off" })
-	for _, b := range []string{"firewalld", "ufw", "docker"} {
+	for _, b := range []string{"firewalld", "ufw"} {
 		r := got["firewall "+b]
 		if r.Level != Warn || r.Fix == "" || !strings.Contains(r.Fix, "bunk0") {
 			t.Errorf("%s with firewall off: %+v", b, r)

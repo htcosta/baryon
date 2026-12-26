@@ -11,12 +11,12 @@ import { repo } from '../../site.config.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const title = 'bunk: VMs, microVMs and containers on one host';
-const description = 'One Go binary, a declarative YAML format and a daemon that keeps everything running. QEMU over QMP, no libvirt; Podman or Docker for containers.';
+const description = 'One Go binary, a declarative YAML format and a daemon that keeps everything running. QEMU over QMP, no libvirt; Podman for containers.';
 
 const kinds = [
   { name: 'VMs', text: 'Full machines on QEMU with KVM: UEFI, Secure Boot and a TPM 2.0 when you want them, cloud-init, snapshots with memory, live changes to memory, disks and network interfaces.' },
   { name: 'microVMs', text: 'QEMU’s microvm machine, booting the kernel from the image you already pulled: small, fast to start, and managed with the same commands.' },
-  { name: 'Containers', text: 'Rootful Podman or Docker, launched, listed and deleted like the machines, on the same networks, with the same names.' },
+  { name: 'Containers', text: 'Podman containers, launched, listed and deleted like the machines, on the same networks, with the same names.' },
 ];
 
 const points = [

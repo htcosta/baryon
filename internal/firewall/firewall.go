@@ -1,5 +1,5 @@
 // Package firewall lets a bunk bridge through the host's firewall. bunk's own nftables table only masquerades; the
-// firewalls that workstations run (firewalld, ufw) and Docker's forwarding policy sit in other tables, where a
+// firewalls that workstations run (firewalld, ufw) sit in other tables, where a
 // drop is final, and they drop what a guest needs: DHCP and DNS to the host, and traffic forwarded out.
 // bunk therefore asks them to trust its bridge. It does this through their own command line tools, the supported
 // interface of each, and never edits their files.
@@ -32,7 +32,6 @@ func SysRunner(ctx context.Context, name string, args ...string) (string, error)
 const (
 	Firewalld = "firewalld"
 	UFW       = "ufw"
-	Docker    = "docker"
 )
 
 // Firewall opens bridges in whichever of the firewalls are active.
@@ -70,10 +69,6 @@ func (f *Firewall) Active(ctx context.Context) []string {
 	if o, err := f.run(ctx, "ufw", "status"); err == nil && strings.Contains(o, "Status: active") {
 		out = append(out, UFW)
 	}
-	// Docker puts its forwarding policy in iptables and leaves a chain, DOCKER-USER, for the admin's own rules.
-	if _, err := f.run(ctx, "iptables", "-S", "DOCKER-USER"); err == nil {
-		out = append(out, Docker)
-	}
 	return out
 }
 
@@ -106,9 +101,6 @@ func (f *Firewall) Open(ctx context.Context, bridge string) (changed []string, e
 		case UFW:
 			did, err := f.openUFW(ctx, bridge)
 			note(b, did, err)
-		case Docker:
-			did, err := f.openDocker(ctx, bridge)
-			note(b, did, err)
 		}
 	}
 	if len(errs) > 0 {
@@ -117,7 +109,7 @@ func (f *Firewall) Open(ctx context.Context, bridge string) (changed []string, e
 	return changed, nil
 }
 
-// Close takes back what Open added that is not permanent: the firewalld zone binding and Docker's rules. ufw's
+// Close takes back what Open added that is not permanent: the firewalld zone binding. ufw's
 // rules are the admin's to keep or remove (they were added with the comment "bunk").
 func (f *Firewall) Close(ctx context.Context, bridge string) {
 	f.mu.Lock()
@@ -128,10 +120,6 @@ func (f *Firewall) Close(ctx context.Context, bridge string) {
 		switch backend {
 		case Firewalld:
 			f.run(ctx, "firewall-cmd", "--zone=trusted", "--remove-interface="+bridge)
-		case Docker:
-			for _, rule := range dockerRules(bridge) {
-				f.run(ctx, "iptables", append([]string{"-D", "DOCKER-USER"}, rule...)...)
-			}
 		}
 	}
 }
@@ -169,34 +157,8 @@ func (f *Firewall) openUFW(ctx context.Context, bridge string) (bool, error) {
 	return true, nil
 }
 
-// dockerRules are the rules (without the chain) that let a bridge's guests send and receive: everything from it,
-// and the replies to it. Bridged frames between guests on it pass through the same chain when br_netfilter is loaded.
-func dockerRules(bridge string) [][]string {
-	return [][]string{
-		{"-i", bridge, "-j", "ACCEPT"},
-		{"-o", bridge, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
-	}
-}
-
-func (f *Firewall) openDocker(ctx context.Context, bridge string) (bool, error) {
-	did := false
-	for _, rule := range dockerRules(bridge) {
-		if _, err := f.run(ctx, "iptables", append([]string{"-C", "DOCKER-USER"}, rule...)...); err == nil {
-			continue
-		}
-		if o, err := f.run(ctx, "iptables", append([]string{"-I", "DOCKER-USER"}, rule...)...); err != nil {
-			return did, fmt.Errorf("iptables -I DOCKER-USER %s: %v: %s", strings.Join(rule, " "), err, strings.TrimSpace(o))
-		}
-		did = true
-	}
-	if did {
-		f.logf("docker: allowed %s in the DOCKER-USER chain (Docker's own rules would drop its traffic)", bridge)
-	}
-	return did, nil
-}
-
 // Keep calls Open for the bridges bridges() returns, now and then every interval until ctx ends. A firewall that
-// reloads, or Docker restarting, forgets what was added at runtime; this puts it back. Failures are logged once
+// reloads forgets what was added at runtime; this puts it back. Failures are logged once
 // per change of message, not every round.
 func (f *Firewall) Keep(ctx context.Context, bridges func() []string, interval time.Duration) {
 	last := ""

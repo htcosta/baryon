@@ -186,12 +186,12 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	} else if !root {
 		add("firewall", Info, "firewalls cannot be queried without root", "")
 	} else {
-		add("firewall", OK, "no firewalld, ufw or Docker forwarding rules in the way", "")
+		add("firewall", OK, "no firewalld or ufw in the way", "")
 	}
 
 	// Containers.
 	if sock, err := d.Engine(ctx, cfg.ContainerEngines); err != nil {
-		add("container engine", Info, "none answered: containers are unavailable ("+shorten(err.Error())+")", "install podman and systemctl enable --now podman.socket (or Docker)")
+		add("container engine", Info, "none answered: containers are unavailable ("+shorten(err.Error())+")", "install podman and systemctl enable --now podman.socket")
 	} else {
 		add("container engine", OK, sock, "")
 	}
@@ -230,7 +230,7 @@ func fixFor(backend string) string {
 	case firewall.UFW:
 		return "ufw allow in on bunk0 && ufw route allow in on bunk0, or set firewall: auto"
 	}
-	return "iptables -I DOCKER-USER -i bunk0 -j ACCEPT, plus -o bunk0 for RELATED,ESTABLISHED, or set firewall: auto"
+	return "set firewall: auto"
 }
 
 func firstLine(s, fallback string) string {

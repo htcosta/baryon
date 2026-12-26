@@ -220,8 +220,8 @@ desktop with the wlroots data-control protocol (sway does). Not verified yet on 
 
 ## Containers
 
-`kind: container` instances run on the host's **Podman or Docker** (the first socket in `container_engines`
-that answers), through their Docker-compatible API. `--image` is an OCI image reference, `--cpus` and
+`kind: container` instances run on the host's **Podman** (the first socket in `container_engines`
+that answers), through its Docker-compatible API. Docker is not supported. `--image` is an OCI image reference, `--cpus` and
 `--memory` are limits (none unless given), `-e KEY=value` sets the environment and what follows `--`
 replaces the image's command. The same commands work as for VMs: `list`, `info`, `start`, `stop`, `delete`,
 `events`, `apply -f` (with `kind: container`), `exec` (through the engine, so no agent), and `bunk logs`.
@@ -241,4 +241,4 @@ pool as VMs, resolves and is resolved by name, and its ports are published by th
 root, and **it has never run against a real kernel or engine**: see "Containers on bunk networks" in `docs/design.md`.
 
 Everything here has only been tested against a fake engine, not a
-real Podman or Docker: see `docs/design.md`.
+real Podman: see `docs/design.md`.

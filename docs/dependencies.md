@@ -50,5 +50,5 @@ has an exception; only the Go project's own `golang.org/x/` modules are let thro
 
 ## Not Go dependencies (host requirements)
 
-`qemu-system-*`, `qemu-img`, OVMF firmware, `vhost_vsock` kernel module, Podman or Docker
+`qemu-system-*`, `qemu-img`, OVMF firmware, `vhost_vsock` kernel module, Podman
 (for containers only).

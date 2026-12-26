@@ -45,7 +45,7 @@ Goal: containers and VMs on a bunk network can reach each other, by IP and by na
 Decision: **the daemon plumbs container networking itself, CNI-bridge style**, instead of
 using the engine's own networks.
 
-1. Containers are created with `--network none` (works the same on Podman and Docker).
+1. Containers are created with `--network none` (Podman).
 2. When the engine reports the container started (events API), the daemon reads its PID,
    creates a veth pair, attaches one end to the bunk bridge (`bunk0`) and moves the other
    into `/proc/<pid>/ns/net` (`vishvananda/netlink` + netns handle).
@@ -54,8 +54,8 @@ using the engine's own networks.
 4. Port forwarding to containers (and VMs) is done by bunk with nftables DNAT, because
    engine-level `-p` publishing does not apply with `--network none`.
 
-Why not the engine's network: Docker and Podman each own their bridge and firewall rules
-(Docker's isolation chains block cross-bridge forwarding), so bridging them with bunk's
+Why not the engine's network: Podman owns its bridge and firewall rules
+(an engine's isolation chains can block cross-bridge forwarding), so bridging them with bunk's
 network means fighting two firewall managers and two engines' behaviours.
 
 Trade-offs: bunk has to re-plumb on every container (re)start, and the container's process
@@ -96,8 +96,8 @@ NAT rules) is separate and needs privileges.
 - `nat` networks: bunk creates the bridge (and removes it on shutdown, but never one that already
   existed), enables IPv4 forwarding (and leaves it enabled) and installs one nftables table `ip bunk`
   with a masquerade rule per network, replaced atomically whenever the set changes. No other table is touched.
-- Known limit: if another firewall manager sets a drop policy on the forward hook (Docker does), traffic
-  of bunk networks is dropped as well; allow the bridge there (e.g. `iptables -I DOCKER-USER -i bunk0 -j ACCEPT`).
+- Known limit: if another firewall manager sets a drop policy on the forward hook (some container engines do), traffic
+  of bunk networks is dropped as well; allow the bridge there.
   bunk does not manage that.
 - Verify on a real host (root, KVM): `mise run test-privileged`; then run the daemon as root, launch two
   instances (`bunk launch a --image debian-13` and `b`), and from `a` check that `ping b` resolves and
@@ -298,7 +298,7 @@ under QEMU and checks that cloud-init installs the agent from the seed and syste
 
 ## Containers (built, first slice)
 
-`kind: container` instances run on the host's Podman or Docker, found by trying `container_engines` in
+`kind: container` instances run on the host's Podman (Docker is not supported), found by trying `container_engines` in
 order: the first socket that exists *and answers a ping* wins, so a stale socket file does not hide a working
 engine. The engine is contacted lazily and again after a failure, so a daemon that starts before Podman
 still works once Podman is there. The client (`internal/engine`) is standard library only: the official
@@ -335,7 +335,7 @@ client's module tree fails the dependency gate (see `dependencies.md`).
 
 **Not verified against a real engine:** everything above is tested against `internal/engine/enginetest`, an
 in-process fake that speaks the same subset of the API (its exec runs real local processes through a real HTTP
-upgrade). Podman's compat API and Docker differ in details this fake cannot show: the exact status of an exec
+upgrade). Podman's compat API differs from the fake in details it cannot show: the exact status of an exec
 start, the attributes of event messages (the exit code of a `die` is read from `exitCode`), the shape of pull
 errors, and API version negotiation (bunk sends `/v1.41`). Run `bunk launch x --container --image alpine:3`
 and `bunk exec x -- echo hi` against both engines before relying on it.
@@ -517,7 +517,7 @@ container's namespace in `/proc/<pid>/net/dev`, because the engine knows nothing
 
 Verified: the parsing and rate arithmetic, the API and CLI against the fake backend, the VM numbers against the fake
 and a **real QEMU guest booting** (CPU, memory and disk reads grew as expected; `bunk top` and `bunk logs` run against a
-real daemon and guest), and the container numbers against the fake engine. Not verified: a real Podman or Docker's stats
+real daemon and guest), and the container numbers against the fake engine. Not verified: a real Podman's stats
 JSON (cgroup v1 versus v2 differ in the memory fields; both are handled, only one shape has been seen).
 
 ## Firewalls and `bunk doctor` (built; the firewall part unverified)
@@ -527,8 +527,7 @@ final, so rules of our own cannot override it; the bridge has to be trusted *in*
 through each one's command line, never its files: **firewalld** (`firewall-cmd --zone=trusted --change-interface=bunk0`,
 runtime only, undone at a normal shutdown, and repeated every 30 s while the daemon runs because a reload forgets
 runtime bindings), **ufw** (`allow in on` and `route allow in on` the bridge, commented "bunk", which persist because ufw's
-rules are persistent, and which the daemon never deletes), **Docker** (rules in `DOCKER-USER`: accept from the bridge, and
-RELATED,ESTABLISHED to it, which also covers frames between guests when `br_netfilter` is loaded). A backend counts as
+rules are persistent, and which the daemon never deletes). A backend counts as
 active only if its tool says so. Only bunk's own nat bridges are touched, never a bridged network's. `firewall: off`
 leaves all of it to the administrator. A failure is logged once and does not stop the daemon.
 
@@ -539,7 +538,7 @@ free disk, and whether the daemon is running and reachable. `--json` for scripts
 
 Verified: both against fake command runners and fake hosts (the exact commands, idempotence, the reload being
 repaired, failures isolated, every doctor result), and `bunk doctor` on this sandbox, which correctly has no QEMU on
-its path. Not verified: the commands against real firewalld, ufw and Docker.
+its path. Not verified: the commands against real firewalld and ufw. (A Docker backend of the firewall existed and was removed with Docker support.)
 
 **Isolated networks (built, unverified on a real host).** Trusting a bridge also lets its guests reach every service the
 host listens on, and the guests of every other bunk network. A network with `isolated: true` is cut off from that by drops
@@ -573,7 +572,7 @@ image whose first act is a network call without a retry can fail there. **Verifi
 networks implementation and the fake engine (create options, resolv file, pid and MAC handed over, ports relayed,
 failure handling, release, reattach, recreate on change) and the network layer against a fake host. **Not verified:**
 `SysHost.EnsureContainerLink` itself (veth, netns, routes: it needs root and a real netns), bind-mounting over
-`/etc/resolv.conf` and `none` mode on real Podman and Docker, and the start race.
+`/etc/resolv.conf` and `none` mode on real Podman, and the start race.
 
 ## Container volumes (built)
 
@@ -582,7 +581,7 @@ does not set up). SOURCE is a clean absolute host path (a bind mount) or a volum
 TARGET is a clean absolute path other than `/` and unique among the mounts. `ro`, `rw`, `z` and `Z` are the options
 the engines share (`z`/`Z` are SELinux relabelling, needed on the AlmaLinux family). They go to the engine as
 `HostConfig.Binds` and are part of the spec hash, so a change recreates the container at its next start. bunk does not
-check that a host path exists: Docker creates it, Podman refuses, and the engine's message is what the user sees.
+check that a host path exists: Podman refuses a missing one, and the engine's message is what the user sees.
 Verified against the fake engine only.
 
 ## Published ports (built)
@@ -605,7 +604,7 @@ Verified: parsing and validation, the relay (TCP both ways, half close, unreacha
 nothing, close with open connections, UDP per peer), the Manager (user network arguments, relay to a "guest" on a
 loopback network, taken port, bridged refusal, takeover), the container request against the fake engine, and a real
 QEMU listening on the forwarded host port. Not verified: traffic to a real guest service, real tap networks, real Podman
-or Docker publishing.
+publishing.
 
 ## Surviving the daemon (built)
 
@@ -644,7 +643,6 @@ storage:
 # first socket that exists wins
 container_engines:
   - unix:///run/podman/podman.sock
-  - unix:///var/run/docker.sock
 
 networks:
   default:

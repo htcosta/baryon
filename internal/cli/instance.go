@@ -46,7 +46,7 @@ func (a *app) launchCmd() *cobra.Command {
 			"From a golden image:  bunk launch web1 --image debian-13 --cpus 2 --memory 2GiB\n" +
 			"From an install ISO:  bunk launch inst1 --iso /isos/debian.iso --disk 20GiB\n" +
 			"The ISO is detached automatically after the first reboot or shutdown of the guest.\n\n" +
-			"A container (on the host's Podman or Docker; --image is an OCI image reference, and --cpus and\n" +
+			"A container (on the host's Podman; --image is an OCI image reference, and --cpus and\n" +
 			"--memory are limits that default to none):\n" +
 			"  bunk launch db1 --container --image docker.io/library/postgres:17 -e POSTGRES_PASSWORD=x\n" +
 			"  bunk launch c1 --container --image alpine:3 -- sleep 3600     # what follows -- replaces the image's command",
@@ -150,7 +150,7 @@ func (a *app) launchCmd() *cobra.Command {
 	f.StringVar(&image, "image", "", "golden image to clone the disk from (see: bunk image list); for a container, the OCI image reference")
 	f.StringVar(&firmware, "firmware", "", "uefi or bios (default: uefi when the host has OVMF, else bios); cannot be changed later")
 	f.BoolVar(&wait, "wait", false, "wait until the instance has an address (the default on a terminal)")
-	f.BoolVar(&container, "container", false, "run a container on the host's Podman or Docker instead of a VM")
+	f.BoolVar(&container, "container", false, "run a container on the host's Podman instead of a VM")
 	f.StringArrayVarP(&env, "env", "e", nil, "environment variable for a container, KEY=value; repeatable")
 	f.StringVar(&iso, "iso", "", "install from this ISO onto an empty disk (VMs only)")
 	f.IntVar(&cpus, "cpus", 0, "number of vCPUs (default 1)")

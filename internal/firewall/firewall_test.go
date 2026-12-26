@@ -119,43 +119,6 @@ func TestUFWGetsAnInAndARouteRuleUnlessThereIsOneAlready(t *testing.T) {
 	}
 }
 
-func TestDockerGetsRulesInItsUserChainAndTakesThemBack(t *testing.T) {
-	present := map[string]bool{}
-	h := &fakeHost{reply: func(cmd string) (string, error) {
-		switch {
-		case cmd == "iptables -S DOCKER-USER":
-			return "-N DOCKER-USER\n-A DOCKER-USER -j RETURN\n", nil
-		case strings.HasPrefix(cmd, "iptables -C DOCKER-USER "):
-			if present[strings.TrimPrefix(cmd, "iptables -C DOCKER-USER ")] {
-				return "", nil
-			}
-			return "", errNo
-		case strings.HasPrefix(cmd, "iptables -I DOCKER-USER "):
-			present[strings.TrimPrefix(cmd, "iptables -I DOCKER-USER ")] = true
-			return "", nil
-		case strings.HasPrefix(cmd, "iptables -D DOCKER-USER "):
-			delete(present, strings.TrimPrefix(cmd, "iptables -D DOCKER-USER "))
-			return "", nil
-		}
-		return "", errNo
-	}}
-	f := &Firewall{Run: h.run}
-	changed, err := f.Open(context.Background(), "bunk0")
-	if err != nil || len(changed) != 1 || changed[0] != Docker || len(present) != 2 {
-		t.Fatalf("%v, %v, rules %v", changed, err, present)
-	}
-	if !present["-i bunk0 -j ACCEPT"] || !present["-o bunk0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"] {
-		t.Errorf("rules: %v", present)
-	}
-	if changed, _ := f.Open(context.Background(), "bunk0"); len(changed) != 0 || len(present) != 2 {
-		t.Errorf("a second Open added rules again: %v %v", changed, present)
-	}
-	f.Close(context.Background(), "bunk0")
-	if len(present) != 0 {
-		t.Errorf("rules left after Close: %v", present)
-	}
-}
-
 func TestAFailureIsReportedButTheOtherFirewallsAreStillDone(t *testing.T) {
 	h := &fakeHost{reply: func(cmd string) (string, error) {
 		switch {
@@ -165,11 +128,9 @@ func TestAFailureIsReportedButTheOtherFirewallsAreStillDone(t *testing.T) {
 			return "no\n", errNo
 		case strings.Contains(cmd, "change-interface"):
 			return "Error: COMMAND_FAILED", errors.New("exit status 252")
-		case cmd == "iptables -S DOCKER-USER":
-			return "-N DOCKER-USER\n", nil
-		case strings.HasPrefix(cmd, "iptables -C"):
-			return "", errNo
-		case strings.HasPrefix(cmd, "iptables -I"):
+		case cmd == "ufw status":
+			return "Status: active\n", nil
+		case strings.HasPrefix(cmd, "ufw "):
 			return "", nil
 		}
 		return "", errNo
@@ -179,7 +140,7 @@ func TestAFailureIsReportedButTheOtherFirewallsAreStillDone(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "trusted zone") {
 		t.Fatalf("err = %v", err)
 	}
-	if len(changed) != 1 || changed[0] != Docker {
+	if len(changed) != 1 || changed[0] != UFW {
 		t.Errorf("the working backend was skipped: %v", changed)
 	}
 }

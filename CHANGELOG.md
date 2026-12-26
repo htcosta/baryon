@@ -78,3 +78,6 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
   wl-clipboard on both sides. Nothing moves unless asked; text only, up to 1 MiB.
 - **Removed:** the graphical console (VNC, `bunk console --vnc|--web`, `launch --vnc`, `vnc: true`) and the vendored noVNC client. Replaced by a window of QEMU's own:
   `launch --window` (`display: window`), whose QEMU runs as the user who made the VM, not as root.
+- **Removed:** Docker support. Podman is the only container engine: the default `container_engines` no longer lists Docker's socket, the
+  firewall no longer has a Docker backend (the `DOCKER-USER` rules), and the docs say Podman. The engine client still speaks the
+  Docker-compatible API, which is how Podman is reached.

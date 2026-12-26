@@ -1,4 +1,4 @@
-// Package container runs bunk's container instances on the host's Podman or Docker. The engine
+// Package container runs bunk's container instances on the host's Podman. The engine
 // owns the containers: bunk keeps only the instance record (the desired spec) and asks the
 // engine for the state, so containers and their state survive a daemon restart.
 package container
