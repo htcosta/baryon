@@ -1,5 +1,6 @@
 # The real binary as a user who is not root (docs/user-mode.md, step 1): the daemon in the user's own directories, its socket private to
 # them, a VM that boots and answers through the guest agent, and a container made on a rootless Podman 6.2, all through that daemon.
+# The job `package` installs the built tarball on the runner's systemd and keeps it as the artifact `bunk-package`.
 name: usermode
 
 on:
@@ -8,11 +9,13 @@ on:
     paths:
       - 'cmd/**'
       - 'internal/**'
+      - 'packaging/**'
       - '.github/workflows/usermode.yml'
   pull_request:
     paths:
       - 'cmd/**'
       - 'internal/**'
+      - 'packaging/**'
       - '.github/workflows/usermode.yml'
   workflow_dispatch:
 
@@ -184,6 +187,204 @@ jobs:
           echo "--- daemon"; tail -60 "$RUNNER_TEMP/bunkd.log" || true
           bin/bunk logs vm1 2>&1 | tail -30 || true
           sudo nft list table ip bunk || true
+
+  # The tarball, installed as a user would: on the runner's own systemd, with /usr/local read-only (as on an immutable OS, so the
+  # binary goes to /opt) and ufw active. The daemons are started by their sockets, nothing by hand.
+  package:
+    name: the tarball installed on a real systemd
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build the tarballs
+        run: |
+          version="dev-$(git rev-parse --short HEAD)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          VERSION="$version" mise run package
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: A host to install on
+        run: |
+          [ "$(id -u)" != 0 ] || { echo "this job must not be root"; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          sudo mount --bind /usr/local /usr/local
+          sudo mount -o remount,bind,ro /usr/local
+          if sudo touch /usr/local/bin/probe 2>/dev/null; then echo "/usr/local is still writable"; exit 1; fi
+          sudo groupadd -f wheel
+          sudo usermod -aG wheel "$USER"
+          sudo ufw allow 22/tcp
+          sudo ufw --force enable
+          sudo ufw status verbose
+          ls -l /dev/kvm /dev/vhost-vsock 2>/dev/null || true
+      - name: install.sh of the unpacked tarball
+        run: |
+          mkdir "$RUNNER_TEMP/unpack"
+          tar -xzf "dist/bunk-$VERSION-linux-amd64.tar.gz" -C "$RUNNER_TEMP/unpack"
+          echo "INSTALL=$RUNNER_TEMP/unpack/bunk-$VERSION-linux-amd64/install.sh" >> "$GITHUB_ENV"
+          sudo "$RUNNER_TEMP/unpack/bunk-$VERSION-linux-amd64/install.sh" --user-mode --add-user "$USER"
+          echo /opt/bunk/bin >> "$GITHUB_PATH"
+      - name: What was installed
+        run: |
+          /opt/bunk/bin/bunk version | grep -F "$VERSION"
+          env -i PATH=/usr/bin:/bin sh -c '. /etc/profile.d/bunk.sh; command -v bunk'
+          cat /etc/bunk/networks.yaml
+          [ "$(stat -c '%U %a' /etc/bunk/networks.yaml)" = "root 644" ]
+          grep -x vhost_vsock /etc/modules-load.d/bunk.conf
+          sudo udevadm settle
+          ls -l /dev/kvm /dev/vhost-vsock
+          if [ -e /etc/udev/rules.d/60-bunk.rules ]; then [ "$(stat -c '%G %a' /dev/vhost-vsock)" = "kvm 660" ]; fi
+          id -nG "$USER" | tr ' ' '\n' | grep -x kvm
+          [ "$(systemctl is-enabled bunk-netd.socket)" = enabled ]
+          [ "$(systemctl is-active bunk-netd.socket)" = active ]
+          [ "$(systemctl is-active bunk-netd.service)" = inactive ]
+          [ "$(sudo systemctl --global is-enabled bunk.socket)" = enabled ]
+          [ "$(stat -c %a /run/bunk/netd.sock)" = 666 ]
+      - name: A login, and the first command starts both daemons
+        run: |
+          uid=$(id -u)
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl restart "user@$uid.service" # a login of now: with the groups and units just installed
+          export XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"
+          {
+            echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"
+            echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
+          } >> "$GITHUB_ENV"
+          for _ in $(seq 30); do systemctl --user is-active bunk.socket >/dev/null 2>&1 && break; sleep 1; done
+          [ "$(systemctl --user is-active bunk.socket)" = active ]
+          [ "$(systemctl --user is-active bunk.service)" = inactive ]
+          [ "$(systemctl is-active bunk-netd.service)" = inactive ]
+          [ "$(stat -c %a "$XDG_RUNTIME_DIR/bunk/bunk.sock")" = 600 ]
+          bunk status
+          [ "$(systemctl --user is-active bunk.service)" = active ]
+          [ "$(systemctl is-active bunk-netd.service)" = active ]
+          bunk network list
+          sudo ufw status | grep bunk0 # the sandboxed helper ran ufw
+      - name: bunk doctor, with the groups of a new login
+        run: |
+          systemd-run --user --quiet --wait --pipe --collect /opt/bunk/bin/bunk doctor | tee "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +network helper +answers; you may use: default$' "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +kvm ' "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +vsock ' "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +lingering ' "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +daemon ' "$RUNNER_TEMP/doctor.txt"
+      - name: Two VMs on the network reach each other and the internet, through ufw
+        run: |
+          bunk image pull debian-13
+          bunk launch vm1 --image debian-13 --agent --memory 1GiB --cpus 2
+          bunk launch vm2 --image debian-13 --agent --memory 1GiB --cpus 2
+          bunk exec --wait 8m vm1 hostname
+          bunk exec --wait 8m vm2 hostname
+          bunk list
+          bunk exec vm1 getent hosts vm2.bunk.internal | grep '^10\.88\.0\.'
+          bunk exec vm1 timeout 10 bash -c 'echo > /dev/tcp/vm2.bunk.internal/22'
+          bunk exec vm1 timeout 30 bash -c 'ip=$(getent ahostsv4 example.com | awk "NR==1{print \$1}"); exec 3<>/dev/tcp/$ip/80; printf "HEAD / HTTP/1.0\r\nHost: example.com\r\n\r\n" >&3; head -1 <&3' | grep '^HTTP/1'
+      - name: The helper restarts under a running daemon
+        run: |
+          sudo systemctl restart bunk-netd
+          bunk exec vm1 getent hosts vm2.bunk.internal
+          bunk stop vm2
+          bunk start vm2 # its tap needs the lease, which the new helper gives for the DHCP socket the daemon still holds
+          bunk exec --wait 8m vm2 hostname
+          bunk exec vm2 timeout 30 bash -c 'echo > /dev/tcp/vm1.bunk.internal/22'
+          sudo journalctl -u bunk-netd --no-pager | grep 'holds "default" again'
+      - name: The daemon is killed, the guests stay and the next one takes them over
+        run: |
+          before=$(pgrep -u "$USER" qemu-system | sort)
+          [ "$(wc -l <<< "$before")" = 2 ]
+          systemctl --user kill --kill-who=main --signal=KILL bunk.service
+          sleep 3
+          [ "$(pgrep -u "$USER" qemu-system | sort)" = "$before" ]
+          bunk list # the socket starts a new daemon
+          bunk exec --wait 2m vm1 getent hosts vm2.bunk.internal
+          [ "$(pgrep -u "$USER" qemu-system | sort)" = "$before" ]
+      - name: A stop shuts the guests down and gives the taps back
+        run: |
+          systemctl --user stop bunk.service
+          if pgrep -u "$USER" qemu-system; then echo "a guest is left"; exit 1; fi
+          for t in /sys/class/net/bk*; do
+            if [ -e "$t/tun_flags" ]; then echo "a tap is left: $t"; exit 1; fi
+          done
+      - name: The sandboxed helper links a container's namespace, and refuses root's
+        # Asked of the helper directly: the runner's Podman is too old, and one in Docker is in another process namespace.
+        run: |
+          printf '  extra:\n    mode: nat\n    subnet: 10.89.0.0/24\n    bridge: bunk1\n    users: ["@wheel"]\n' | sudo tee -a /etc/bunk/networks.yaml
+          sudo systemctl restart bunk-netd
+          # Ubuntu 24.04 lets AppArmor refuse the user namespace this test (and a rootless Podman) starts in
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          rootpid=$(sudo sh -c 'unshare --net sleep 60 >/dev/null 2>&1 & echo $!')
+          python3 -I - "$rootpid" <<'EOF'
+          import json, socket, struct, subprocess, sys, time
+
+          def call(s, req):
+              body = json.dumps(req).encode()
+              s.sendall(struct.pack(">I", len(body)) + body)
+              data, fds, _, _ = socket.recv_fds(s, 65536, 4)
+              while len(data) < 4 or len(data) < 4 + struct.unpack(">I", data[:4])[0]:
+                  more = s.recv(65536)
+                  if not more:
+                      sys.exit("the helper hung up")
+                  data += more
+              return json.loads(data[4:]), fds
+
+          s = socket.socket(socket.AF_UNIX)
+          s.settimeout(60)
+          s.connect("/run/bunk/netd.sock")
+          resp, fds = call(s, {"op": "open", "network": "extra"})
+          print("open:", resp)
+          assert resp["ok"] and len(fds) == 3
+          own = subprocess.Popen(["unshare", "--user", "--map-root-user", "--net", "sleep", "60"])
+          time.sleep(1)
+          link = {"op": "link", "network": "extra", "name": "bk0123456789", "ifname": "eth0", "mac": "02:00:00:00:00:02",
+                  "addr": "10.89.0.50/24", "gateway": "10.89.0.1", "pid": own.pid}
+          resp, _ = call(s, link)
+          print("link:", resp)
+          assert resp["ok"]
+          inside = ["nsenter", "--preserve-credentials", "-U", "-n", "-t", str(own.pid)]
+          out = subprocess.check_output(inside + ["ip", "-br", "addr"], text=True)
+          print(out)
+          assert "10.89.0.50/24" in out
+          subprocess.check_call(inside + ["ping", "-c", "1", "-W", "5", "10.89.0.1"])
+          resp, _ = call(s, dict(link, name="bk9876543210", addr="10.89.0.51/24", mac="02:00:00:00:00:03", pid=int(sys.argv[1])))
+          print("link into root's namespace:", resp)
+          assert not resp["ok"]
+          own.kill()
+          EOF
+      - name: Run again to upgrade, then remove
+        run: |
+          before=$(sha256sum /etc/bunk/networks.yaml)
+          sudo "$INSTALL" | tee "$RUNNER_TEMP/upgrade.txt"
+          grep -F 'upgrading the user mode' "$RUNNER_TEMP/upgrade.txt"
+          [ "$(sha256sum /etc/bunk/networks.yaml)" = "$before" ]
+          grep -x 'ExecStart=/opt/bunk/bin/bunk netd' /etc/systemd/system/bunk-netd.service
+          systemctl --user daemon-reload
+          bunk list # the upgraded daemon, with the guests made before
+          systemctl --user stop bunk.socket bunk.service
+          sudo "$INSTALL" --uninstall
+          for f in /opt/bunk/bin/bunk /etc/profile.d/bunk.sh /etc/systemd/system/bunk-netd.socket /etc/systemd/system/bunk-netd.service \
+            /etc/systemd/user/bunk.socket /etc/systemd/user/bunk.service /etc/udev/rules.d/60-bunk.rules /etc/modules-load.d/bunk.conf \
+            /run/bunk/netd.sock; do
+            [ ! -e "$f" ] || { echo "left behind: $f"; exit 1; }
+          done
+          [ -e /etc/bunk/networks.yaml ]
+      - name: What was said
+        if: always()
+        run: |
+          sudo journalctl -u bunk-netd --no-pager | tail -60 || true
+          sudo journalctl _SYSTEMD_USER_UNIT=bunk.service --no-pager | tail -60 || true
+          sudo ufw status || true
+          systemd-analyze security bunk-netd.service --no-pager 2>/dev/null | tail -3 || true
+      - name: Keep the tarballs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bunk-package
+          path: dist/
+          if-no-files-found: error
 
   podman:
     name: a container on rootless Podman 6.2 through a user's daemon
