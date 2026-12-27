@@ -32,6 +32,52 @@ func newFake() *fakeSystem {
 	return &fakeSystem{bridges: map[string]netip.Prefix{}, taps: map[string]uint32{}, other: map[string]bool{}, links: map[string]network.ContainerLink{}, netns: map[int]uint32{}, failBr: map[string]bool{}}
 }
 
+// The fake is used by the server's goroutines and by the test: its state is read and written through these, under its lock.
+func (f *fakeSystem) tapOwner(name string) (uint32, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o, ok := f.taps[name]
+	return o, ok
+}
+func (f *fakeSystem) putTap(name string, owner uint32) {
+	f.mu.Lock()
+	f.taps[name] = owner
+	f.mu.Unlock()
+}
+func (f *fakeSystem) putOther(name string) { f.mu.Lock(); f.other[name] = true; f.mu.Unlock() }
+func (f *fakeSystem) putNetns(pid int, owner uint32) {
+	f.mu.Lock()
+	f.netns[pid] = owner
+	f.mu.Unlock()
+}
+func (f *fakeSystem) failBridge(name string) { f.mu.Lock(); f.failBr[name] = true; f.mu.Unlock() }
+func (f *fakeSystem) bridge(name string) netip.Prefix {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.bridges[name]
+}
+func (f *fakeSystem) bridgeCount() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.bridges) }
+func (f *fakeSystem) natRules() []network.NATRule {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]network.NATRule(nil), f.nat...)
+}
+func (f *fakeSystem) link(name string) network.ContainerLink {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.links[name]
+}
+func (f *fakeSystem) linkCount() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.links) }
+func (f *fakeSystem) tapsNow() map[string]uint32 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]uint32{}
+	for k, v := range f.taps {
+		out[k] = v
+	}
+	return out
+}
+
 func (f *fakeSystem) EnsureBridge(name string, addr netip.Prefix) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -77,7 +123,12 @@ func (f *fakeSystem) EnsureContainerLink(l network.ContainerLink) error {
 	f.links[l.HostIf] = l
 	return nil
 }
-func (f *fakeSystem) SetNAT(r []network.NATRule) error { f.nat = r; return nil }
+func (f *fakeSystem) SetNAT(r []network.NATRule) error {
+	f.mu.Lock()
+	f.nat = r
+	f.mu.Unlock()
+	return nil
+}
 func (f *fakeSystem) ListenDHCP(string) (net.PacketConn, error) {
 	return net.ListenPacket("udp4", "127.0.0.1:0")
 }
@@ -225,11 +276,11 @@ func call(c *Client, r Request) error { _, _, err := c.call(r); return err }
 
 func TestSetupMakesTheBridgesAndTheNATOfThePolicy(t *testing.T) {
 	h := start(t, goodPolicy)
-	if got := h.sys.bridges["bunk0"]; got.String() != "10.10.0.1/24" {
+	if got := h.sys.bridge("bunk0"); got.String() != "10.10.0.1/24" {
 		t.Errorf("bridge bunk0 has %v", got)
 	}
-	if len(h.sys.nat) != 1 || h.sys.nat[0].Bridge != "bunk0" || !h.sys.nat[0].Isolated || h.sys.nat[0].Subnet.String() != "10.10.0.0/24" {
-		t.Errorf("nat rules: %+v (a bridged network has none)", h.sys.nat)
+	if nat := h.sys.natRules(); len(nat) != 1 || nat[0].Bridge != "bunk0" || !nat[0].Isolated || nat[0].Subnet.String() != "10.10.0.0/24" {
+		t.Errorf("nat rules: %+v (a bridged network has none)", nat)
 	}
 	if got := h.srv.Bridges(); len(got) != 1 || got[0] != "bunk0" {
 		t.Errorf("bridges for the firewall: %v", got)
@@ -239,7 +290,7 @@ func TestSetupMakesTheBridgesAndTheNATOfThePolicy(t *testing.T) {
 func TestANetworkThatCannotBeMadeIsDownWithItsReason(t *testing.T) {
 	p, _ := ParsePolicy([]byte(goodPolicy))
 	sys := newFake()
-	sys.failBr["bunk0"] = true
+	sys.failBridge("bunk0")
 	srv := &Server{Policy: p, Sys: sys, Accounts: accounts}
 	srv.Setup()
 	r := srv.networks(&session{cred: Cred{UID: alice, GID: alice}})
@@ -322,8 +373,8 @@ func TestATapIsTheCallersOwnAndNamedByTheHelper(t *testing.T) {
 	if resp, _, err := a.call(Request{Op: OpTap, Network: "default", Name: logical}); err != nil || resp.Name != actual {
 		t.Errorf("the helper made %q, the daemon expects %q (%v)", resp.Name, actual, err)
 	}
-	if owner, ok := h.sys.taps[actual]; !ok || owner != alice {
-		t.Fatalf("taps: %v, want %s owned by %d", h.sys.taps, actual, alice)
+	if owner, ok := h.sys.tapOwner(actual); !ok || owner != alice {
+		t.Fatalf("taps: %v, want %s owned by %d", h.sys.tapsNow(), actual, alice)
 	}
 	if actual == logical || len(actual) != 12 {
 		t.Errorf("the device is named by the helper: %s for %s", actual, logical)
@@ -338,7 +389,7 @@ func TestATapIsTheCallersOwnAndNamedByTheHelper(t *testing.T) {
 	if err := host.DeleteTap(logical); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := h.sys.taps[actual]; ok {
+	if _, ok := h.sys.tapOwner(actual); ok {
 		t.Error("the tap is still there")
 	}
 	if err := host.DeleteTap(logical); err != nil {
@@ -375,14 +426,14 @@ func TestTapRefusals(t *testing.T) {
 	}
 
 	// a device of that name that is not alice's: the helper does not take it over
-	h.sys.other[ActualTap(alice, "bk0000000000")] = true
+	h.sys.putOther(ActualTap(alice, "bk0000000000"))
 	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bk0000000000"}); !errors.Is(err, ErrDenied) {
 		t.Errorf("a device that is not a tap: %v", err)
 	}
 	other := ActualTap(alice, "bk1111111111")
-	h.sys.taps[other] = bob
-	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bk1111111111"}); !errors.Is(err, ErrDenied) || h.sys.taps[other] != bob {
-		t.Errorf("a tap of another user: %v (owner now %d)", err, h.sys.taps[other])
+	h.sys.putTap(other, bob)
+	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bk1111111111"}); !errors.Is(err, ErrDenied) || h.sys.tapsNow()[other] != bob {
+		t.Errorf("a tap of another user: %v (owner now %d)", err, h.sys.tapsNow()[other])
 	}
 
 	// the limit is per user (4 in this policy: one is made, one is bob's, one is not a tap)
@@ -413,22 +464,22 @@ func TestOnlyTheOwnerRemovesATap(t *testing.T) {
 	if err := call(b, Request{Op: OpUntap, Name: logical}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := h.sys.taps[ActualTap(alice, logical)]; !ok {
+	if _, ok := h.sys.tapOwner(ActualTap(alice, logical)); !ok {
 		t.Fatal("bob removed alice's tap")
 	}
 	// a device that has the name his request derives to but is not his (made by something else): not removed
-	h.sys.taps[ActualTap(bob, "bk2222222222")] = alice
+	h.sys.putTap(ActualTap(bob, "bk2222222222"), alice)
 	if err := call(b, Request{Op: OpUntap, Name: "bk2222222222"}); !errors.Is(err, ErrDenied) {
 		t.Errorf("a tap that is not his: %v", err)
 	}
-	if _, ok := h.sys.taps[ActualTap(bob, "bk2222222222")]; !ok {
+	if _, ok := h.sys.tapOwner(ActualTap(bob, "bk2222222222")); !ok {
 		t.Error("a tap that was not bob's was removed")
 	}
 	// even by its real name, which is not a name he may use
 	if err := call(b, Request{Op: OpUntap, Name: ActualTap(alice, logical)}); err != nil {
 		t.Logf("the real name is not a logical one either way: %v", err)
 	}
-	if _, ok := h.sys.taps[ActualTap(alice, logical)]; !ok {
+	if _, ok := h.sys.tapOwner(ActualTap(alice, logical)); !ok {
 		t.Fatal("bob removed alice's tap by its real name")
 	}
 }
@@ -443,9 +494,9 @@ func linkReq(name string, pid int, addr string) Request {
 
 func TestALinkNeedsAContainerOfTheCaller(t *testing.T) {
 	h := start(t, goodPolicy)
-	h.sys.netns[100] = alice // a rootless container of alice's: its namespace belongs to the user namespace she made
-	h.sys.netns[101] = bob   // bob's
-	h.sys.netns[102] = 0     // root's (the initial user namespace)
+	h.sys.putNetns(100, alice) // a rootless container of alice's: its namespace belongs to the user namespace she made
+	h.sys.putNetns(101, bob)   // bob's
+	h.sys.putNetns(102, 0)     // root's (the initial user namespace)
 	a := h.as(alice, alice)
 	name := network.TapName("default", "c1")
 	if err := call(a, linkReq(name, 100, "10.10.0.5/24")); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "open network") {
@@ -456,7 +507,7 @@ func TestALinkNeedsAContainerOfTheCaller(t *testing.T) {
 	if err := call(a, linkReq(name, 100, "10.10.0.5/24")); err != nil {
 		t.Fatalf("her own container: %v", err)
 	}
-	l := h.sys.links[ActualLink(alice, name)]
+	l := h.sys.link(ActualLink(alice, name))
 	if l.Bridge != "bunk0" || l.Addr.String() != "10.10.0.5/24" || l.Gateway.String() != "10.10.0.1" || l.IfName != "eth0" || l.NetnsFd <= 0 || l.HostIf == name {
 		t.Errorf("the link: %+v", l)
 	}
@@ -479,7 +530,7 @@ func TestALinkNeedsAContainerOfTheCaller(t *testing.T) {
 
 func TestRootMayLinkAnyContainerOfANetworkItHolds(t *testing.T) {
 	h := start(t, goodPolicy)
-	h.sys.netns[101] = bob
+	h.sys.putNetns(101, bob)
 	r := h.as(0, 0)
 	if _, err := r.Open("default"); err != nil {
 		t.Fatal(err)
@@ -491,7 +542,7 @@ func TestRootMayLinkAnyContainerOfANetworkItHolds(t *testing.T) {
 
 func TestLinkRefusals(t *testing.T) {
 	h := start(t, goodPolicy)
-	h.sys.netns[100] = alice
+	h.sys.putNetns(100, alice)
 	a := h.as(alice, alice)
 	a.Open("default")
 	n := network.TapName("default", "c1")
@@ -517,8 +568,8 @@ func TestLinkRefusals(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if len(h.sys.links) != 0 {
-		t.Errorf("a refused request made %v", h.sys.links)
+	if h.sys.linkCount() != 0 {
+		t.Errorf("a refused request made %d links", h.sys.linkCount())
 	}
 	// a bridged network takes no containers
 	b := h.as(bob, bob)
@@ -586,24 +637,24 @@ func TestNetworksRunsOnTheHelper(t *testing.T) {
 	if att.Tap != want || att.Addr.String() != "10.10.0.2" {
 		t.Errorf("attachment %+v, want tap %s", att, want)
 	}
-	if owner, ok := h.sys.taps[want]; !ok || owner != alice {
-		t.Errorf("taps: %v", h.sys.taps)
+	if owner, ok := h.sys.tapOwner(want); !ok || owner != alice {
+		t.Errorf("taps: %v", h.sys.tapsNow())
 	}
 	n.Detach("default", "web1")
-	if _, ok := h.sys.taps[want]; ok {
+	if _, ok := h.sys.tapOwner(want); ok {
 		t.Error("the tap outlived Detach")
 	}
-	h.sys.netns[100] = alice
+	h.sys.putNetns(100, alice)
 	ca, err := n.AttachContainer("default", "c1", "02:00:00:00:10:02", 100)
 	if err != nil || ca.Gateway.String() != "10.10.0.1" {
 		t.Fatalf("a container through the helper: %+v %v", ca, err)
 	}
-	h.sys.netns[101] = bob
+	h.sys.putNetns(101, bob)
 	if _, err := n.AttachContainer("default", "c2", "02:00:00:00:10:03", 101); !errors.Is(err, ErrDenied) {
 		t.Errorf("another user's container: %v", err)
 	}
 	// leaving does not take down what the helper made
-	if got := len(h.sys.bridges); got != 1 {
+	if got := h.sys.bridgeCount(); got != 1 {
 		t.Errorf("bridges: %d", got)
 	}
 }
