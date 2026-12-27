@@ -30,7 +30,7 @@ the coverage test fails without one.
 
 ## Changes
 
-- Branch from `main`: `feat/...`, `fix/...`, `docs/...`, `chore/...`.
+- Branch from `develop`, which pull requests target: `feat/...`, `fix/...`, `docs/...`, `chore/...`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(cli): ...`, `fix(vm): ...`.
 - One logical change per pull request, with its tests and its documentation. Never squash: history is kept as merge commits.
 - A command that prints goes through `internal/ui` and follows [docs/cli-design.md](docs/cli-design.md). A new command is in
