@@ -688,21 +688,26 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 }
 
 // Listen creates the API socket with mode 0660 and, when group is given and exists, owned by
-// that group. It refuses to take over a socket that another daemon is serving.
+// that group. With no group the socket is for its owner alone: mode 0600, in a directory of mode 0700 if Listen makes it (a daemon
+// run by a user). It refuses to take over a socket that another daemon is serving.
 func Listen(path, group string) (net.Listener, error) {
 	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
 		c.Close()
 		return nil, fmt.Errorf("another daemon is already listening on %s", path)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	dirMode, sockUmask := os.FileMode(0o755), 0o117
+	if group == "" {
+		dirMode, sockUmask = 0o700, 0o177
+	}
+	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
 		return nil, err
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	// The socket is created with the mode it keeps (0660): with the process's own umask it exists for a moment as 0666 &^
-	// umask, which is open to everyone when the umask is 0. The umask is process-wide, so it is restored at once.
-	old := syscall.Umask(0o117)
+	// The socket is created with the mode it keeps (0660, or 0600 with no group): with the process's own umask it exists for a moment
+	// as 0666 &^ umask, which is open to everyone when the umask is 0. The umask is process-wide, so it is restored at once.
+	old := syscall.Umask(sockUmask)
 	l, err := net.Listen("unix", path)
 	syscall.Umask(old)
 	if err != nil {

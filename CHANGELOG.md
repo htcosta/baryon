@@ -17,6 +17,11 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Added
 
+- **bunk as yourself, without root** (first step of `docs/user-mode.md`): a `bunk` run by a user has its configuration in
+  `~/.config/bunk`, its storage in `~/.local/share/bunk`, and its daemon's socket in `$XDG_RUNTIME_DIR/bunk` with mode 0600 in a
+  directory of mode 0700, and its client finds that daemon (or the system one, for somebody in its group) without flags. A daemon with
+  no `daemon.group` has a socket for its owner alone. A VM with a window no longer tries to switch credentials to the user it already
+  is. Bunk networks are not available to a user's daemon yet.
 - The daemon, the CLI and the guest agent as one binary; the daemon API on a unix socket, authorised by group.
 - VMs on QEMU driven through QMP: UEFI (OVMF), Secure Boot, TPM 2.0 (swtpm), hot-plugged memory, disks and network interfaces,
   snapshots with memory, ISO attach and eject, linked clones, taking over running VMs after a daemon restart.

@@ -22,7 +22,10 @@ import (
 	"github.com/htcosta/bunk/internal/vm"
 )
 
-func shortSocket(t *testing.T) string {
+func shortSocket(t *testing.T) string { return filepath.Join(shortDir(t), "bunk.sock") }
+
+// shortDir is a directory whose path is short enough for a unix socket in it.
+func shortDir(t *testing.T) string {
 	t.Helper()
 	d := t.TempDir()
 	if len(d) > 60 {
@@ -32,7 +35,7 @@ func shortSocket(t *testing.T) string {
 		}
 		t.Cleanup(func() { os.RemoveAll(d) })
 	}
-	return filepath.Join(d, "bunk.sock")
+	return d
 }
 
 // serve starts the server on a unix socket and returns an HTTP client for it.
@@ -284,7 +287,7 @@ func TestServeShutsDownWithAnOpenEventStream(t *testing.T) {
 
 func TestListen(t *testing.T) {
 	sock := shortSocket(t)
-	l, err := Listen(sock, "")
+	l, err := Listen(sock, "bunk")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +308,7 @@ func TestListen(t *testing.T) {
 		}
 	}()
 
-	if _, err := Listen(sock, ""); err == nil || !strings.Contains(err.Error(), "already listening") {
+	if _, err := Listen(sock, "bunk"); err == nil || !strings.Contains(err.Error(), "already listening") {
 		t.Errorf("a live socket must not be taken over: %v", err)
 	}
 	l.Close()
@@ -313,7 +316,7 @@ func TestListen(t *testing.T) {
 
 	// The closed listener left its socket file behind (a crashed daemon does the same).
 	os.WriteFile(sock, nil, 0o600) // ensure something stale is there
-	l2, err := Listen(sock, "")
+	l2, err := Listen(sock, "bunk")
 	if err != nil {
 		t.Fatalf("a stale socket file must be replaced: %v", err)
 	}
@@ -326,7 +329,7 @@ func TestListenMakesTheSocketPrivateWhateverTheUmask(t *testing.T) {
 	for _, umask := range []int{0o000, 0o022, 0o077} {
 		old := syscall.Umask(umask)
 		sock := shortSocket(t)
-		l, err := Listen(sock, "")
+		l, err := Listen(sock, "bunk")
 		got := syscall.Umask(old) // reads the umask Listen left, and puts the original back
 		if err != nil {
 			t.Fatal(err)
@@ -337,6 +340,28 @@ func TestListenMakesTheSocketPrivateWhateverTheUmask(t *testing.T) {
 		fi, err := os.Stat(sock)
 		if err != nil || fi.Mode().Perm() != 0o660 {
 			t.Errorf("umask %#o: socket mode %v, want 0660 (%v)", umask, fi.Mode().Perm(), err)
+		}
+		l.Close()
+	}
+}
+
+// With no group the daemon is a user's own: its socket is for that user alone, and the directory it makes for it too.
+func TestListenWithoutAGroupIsForItsOwnerAlone(t *testing.T) {
+	for _, umask := range []int{0o000, 0o022} {
+		old := syscall.Umask(umask)
+		dir := filepath.Join(shortDir(t), "bunk")
+		sock := filepath.Join(dir, "bunk.sock")
+		l, err := Listen(sock, "")
+		syscall.Umask(old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fi, err := os.Stat(sock)
+		if err != nil || fi.Mode().Perm() != 0o600 || fi.Mode()&os.ModeSocket == 0 {
+			t.Errorf("umask %#o: socket %v, want 0600 (%v)", umask, fi.Mode(), err)
+		}
+		if di, err := os.Stat(dir); err != nil || di.Mode().Perm() != 0o700 {
+			t.Errorf("umask %#o: directory %v, want 0700 (%v)", umask, di.Mode(), err)
 		}
 		l.Close()
 	}

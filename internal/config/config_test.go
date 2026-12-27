@@ -157,3 +157,55 @@ func TestStopTimeoutDefaultsToAMinuteAndCannotExceedIt(t *testing.T) {
 		}
 	}
 }
+
+func TestUserDirsFollowXDGAndIgnoreWhatIsNotAbsolute(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	d, err := UserDirsFor(env(nil), 1000, "/home/ann")
+	if err != nil || d.Config != "/home/ann/.config" || d.Data != "/home/ann/.local/share" || d.Runtime != "/run/user/1000" {
+		t.Fatalf("defaults: %+v %v", d, err)
+	}
+	if d.ConfigFile() != "/home/ann/.config/bunk/config.yaml" || d.Socket() != "/run/user/1000/bunk/bunk.sock" || d.Storage() != "/home/ann/.local/share/bunk" {
+		t.Errorf("paths: %s %s %s", d.ConfigFile(), d.Socket(), d.Storage())
+	}
+	d, _ = UserDirsFor(env(map[string]string{"XDG_CONFIG_HOME": "/c", "XDG_DATA_HOME": "/d", "XDG_RUNTIME_DIR": "/r"}), 1000, "/home/ann")
+	if d.Config != "/c" || d.Data != "/d" || d.Runtime != "/r" {
+		t.Errorf("XDG: %+v", d)
+	}
+	d, _ = UserDirsFor(env(map[string]string{"XDG_DATA_HOME": "relative/dir", "XDG_RUNTIME_DIR": "x"}), 7, "/home/ann")
+	if d.Data != "/home/ann/.local/share" || d.Runtime != "/run/user/7" {
+		t.Errorf("a variable that is not absolute is ignored: %+v", d)
+	}
+	if _, err := UserDirsFor(env(nil), 7, ""); err == nil {
+		t.Error("no home directory and no XDG_CONFIG_HOME must be an error")
+	}
+}
+
+func TestLoadForAUser(t *testing.T) {
+	d := UserDirs{Config: "/c", Data: "/d", Runtime: "/r"}
+	c, err := LoadFor("", &d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Daemon.Socket != "/r/bunk/bunk.sock" || c.Daemon.Group != "" || c.Storage.Path != "/d/bunk" || len(c.Networks) != 0 || c.Firewall != "off" {
+		t.Errorf("user defaults: %+v", c)
+	}
+	if c.QEMU.Binary == "" || len(c.Images.Sources) != 4 {
+		t.Errorf("the rest of the defaults must stay: %+v", c)
+	}
+
+	f := filepath.Join(t.TempDir(), "config.yaml")
+	os.WriteFile(f, []byte("storage:\n  path: /big/disk/bunk\nnetworks:\n  lab: {mode: bridged, bridge: br0}\n"), 0o600)
+	c, err = LoadFor(f, &d)
+	if err != nil || c.Storage.Path != "/big/disk/bunk" || c.Daemon.Socket != "/r/bunk/bunk.sock" || c.Networks["lab"].Bridge != "br0" {
+		t.Errorf("the file goes on top of the user's defaults: %+v %v", c, err)
+	}
+	os.WriteFile(f, []byte("daemon:\n  sokcet: /x\n"), 0o600)
+	if _, err := LoadFor(f, &d); err == nil {
+		t.Error("a typo in a user's file must still be an error")
+	}
+
+	// the system's defaults are not touched by any of it
+	if c, _ := LoadFor("", nil); c.Daemon.Group != "bunk" || c.Storage.Path != "/var/lib/bunk" || len(c.Networks) != 1 {
+		t.Errorf("system defaults: %+v", c)
+	}
+}

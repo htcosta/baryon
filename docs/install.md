@@ -30,3 +30,19 @@ generated, install the unit through the system configuration instead.
 takes them over); a normal `systemctl stop bunk` still shuts them down unless `daemon.keep_instances` is set.
 Old image versions pile up: `bunk image prune` (keeps the newest of each and anything a linked clone is based on) and
 `bunk image rm NAME[@TAG]` clean them out.
+
+## As yourself, without root (in development)
+
+A `bunk` that is not run as root keeps everything in the user's own directories, and its daemon is the user's alone:
+
+```sh
+bunk daemon &                 # socket $XDG_RUNTIME_DIR/bunk/bunk.sock (mode 0600), storage ~/.local/share/bunk
+bunk launch vm1 --image debian-13 --agent --network user
+bunk exec --wait 5m vm1 uname -a
+```
+
+The configuration is `~/.config/bunk/config.yaml` (the system file is not read), the container engine is your own rootless Podman
+(6.2 or later), and guests run as you, which needs access to `/dev/kvm` (the `kvm` group) and, for `--agent`, to
+`/dev/vhost-vsock`. **Bunk networks, and containers on them, are not available in this mode yet** (they need the helper described in
+`docs/user-mode.md`): use `--network user`. Somebody who is in the `bunk` group of a system daemon and has no daemon of their own talks to
+the system one, as before.

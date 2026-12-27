@@ -31,13 +31,15 @@ func (a *app) daemonCmd() *cobra.Command {
 		Use:   "daemon",
 		Short: "Run the bunk daemon",
 		Long: "Run the daemon that owns all instances. It listens on the unix socket from the configuration\n" +
-			"(mode 0660, group daemon.group), starts instances marked autostart, and on SIGINT or SIGTERM\n" +
+			"(mode 0660, group daemon.group; with no group, mode 0600 for its owner alone), starts instances marked autostart, and on SIGINT or SIGTERM\n" +
 			"shuts every running VM and container down gracefully before it exits (each gets daemon.stop_timeout, at most\n" +
 			"a minute, before it is killed), unless daemon.keep_instances is set: then they keep running, and the next\n" +
 			"daemon takes them over, as it does after a crash.\n\n" +
 			"It needs access to /dev/kvm for hardware acceleration; without it guests run under software\n" +
-			"emulation, which works but is slow. Run it as root (e.g. from systemd), or as a user that can\n" +
-			"use KVM and write to the storage and runtime directories.",
+			"emulation, which works but is slow. Run it as root (e.g. from systemd) for a host that several\n" +
+			"people use, or as yourself: then its socket, storage and configuration are in your own XDG directories\n" +
+			"($XDG_RUNTIME_DIR/bunk/bunk.sock, ~/.local/share/bunk, ~/.config/bunk/config.yaml), guests run as you,\n" +
+			"and bunk networks are not available yet (user networking is). You need access to /dev/kvm (the kvm group).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := a.loadConfig()
@@ -48,13 +50,21 @@ func (a *app) daemonCmd() *cobra.Command {
 
 			// One daemon per host, decided before anything is touched: a second one would find the first one's
 			// bridge, NAT rules and socket "stale", and take them down with the guests' network.
+			// A daemon with no group is the user's own: nothing of it is anybody else's business.
+			dirMode := os.FileMode(0o755)
+			if cfg.Daemon.Group == "" {
+				dirMode = 0o700
+			}
+			if err := os.MkdirAll(filepath.Dir(cfg.Daemon.Socket), dirMode); err != nil {
+				return err
+			}
 			release, err := lockDaemon(filepath.Dir(cfg.Daemon.Socket))
 			if err != nil {
 				return err
 			}
 			defer release()
 
-			if err := os.MkdirAll(cfg.Storage.Path, 0o755); err != nil {
+			if err := os.MkdirAll(cfg.Storage.Path, dirMode); err != nil {
 				return err
 			}
 			nets := network.New(network.Config{Networks: cfg.Networks, Dir: cfg.Storage.Path, Logf: logger.Printf})
@@ -102,6 +112,10 @@ func (a *app) daemonCmd() *cobra.Command {
 				logger.Printf("qemu.firmware names files that do not exist (%s, %s): new VMs boot with BIOS", fw.Code, fw.Vars)
 				fw = qemu.Firmware{}
 			}
+			setTapOwner := network.SetTapOwner
+			if os.Geteuid() != 0 { // a user's daemon makes no taps, and could not give one away
+				setTapOwner = nil
+			}
 			mgr := vm.New(vm.Config{
 				StopGrace:   cfg.Daemon.StopTimeout,
 				Firmware:    fw,
@@ -114,7 +128,7 @@ func (a *app) daemonCmd() *cobra.Command {
 				QEMUArgs:    cfg.QEMU.ExtraArgs,
 				Accel:       cfg.QEMU.Accel,
 				AgentBinary: func() (string, error) { return prepareAgentBinary(cfg.Storage.Path) },
-				SetTapOwner: network.SetTapOwner,
+				SetTapOwner: setTapOwner,
 				Logf:        logger.Printf,
 			})
 

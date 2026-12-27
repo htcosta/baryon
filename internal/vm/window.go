@@ -99,11 +99,14 @@ func (m *Manager) runAs(cmd *exec.Cmd, w *windowUser) error {
 	if m.testRunAs != nil {
 		return m.testRunAs(cmd, w)
 	}
+	cmd.Env = w.env()
+	if w.uid == uint32(os.Geteuid()) {
+		return nil // the daemon is the user (docs/user-mode.md): QEMU already is who it should be, and a user cannot setgroups anyway
+	}
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	cmd.SysProcAttr.Credential = &syscall.Credential{Uid: w.uid, Gid: w.gid, Groups: w.groups}
-	cmd.Env = w.env()
 	return nil
 }
 

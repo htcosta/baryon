@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/htcosta/bunk/internal/cli"
+	"github.com/htcosta/bunk/internal/config"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -15,7 +16,14 @@ var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := cli.Main(ctx, cli.Options{Version: version, Build: cli.BuildInfoFromRuntime()})
+	o := cli.Options{Version: version, Build: cli.BuildInfoFromRuntime()}
+	if os.Geteuid() != 0 { // a user's bunk lives in the user's own directories (docs/user-mode.md)
+		home, _ := os.UserHomeDir()
+		if d, err := config.UserDirsFor(os.Getenv, os.Geteuid(), home); err == nil {
+			o.UserDirs = &d
+		}
+	}
+	code := cli.Main(ctx, o)
 	stop()
 	os.Exit(code)
 }
