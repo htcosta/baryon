@@ -295,18 +295,20 @@ jobs:
           sudo journalctl -u bunk-netd --no-pager | grep 'holds "default" again'
       - name: The daemon is killed, the guests stay and the next one takes them over
         run: |
-          before=$(pgrep -u "$USER" qemu-system | sort)
+          guests() { pgrep -u "$USER" -l "^bunk-vm" | sort; } # QEMU names its process bunk-NAME
+          before=$(guests)
+          echo "$before"
           [ "$(wc -l <<< "$before")" = 2 ]
           systemctl --user kill --kill-who=main --signal=KILL bunk.service
           sleep 3
-          [ "$(pgrep -u "$USER" qemu-system | sort)" = "$before" ]
+          [ "$(guests)" = "$before" ]
           bunk list # the socket starts a new daemon
           bunk exec --wait 2m vm1 getent hosts vm2.bunk.internal
-          [ "$(pgrep -u "$USER" qemu-system | sort)" = "$before" ]
+          [ "$(guests)" = "$before" ]
       - name: A stop shuts the guests down and gives the taps back
         run: |
           systemctl --user stop bunk.service
-          if pgrep -u "$USER" qemu-system; then echo "a guest is left"; exit 1; fi
+          if pgrep -u "$USER" -l '^bunk-vm'; then echo "a guest is left"; exit 1; fi
           for t in /sys/class/net/bk*; do
             if [ -e "$t/tun_flags" ]; then echo "a tap is left: $t"; exit 1; fi
           done
