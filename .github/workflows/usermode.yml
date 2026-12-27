@@ -91,6 +91,90 @@ jobs:
           tail -60 "$RUNNER_TEMP/bunkd.log" || true
           bin/bunk logs vm1 2>&1 | tail -40 || true
 
+  network:
+    name: VMs on a bunk network, as a user
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: QEMU, and /dev/kvm and /dev/vhost-vsock for this user
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo modprobe vhost_vsock
+          sudo chmod 666 /dev/vhost-vsock
+          sudo modprobe nf_tables || true
+      - name: Build
+        run: mise run build
+      - name: The helper, as root, for this user
+        run: |
+          me=$(id -u)
+          [ "$me" != 0 ] || { echo "this job must not be root"; exit 1; }
+          sudo install -d -m 755 /etc/bunk
+          printf 'networks:\n  default:\n    mode: nat\n    bridge: bunk0\n    subnet: 10.88.0.0/24\n    users: ["%s"]\nfirewall: off\n' "$me" | sudo tee /etc/bunk/networks.yaml
+          sudo chmod 644 /etc/bunk/networks.yaml
+          sudo -b sh -c "exec '$PWD/bin/bunk' netd > '$RUNNER_TEMP/netd.log' 2>&1"
+          for _ in $(seq 30); do [ -S /run/bunk/netd.sock ] && break; sleep 1; done
+          ls -l /run/bunk/netd.sock
+          ip -br addr show bunk0
+      - name: The daemon, as this user
+        run: |
+          for d in run data config; do mkdir -m 700 "$RUNNER_TEMP/xdg-$d"; done
+          {
+            echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg-run"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg-data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config"
+          } >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-run" XDG_DATA_HOME="$RUNNER_TEMP/xdg-data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-config"
+          nohup bin/bunk daemon > "$RUNNER_TEMP/bunkd.log" 2>&1 &
+          for _ in $(seq 30); do bin/bunk status >/dev/null 2>&1 && break; sleep 1; done
+          bin/bunk status
+          bin/bunk network list
+      - name: Two VMs on the network reach each other and the internet
+        run: |
+          bin/bunk image pull debian-13
+          bin/bunk launch vm1 --image debian-13 --agent --memory 1GiB --cpus 2
+          bin/bunk launch vm2 --image debian-13 --agent --memory 1GiB --cpus 2
+          bin/bunk exec --wait 8m vm1 hostname
+          bin/bunk exec --wait 8m vm2 hostname
+          bin/bunk list
+          bin/bunk network list
+          # the taps are this user's: QEMU, which is this user, opened them
+          for t in /sys/class/net/bk*; do
+            [ -e "$t/tun_flags" ] || continue
+            echo "$t owner $(cat "$t/owner")"
+            [ "$(cat "$t/owner")" = "$(id -u)" ]
+          done
+          # name resolution is the daemon's, served on the helper's socket; reaching the other VM is the bridge
+          bin/bunk exec vm1 getent hosts vm2.bunk.internal | tee "$RUNNER_TEMP/dns.txt"
+          grep -q '^10\.88\.0\.' "$RUNNER_TEMP/dns.txt"
+          bin/bunk exec vm1 timeout 10 bash -c 'echo > /dev/tcp/vm2.bunk.internal/22' && echo "vm1 reaches vm2 on port 22"
+          bin/bunk exec vm2 timeout 10 bash -c 'echo > /dev/tcp/vm1.bunk.internal/22' && echo "vm2 reaches vm1 on port 22"
+          # out through the helper's NAT, and DNS forwarded to the host's resolvers
+          bin/bunk exec vm1 getent hosts example.com
+          bin/bunk exec vm1 timeout 20 bash -c 'exec 3<>/dev/tcp/example.com/80; printf "HEAD / HTTP/1.0\r\nHost: example.com\r\n\r\n" >&3; head -1 <&3' | tee "$RUNNER_TEMP/http.txt"
+          grep -q '^HTTP/1' "$RUNNER_TEMP/http.txt"
+          bin/bunk stop vm1
+          bin/bunk stop vm2
+          # a VM that stops gives its tap back (through the helper: the daemon cannot remove a device)
+          sleep 5
+          for t in /sys/class/net/bk*; do
+            if [ -e "$t/tun_flags" ]; then echo "a tap is left: $t"; exit 1; fi
+          done
+      - name: What was said
+        if: always()
+        run: |
+          echo "--- helper"; tail -40 "$RUNNER_TEMP/netd.log" || true
+          echo "--- daemon"; tail -60 "$RUNNER_TEMP/bunkd.log" || true
+          bin/bunk logs vm1 2>&1 | tail -30 || true
+          sudo nft list table ip bunk || true
+
   podman:
     name: a container on rootless Podman 6.2 through a user's daemon
     runs-on: ubuntu-24.04
