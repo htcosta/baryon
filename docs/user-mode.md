@@ -27,7 +27,7 @@ in the same process. Splitting it is the honest shape.
 |---|---|
 | bridge for a nat network, its gateway address, up | **netd**, for a network named in a root-owned file |
 | nftables `ip baryon` table: masquerade, isolation | **netd**, from the same file; the user can only ask for the network to be opened |
-| firewalld / ufw: let the bridge through | **netd**, for the bridges of that file only |
+| quarkos firewall: let DHCP, DNS and ping in from the bridge | **netd**, for the bridges of that file only |
 | tap device for a VM's NIC | **netd** creates it, owned by the caller; QEMU (the user) opens it |
 | veth into a container's network namespace | **netd**, after checking the namespace is the caller's |
 | DHCP on the bridge (UDP 67, bound to the device), DNS on the gateway address (53) | **netd opens the sockets and hands them over** (`SCM_RIGHTS`); the daemon serves them, IPAM stays in the daemon |
@@ -55,7 +55,7 @@ in the same process. Splitting it is the honest shape.
 ## The helper: `baryon-netd`
 
 One more subcommand of the same binary (`bn netd`), run by systemd as root from a socket unit (`baryon-netd.socket`, activated on
-demand). It does not exit when idle: the firewall allowance and the forwarding it keeps must outlast the last request, since guests
+demand). It does not exit when idle: what its callers have taken, and the forwarding, must outlast the last request, since guests
 may outlive the daemon that asked. After a restart it makes the bridges and rules again before it answers, and a daemon takes its
 networks back by showing the DHCP socket it was given, so that nobody else can take them in between. It listens on `/run/baryon/netd.sock`, mode 0666: **who may do what is not the file mode, it is the check of
 `SO_PEERCRED` against the policy file**, as the API guard of the daemon does today.
@@ -106,8 +106,7 @@ namespace itself, not on a pid that can be reused:
 
 ### What the privileged side needs, honestly
 `CAP_NET_ADMIN` (bridges, taps, veth, nftables), `CAP_NET_BIND_SERVICE` (53 and 67), **`CAP_SYS_ADMIN`** (`setns`, to configure the
-inside of the container's namespace), `CAP_SYS_PTRACE` (to open that namespace, the process being another user's) and `CAP_NET_RAW`
-(for a ufw on the legacy iptables). `CAP_SYS_ADMIN` is a broad capability; it is accepted because the process is small, has a fixed
+inside of the container's namespace) and `CAP_SYS_PTRACE` (to open that namespace, the process being another user's). `CAP_SYS_ADMIN` is a broad capability; it is accepted because the process is small, has a fixed
 vocabulary, decodes strictly, and runs with `NoNewPrivileges`, a system-call filter, `ProtectSystem=strict`, a private `/tmp`, and only
 the capabilities above (`packaging/baryon-netd.service`). (Moving the veth end into the namespace needs only `CAP_NET_ADMIN`; configuring its inside is what needs
 `setns`. A variant that avoids it, a pre-configured pair, is not obvious and is left for later.)
@@ -166,9 +165,8 @@ Run in CI (`privileged.yml`, `podman.yml`, `usermode.yml`), on a real kernel and
   daemon's forwarding DNS; their taps are the user's, and are gone when the VMs stop.
 
 Found on the way, and worth knowing:
-- a host whose forward policy is DROP (**Docker** sets it, so the GitHub runners have it) drops what the guests send out, as `design.md` says
-  of the firewalls baryon does not manage. `firewall: auto` in the policy lets the bridges through firewalld and ufw; for anything else the
-  administrator allows the bridge. The CI job does it by hand and prints the policy first.
+- a host whose forward policy is DROP (**Docker** sets it, so the GitHub runners have it) drops what the guests send out. quarkos has no
+  Docker and does not filter what is forwarded, so baryon leaves it alone; the CI job allows the bridge by hand and prints the policy first.
 - the client names devices by its **effective** uid, which is what `SO_PEERCRED` reports; the first version used the real one and the unit
   tests passed only where the test process happened to be uid 1000.
 - users and groups in the policy are looked up in `/etc/passwd` and `/etc/group` (the binary is static, without NSS): somebody from

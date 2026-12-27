@@ -50,7 +50,8 @@ Or take a release tarball (a static binary, the installer and the unit) from the
 
 ## Requirements
 
-Linux, `qemu-system-x86_64` and `qemu-img`. `/dev/kvm` makes guests fast (without it they run under TCG, slowly). UEFI VMs need
+**[quarkos](https://github.com/htcosta/quarkos) is the only supported host.** Other Linux distributions may work, but they are
+not tested, and their firewalls are not opened for the guests. baryon needs `qemu-system-x86_64` and `qemu-img`. `/dev/kvm` makes guests fast (without it they run under TCG, slowly). UEFI VMs need
 OVMF, containers need Podman, and networking needs root (or the right capabilities). `bn doctor` checks all
 of it. The full list is in [docs/host-testing.md](docs/host-testing.md).
 

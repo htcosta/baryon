@@ -3,206 +3,148 @@ package firewall
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 )
 
-// fakeHost answers commands from a table and records every one, in order.
-type fakeHost struct {
-	mu    sync.Mutex
-	calls []string
-	reply func(cmd string) (string, error)
+// host is a quarkos root in a directory, with an nft that records what it is asked.
+type host struct {
+	Firewall
+	calls   []string
+	stopped bool   // the firewall is not running
+	live    string // what the input chain lists
+	refuse  string // the arguments of the nft command that fails
 }
 
-func (h *fakeHost) run(_ context.Context, name string, args ...string) (string, error) {
-	cmd := name + " " + strings.Join(args, " ")
-	h.mu.Lock()
-	h.calls = append(h.calls, cmd)
-	h.mu.Unlock()
-	return h.reply(cmd)
-}
-
-func (h *fakeHost) did(prefix string) int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	n := 0
-	for _, c := range h.calls {
-		if strings.HasPrefix(c, prefix) {
-			n++
+func newHost(t *testing.T) *host {
+	t.Helper()
+	h := &host{}
+	h.Root = t.TempDir()
+	h.Run = func(_ context.Context, name string, args ...string) (string, error) {
+		cmd := strings.Join(append([]string{name}, args...), " ")
+		cmd = strings.ReplaceAll(cmd, h.Root, "")
+		h.calls = append(h.calls, cmd)
+		if cmd == h.refuse {
+			return "syntax error", errors.New("exit status 1")
 		}
-	}
-	return n
-}
-
-var errNo = errors.New("exit status 1")
-
-func TestNothingActiveMeansNothingIsDone(t *testing.T) {
-	h := &fakeHost{reply: func(string) (string, error) { return "", errors.New("not found") }}
-	f := &Firewall{Run: h.run}
-	changed, err := f.Open(context.Background(), "baryon0")
-	if err != nil || len(changed) != 0 {
-		t.Fatalf("%v, %v", changed, err)
-	}
-	for _, c := range h.calls {
-		if strings.Contains(c, "change-interface") || strings.Contains(c, "allow") || strings.Contains(c, "-I ") {
-			t.Errorf("changed a firewall that is not active: %s", c)
-		}
-	}
-}
-
-func TestFirewalldGetsTheBridgeInTheTrustedZoneOnceAndNotPermanently(t *testing.T) {
-	inZone := false
-	h := &fakeHost{reply: func(cmd string) (string, error) {
-		switch cmd {
-		case "firewall-cmd --state":
-			return "running\n", nil
-		case "firewall-cmd --zone=trusted --query-interface=baryon0":
-			if inZone {
-				return "yes\n", nil
+		if args[0] == "list" {
+			if h.stopped {
+				return "No such file or directory", errors.New("exit status 1")
 			}
-			return "no\n", errNo
-		case "firewall-cmd --zone=trusted --change-interface=baryon0":
-			inZone = true
-			return "success\n", nil
+			return h.live, nil
 		}
-		return "", errNo
-	}}
-	f := &Firewall{Run: h.run, Logf: t.Logf}
-	changed, err := f.Open(context.Background(), "baryon0")
-	if err != nil || len(changed) != 1 || changed[0] != Firewalld {
-		t.Fatalf("%v, %v", changed, err)
+		return "", nil
 	}
-	if changed, _ := f.Open(context.Background(), "baryon0"); len(changed) != 0 {
-		t.Errorf("a second Open changed %v", changed)
+	if err := os.MkdirAll(filepath.Join(h.Root, "etc/nftables"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if h.did("firewall-cmd --permanent") != 0 || strings.Contains(strings.Join(h.calls, "\n"), "--permanent") {
-		t.Error("a permanent change was made: the bridge only exists while the daemon runs")
+	if err := os.WriteFile(h.Root+Base, []byte("table inet quarkos {}\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	f.Close(context.Background(), "baryon0")
-	if h.did("firewall-cmd --zone=trusted --remove-interface=baryon0") != 1 {
-		t.Errorf("Close did not undo it: %v", h.calls)
+	return h
+}
+
+func (h *host) set(t *testing.T, bridges ...string) bool {
+	t.Helper()
+	changed, err := h.Set(context.Background(), bridges)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return changed
+}
+
+func (h *host) file() string {
+	b, _ := os.ReadFile(h.Root + File)
+	return string(b)
+}
+
+const list, check, load = "nft list chain inet quarkos input", "nft -c -f " + Main, "nft -f " + Main
+
+func TestRulesOpenOnlyDHCPDNSAndPingForTheBridges(t *testing.T) {
+	got := Render([]string{"baryon1", "baryon0", "baryon1"})
+	const set = `iifname { "baryon0", "baryon1" } `
+	for _, want := range []string{set + "udp dport { 53, 67 }", set + "tcp dport 53", set + "icmp type echo-request"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
+	}
+	if n := strings.Count(got, "accept"); n != 3 {
+		t.Errorf("%d rules that accept:\n%s", n, got)
+	}
+	if Render(nil) != "" {
+		t.Error("rules without bridges")
 	}
 }
 
-func TestUFWGetsAnInAndARouteRuleUnlessThereIsOneAlready(t *testing.T) {
-	status := "Status: active\n"
-	h := &fakeHost{reply: func(cmd string) (string, error) {
-		switch {
-		case cmd == "ufw status":
-			return status, nil
-		case strings.HasPrefix(cmd, "ufw allow in on baryon0"), strings.HasPrefix(cmd, "ufw route allow in on baryon0"):
-			status += "Anywhere on baryon0             ALLOW       Anywhere\n"
-			return "Rule added\n", nil
-		}
-		return "", errNo
-	}}
-	f := &Firewall{Run: h.run}
-	changed, err := f.Open(context.Background(), "baryon0")
-	if err != nil || len(changed) != 1 || changed[0] != UFW {
-		t.Fatalf("%v, %v", changed, err)
+func TestSetWritesChecksAndLoadsThenDoesNothingWhenNothingChanged(t *testing.T) {
+	h := newHost(t)
+	if !h.set(t, "baryon0") || h.file() != Render([]string{"baryon0"}) {
+		t.Fatalf("file %q", h.file())
 	}
-	if h.did("ufw allow in on baryon0 comment baryon") != 1 || h.did("ufw route allow in on baryon0 comment baryon") != 1 {
-		t.Errorf("calls: %v", h.calls)
+	if !slices.Equal(h.calls, []string{list, check, load}) {
+		t.Fatalf("calls %q", h.calls)
 	}
-	before := len(h.calls)
-	f.Open(context.Background(), "baryon0")
-	for _, c := range h.calls[before:] {
-		if strings.Contains(c, "allow") {
-			t.Errorf("a rule that exists was added again: %s", c)
-		}
+	if st, err := os.Stat(h.Root + File); err != nil || st.Mode().Perm() != 0o644 {
+		t.Errorf("mode %v %v", st, err)
 	}
-	f.Close(context.Background(), "baryon0")
-	if h.did("ufw delete") != 0 {
-		t.Error("ufw rules are the admin's to remove")
+
+	h.calls, h.live = nil, `iifname "baryon0" udp dport 53 accept comment "baryon: DHCP and DNS for guests"`
+	if h.set(t, "baryon0") || !slices.Equal(h.calls, []string{list}) {
+		t.Fatalf("calls %q", h.calls)
+	}
+	// The file is there but the running firewall does not have it (a load that failed): load it.
+	h.calls, h.live = nil, ""
+	if !h.set(t, "baryon0") || !slices.Equal(h.calls, []string{list, check, load}) {
+		t.Fatalf("calls %q", h.calls)
 	}
 }
 
-func TestAFailureIsReportedButTheOtherFirewallsAreStillDone(t *testing.T) {
-	h := &fakeHost{reply: func(cmd string) (string, error) {
-		switch {
-		case cmd == "firewall-cmd --state":
-			return "running\n", nil
-		case strings.Contains(cmd, "query-interface"):
-			return "no\n", errNo
-		case strings.Contains(cmd, "change-interface"):
-			return "Error: COMMAND_FAILED", errors.New("exit status 252")
-		case cmd == "ufw status":
-			return "Status: active\n", nil
-		case strings.HasPrefix(cmd, "ufw "):
-			return "", nil
-		}
-		return "", errNo
-	}}
-	f := &Firewall{Run: h.run}
-	changed, err := f.Open(context.Background(), "baryon0")
-	if err == nil || !strings.Contains(err.Error(), "trusted zone") {
-		t.Fatalf("err = %v", err)
+func TestSetWithoutBridgesRemovesTheRules(t *testing.T) {
+	h := newHost(t)
+	h.set(t, "baryon0")
+	h.calls = nil
+	if !h.set(t) || h.file() != "" || !slices.Equal(h.calls, []string{list, check, load}) {
+		t.Fatalf("file %q, calls %q", h.file(), h.calls)
 	}
-	if len(changed) != 1 || changed[0] != UFW {
-		t.Errorf("the working backend was skipped: %v", changed)
+	h.calls = nil
+	if h.set(t) || !slices.Equal(h.calls, []string{list}) {
+		t.Fatalf("calls %q", h.calls)
 	}
 }
 
-func TestKeepPutsBackWhatAReloadForgotAndStopsWithItsContext(t *testing.T) {
-	var mu sync.Mutex
-	inZone := true
-	h := &fakeHost{reply: func(cmd string) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		switch cmd {
-		case "firewall-cmd --state":
-			return "running\n", nil
-		case "firewall-cmd --zone=trusted --query-interface=baryon0":
-			if inZone {
-				return "yes\n", nil
-			}
-			return "no\n", errNo
-		case "firewall-cmd --zone=trusted --change-interface=baryon0":
-			inZone = true
-			return "success\n", nil
-		}
-		return "", errNo
-	}}
-	f := &Firewall{Run: h.run}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { f.Keep(ctx, func() []string { return []string{"baryon0"} }, 20*time.Millisecond); close(done) }()
-	time.Sleep(60 * time.Millisecond)
-	mu.Lock()
-	inZone = false // firewall-cmd --reload
-	mu.Unlock()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		mu.Lock()
-		ok := inZone
-		mu.Unlock()
-		if ok {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	mu.Lock()
-	restored := inZone
-	mu.Unlock()
-	if !restored {
-		t.Error("the zone binding was not put back after a reload")
-	}
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Keep ignored its context")
+func TestAStoppedFirewallIsNotStarted(t *testing.T) {
+	h := newHost(t)
+	h.stopped = true
+	if !h.set(t, "baryon0") || h.file() == "" || !slices.Equal(h.calls, []string{list}) {
+		t.Fatalf("file %q, calls %q", h.file(), h.calls)
 	}
 }
 
-// ufw and firewall-cmd answer in the language of the host; the daemon reads "Status: active", so it asks in C.
-func TestCommandsAreRunInTheCLocaleWhateverTheHostSpeaks(t *testing.T) {
-	t.Setenv("LC_ALL", "nl_NL.UTF-8")
-	t.Setenv("LANGUAGE", "nl")
-	out, err := SysRunner(context.Background(), "sh", "-c", `printf '%s %s' "$LC_ALL" "$LANGUAGE"`)
-	if err != nil || out != "C C" {
-		t.Errorf("the command saw LC_ALL and LANGUAGE %q (%v), want \"C C\"", out, err)
+func TestARefusedRulesetIsPutBackAsItWas(t *testing.T) {
+	for _, refuse := range []string{check, load} {
+		h := newHost(t)
+		h.set(t, "baryon0")
+		before := h.file()
+		h.refuse = refuse
+		_, err := h.Set(context.Background(), []string{"baryon0", "baryon1"})
+		if err == nil || !strings.Contains(err.Error(), "syntax error") || h.file() != before {
+			t.Errorf("%s refused: %v, file %q", refuse, err, h.file())
+		}
+		if left, _ := os.ReadDir(filepath.Dir(h.Root + File)); len(left) != 1 {
+			t.Errorf("%s refused: left %v", refuse, left)
+		}
+	}
+}
+
+func TestAHostWithoutTheQuarkosFirewallIsLeftAlone(t *testing.T) {
+	h := newHost(t)
+	if err := os.Remove(h.Root + Base); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Set(context.Background(), []string{"baryon0"}); !errors.Is(err, ErrNotQuarkos) || h.file() != "" || h.calls != nil {
+		t.Fatalf("%v, file %q, calls %q", err, h.file(), h.calls)
 	}
 }

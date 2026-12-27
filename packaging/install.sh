@@ -150,6 +150,12 @@ if [ "$uninstall" = 1 ]; then
 	fi
 	was_user_mode=0
 	[ -f "$netdunit" ] && was_user_mode=1
+	if [ -f "$dest/etc/nftables/user.d/baryon.nft" ]; then
+		rm -f "$dest/etc/nftables/user.d/baryon.nft"
+		if systemd && nft list table inet quarkos >/dev/null 2>&1; then
+			nft -f /etc/sysconfig/nftables.conf || echo "could not reload the firewall: systemctl reload nftables"
+		fi
+	fi
 	# The binary is where the unit says it is, or where a fresh install would have put it.
 	rm -f "$unit" "$profile" "$dest${installed_bindir:-$bindir}/bn"
 	if [ "$was_user_mode" = 1 ]; then
@@ -237,6 +243,13 @@ put_unit() {
 	chmod 0644 "$2.new"
 	mv "$2.new" "$2"
 }
+
+# baryon's firewall rules are one file of quarkos's; the helper's sandbox may write that directory and nothing else of /etc.
+if [ -f "$dest/etc/nftables/quarkos.nft" ]; then
+	install -d -m 0755 "$dest/etc/nftables/user.d"
+elif [ -z "$dest" ]; then
+	echo "this is not quarkos, the only system baryon supports: if a firewall runs here, let DHCP and DNS in from baryon's bridges yourself"
+fi
 
 if [ "$user_mode" = 0 ]; then
 	if [ ! -e "$confdir/config.yaml" ]; then

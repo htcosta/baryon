@@ -25,7 +25,7 @@ qemu:
 podman:
   socket: ""            # Podman's API socket, unix:///path. Empty: /run/podman/podman.sock for root, $XDG_RUNTIME_DIR/podman/podman.sock for a user
 
-firewall: auto           # auto: trust the baryon bridges in firewalld and ufw when they are active; off: do it yourself
+firewall: auto           # auto: open DHCP, DNS and ping for the guests in the quarkos firewall; off: do it yourself
 
 networks:
   default:

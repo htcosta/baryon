@@ -236,8 +236,8 @@ func (SysHost) SetNAT(rules []NATRule) error {
 	for _, r := range rules {
 		c.AddRule(&nftables.Rule{Table: table, Chain: post, Exprs: masqueradeExprs(r)})
 	}
-	// Isolation is made of drops, which are final wherever they are: a firewall that trusts the bridge (firewalld's
-	// trusted zone, ufw's allow) cannot undo them, and they come before the others'.
+	// Isolation is made of drops, which are final wherever they are: an accept in another table
+	// (a rule of quarkos's firewall) cannot undo them, and they come before the others'.
 	if in, fwd := isolationRules(rules); len(in)+len(fwd) > 0 {
 		first := nftables.ChainPriorityRef(-10)
 		input := c.AddChain(&nftables.Chain{Name: "input", Table: table, Type: nftables.ChainTypeFilter, Hooknum: nftables.ChainHookInput, Priority: first})
