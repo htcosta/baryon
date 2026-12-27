@@ -1,4 +1,4 @@
-# bunk's container code against a real Podman, the version quarkos ships (6.2), rootful and rootless. The fake the other tests use
+# baryon's container code against a real Podman, the version quarkos ships (6.2), rootful and rootless. The fake the other tests use
 # says what the source of Podman says; this is where that meets Podman itself. The official image runs Podman's API service, and the
 # tests (the build tag `integration`, internal/podman/integration_test.go) talk to it through a socket.
 name: podman
@@ -56,15 +56,15 @@ jobs:
           [ "$MODE" = rootful ] && user="--user root"
           # The image's containers.conf is made for running inside a container and turns cgroups off, where no limit can be set or
           # changed (crun: "cannot set limits without cgroups"). Rootful gets them back; a rootless user has no delegated cgroup in
-          # a container, so there the live update of limits is left out of the test (BUNK_ITEST_NO_CGROUPS) and stays a thing to try
+          # a container, so there the live update of limits is left out of the test (BARYON_ITEST_NO_CGROUPS) and stays a thing to try
           # on a real desktop (docs/host-testing.md).
           cgroups=
           if [ "$MODE" = rootful ]; then
             printf '[containers]\ncgroups = "enabled"\n' > "$RUNNER_TEMP/itest-containers.conf"
             cgroups="-e CONTAINERS_CONF_OVERRIDE=/etc/itest-containers.conf -v $RUNNER_TEMP/itest-containers.conf:/etc/itest-containers.conf:ro"
           else
-            echo "BUNK_ITEST_NO_CGROUPS=1" >> "$GITHUB_ENV"
-            echo "BUNK_ITEST_ROOTLESS=1" >> "$GITHUB_ENV"
+            echo "BARYON_ITEST_NO_CGROUPS=1" >> "$GITHUB_ENV"
+            echo "BARYON_ITEST_ROOTLESS=1" >> "$GITHUB_ENV"
             # Ubuntu 24.04 lets AppArmor refuse the user namespace a rootless Podman starts in ("failed to reexec: Permission denied");
             # only this runner is changed, for this job.
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -78,7 +78,7 @@ jobs:
           docker exec podman podman version
       - name: The tests
         env:
-          BUNK_PODMAN_SOCKET: unix://${{ runner.temp }}/psock/podman.sock
+          BARYON_PODMAN_SOCKET: unix://${{ runner.temp }}/psock/podman.sock
           TMPDIR: ${{ runner.temp }}/tmp
         run: mise exec -- go test -tags integration -count=1 -v -run 'TestRealPodman(Pull|Logs|Exec)' ./internal/podman
       - name: A container of Podman linked to a bridge by root
@@ -88,18 +88,18 @@ jobs:
         run: |
           CGO_ENABLED=0 mise exec -- go test -c -tags integration -o "$RUNNER_TEMP/podman.test" ./internal/podman
           docker cp "$RUNNER_TEMP/podman.test" podman:/tmp/podman.test
-          docker exec --user root -e BUNK_PODMAN_SOCKET=unix:///run/psock/podman.sock -e BUNK_ITEST_SHARED_PIDNS=1 \
-            -e BUNK_ITEST_ROOTLESS="${BUNK_ITEST_ROOTLESS:-}" -e TMPDIR=/tmp \
+          docker exec --user root -e BARYON_PODMAN_SOCKET=unix:///run/psock/podman.sock -e BARYON_ITEST_SHARED_PIDNS=1 \
+            -e BARYON_ITEST_ROOTLESS="${BARYON_ITEST_ROOTLESS:-}" -e TMPDIR=/tmp \
             podman /tmp/podman.test -test.count=1 -test.v -test.run TestRealPodmanContainerLink
       - name: The network helper links a container for its owner only
         # the helper runs in the test, as root, next to Podman, with callers that are other users: a rootless container is its user's to
-        # put on a bunk network, a root's is nobody's, and nobody else's is refused
+        # put on a baryon network, a root's is nobody's, and nobody else's is refused
         run: |
           sudo modprobe nf_tables || true
           CGO_ENABLED=0 mise exec -- go test -c -tags integration -o "$RUNNER_TEMP/netd.test" ./internal/netd
           docker cp "$RUNNER_TEMP/netd.test" podman:/tmp/netd.test
-          docker exec --user root -e BUNK_PODMAN_SOCKET=unix:///run/psock/podman.sock -e BUNK_ITEST_SHARED_PIDNS=1 \
-            -e BUNK_ITEST_ROOTLESS="${BUNK_ITEST_ROOTLESS:-}" -e TMPDIR=/tmp \
+          docker exec --user root -e BARYON_PODMAN_SOCKET=unix:///run/psock/podman.sock -e BARYON_ITEST_SHARED_PIDNS=1 \
+            -e BARYON_ITEST_ROOTLESS="${BARYON_ITEST_ROOTLESS:-}" -e TMPDIR=/tmp \
             podman /tmp/netd.test -test.count=1 -test.v -test.run TestRealPodmanContainerIsLinkedForItsOwnerOnly
       - name: What Podman said
         if: always()

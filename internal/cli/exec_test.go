@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// execRun runs `bunk exec` against the fake daemon and returns what it printed and how it ended.
+// execRun runs `bn exec` against the fake daemon and returns what it printed and how it ended.
 func execRun(t *testing.T, sock string, stdin io.Reader, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	if stdin == nil {
@@ -65,7 +65,7 @@ func TestExecPrintsOutputAndPassesStatusOn(t *testing.T) {
 func TestExecFlagsAfterTheNameBelongToTheCommand(t *testing.T) {
 	sock, _ := daemon(t)
 	launchAgent(t, sock, "web1")
-	// Without this, -n would be taken by bunk (and fail as an unknown flag).
+	// Without this, -n would be taken by baryon (and fail as an unknown flag).
 	out, _, err := execRun(t, sock, nil, "web1", "echo", "-n", "x")
 	if err != nil || out != "x" {
 		t.Fatalf("got %q %v", out, err)
@@ -144,7 +144,7 @@ func TestExecForwardsSignalsToTheCommand(t *testing.T) {
 		done <- err
 	}()
 	time.Sleep(1500 * time.Millisecond)
-	syscall.Kill(os.Getpid(), syscall.SIGTERM) // sent to bunk, which passes it on
+	syscall.Kill(os.Getpid(), syscall.SIGTERM) // sent to baryon, which passes it on
 	select {
 	case err := <-done:
 		if exitCode(err) != 9 || !strings.Contains(out, "got-term") {
@@ -199,7 +199,7 @@ func TestExecOnARealTerminal(t *testing.T) {
 	master.Write([]byte("stty size\n"))
 	readUntil("41 123")
 
-	// Ctrl-C is a key for the guest, not a signal for bunk: it interrupts the guest's foreground command.
+	// Ctrl-C is a key for the guest, not a signal for baryon: it interrupts the guest's foreground command.
 	master.Write([]byte("sleep 60\n"))
 	time.Sleep(500 * time.Millisecond)
 	master.Write([]byte{0x03})

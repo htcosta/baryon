@@ -1,4 +1,4 @@
-// Package fsutil holds small filesystem helpers shared across bunk.
+// Package fsutil holds small filesystem helpers shared across baryon.
 package fsutil
 
 import (

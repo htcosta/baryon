@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // fakeSystem is the host: it remembers what the helper asked it to make, and answers for the namespaces it was given.
@@ -227,7 +227,7 @@ type harness struct {
 
 func start(t *testing.T, policy string) *harness {
 	t.Helper()
-	dir, err := os.MkdirTemp("/dev/shm", "bknd")
+	dir, err := os.MkdirTemp("/dev/shm", "bnnd")
 	if err != nil {
 		dir = t.TempDir()
 	}
@@ -316,13 +316,13 @@ func call(c *Client, r Request) error { _, _, err := c.call(r); return err }
 
 func TestSetupMakesTheBridgesAndTheNATOfThePolicy(t *testing.T) {
 	h := start(t, goodPolicy)
-	if got := h.sys.bridge("bunk0"); got.String() != "10.10.0.1/24" {
-		t.Errorf("bridge bunk0 has %v", got)
+	if got := h.sys.bridge("baryon0"); got.String() != "10.10.0.1/24" {
+		t.Errorf("bridge baryon0 has %v", got)
 	}
-	if nat := h.sys.natRules(); len(nat) != 1 || nat[0].Bridge != "bunk0" || !nat[0].Isolated || nat[0].Subnet.String() != "10.10.0.0/24" {
+	if nat := h.sys.natRules(); len(nat) != 1 || nat[0].Bridge != "baryon0" || !nat[0].Isolated || nat[0].Subnet.String() != "10.10.0.0/24" {
 		t.Errorf("nat rules: %+v (a bridged network has none)", nat)
 	}
-	if got := h.srv.Bridges(); len(got) != 1 || got[0] != "bunk0" {
+	if got := h.srv.Bridges(); len(got) != 1 || got[0] != "baryon0" {
 		t.Errorf("bridges for the firewall: %v", got)
 	}
 }
@@ -330,7 +330,7 @@ func TestSetupMakesTheBridgesAndTheNATOfThePolicy(t *testing.T) {
 func TestANetworkThatCannotBeMadeIsDownWithItsReason(t *testing.T) {
 	p, _ := ParsePolicy([]byte(goodPolicy))
 	sys := newFake()
-	sys.failBridge("bunk0")
+	sys.failBridge("baryon0")
 	srv := &Server{Policy: p, Sys: sys, Accounts: accounts}
 	srv.Setup()
 	r := srv.networks(&session{cred: Cred{UID: alice, GID: alice}})
@@ -405,7 +405,7 @@ func TestATapIsTheCallersOwnAndNamedByTheHelper(t *testing.T) {
 	host := a.Host()
 	logical := network.TapName("default", "web1")
 
-	if err := host.EnsureTap(logical, "bunk0"); err != nil {
+	if err := host.EnsureTap(logical, "baryon0"); err != nil {
 		t.Fatal(err)
 	}
 	actual := host.ActualTap(logical)
@@ -423,7 +423,7 @@ func TestATapIsTheCallersOwnAndNamedByTheHelper(t *testing.T) {
 	if ActualTap(bob, logical) == actual || ActualTap(alice, logical) != actual {
 		t.Error("names must be per user and stable")
 	}
-	if err := host.EnsureTap(logical, "bunk0"); err != nil {
+	if err := host.EnsureTap(logical, "baryon0"); err != nil {
 		t.Errorf("again: %v", err)
 	}
 	if err := host.DeleteTap(logical); err != nil {
@@ -444,8 +444,8 @@ func TestTapRefusals(t *testing.T) {
 
 	for name, req := range map[string]Request{
 		"a name of the caller's choosing": {Op: OpTap, Network: "default", Name: "eth0"},
-		"a name that is too long":         {Op: OpTap, Network: "default", Name: "bk" + strings.Repeat("a", 30)},
-		"a bad name with the right look":  {Op: OpTap, Network: "default", Name: "bkZZZZZZZZZZ"},
+		"a name that is too long":         {Op: OpTap, Network: "default", Name: "bn" + strings.Repeat("a", 30)},
+		"a bad name with the right look":  {Op: OpTap, Network: "default", Name: "bnZZZZZZZZZZ"},
 	} {
 		if err := call(a, req); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
@@ -466,19 +466,19 @@ func TestTapRefusals(t *testing.T) {
 	}
 
 	// a device of that name that is not alice's: the helper does not take it over
-	h.sys.putOther(ActualTap(alice, "bk0000000000"))
-	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bk0000000000"}); !errors.Is(err, ErrDenied) {
+	h.sys.putOther(ActualTap(alice, "bn0000000000"))
+	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bn0000000000"}); !errors.Is(err, ErrDenied) {
 		t.Errorf("a device that is not a tap: %v", err)
 	}
-	other := ActualTap(alice, "bk1111111111")
+	other := ActualTap(alice, "bn1111111111")
 	h.sys.putTap(other, bob)
-	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bk1111111111"}); !errors.Is(err, ErrDenied) || h.sys.tapsNow()[other] != bob {
+	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bn1111111111"}); !errors.Is(err, ErrDenied) || h.sys.tapsNow()[other] != bob {
 		t.Errorf("a tap of another user: %v (owner now %d)", err, h.sys.tapsNow()[other])
 	}
 
 	// the limit is per user (4 in this policy: one is made, one is bob's, one is not a tap)
 	for i := 0; i < 8; i++ {
-		err := call(a, Request{Op: OpTap, Network: "default", Name: fmt.Sprintf("bk%010x", i+100)})
+		err := call(a, Request{Op: OpTap, Network: "default", Name: fmt.Sprintf("bn%010x", i+100)})
 		if i < 3 && err != nil {
 			t.Fatalf("tap %d: %v", i, err)
 		}
@@ -508,11 +508,11 @@ func TestOnlyTheOwnerRemovesATap(t *testing.T) {
 		t.Fatal("bob removed alice's tap")
 	}
 	// a device that has the name his request derives to but is not his (made by something else): not removed
-	h.sys.putTap(ActualTap(bob, "bk2222222222"), alice)
-	if err := call(b, Request{Op: OpUntap, Name: "bk2222222222"}); !errors.Is(err, ErrDenied) {
+	h.sys.putTap(ActualTap(bob, "bn2222222222"), alice)
+	if err := call(b, Request{Op: OpUntap, Name: "bn2222222222"}); !errors.Is(err, ErrDenied) {
 		t.Errorf("a tap that is not his: %v", err)
 	}
-	if _, ok := h.sys.tapOwner(ActualTap(bob, "bk2222222222")); !ok {
+	if _, ok := h.sys.tapOwner(ActualTap(bob, "bn2222222222")); !ok {
 		t.Error("a tap that was not bob's was removed")
 	}
 	// even by its real name, which is not a name he may use
@@ -548,7 +548,7 @@ func TestALinkNeedsAContainerOfTheCaller(t *testing.T) {
 		t.Fatalf("her own container: %v", err)
 	}
 	l := h.sys.link(ActualLink(alice, name))
-	if l.Bridge != "bunk0" || l.Addr.String() != "10.10.0.5/24" || l.Gateway.String() != "10.10.0.1" || l.IfName != "eth0" || l.NetnsFd <= 0 || l.HostIf == name {
+	if l.Bridge != "baryon0" || l.Addr.String() != "10.10.0.5/24" || l.Gateway.String() != "10.10.0.1" || l.IfName != "eth0" || l.NetnsFd <= 0 || l.HostIf == name {
 		t.Errorf("the link: %+v", l)
 	}
 	if err := call(a, linkReq(name, 100, "10.10.0.5/24")); err != nil {
@@ -655,7 +655,7 @@ func TestNetworksRunsOnTheHelper(t *testing.T) {
 	_ = nets
 	dir := t.TempDir()
 	n := network.New(network.Config{
-		Networks:   map[string]config.Network{"default": {Mode: "nat", Subnet: "10.10.0.0/24", Bridge: "bunk0"}},
+		Networks:   map[string]config.Network{"default": {Mode: "nat", Subnet: "10.10.0.0/24", Bridge: "baryon0"}},
 		Dir:        dir,
 		Host:       host,
 		ListenDHCP: host.ListenDHCP,

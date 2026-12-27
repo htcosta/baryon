@@ -10,8 +10,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // withBoot gives the seeded image a kernel and initrd, as import does.

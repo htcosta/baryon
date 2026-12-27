@@ -1,4 +1,4 @@
-// Package ui is how the bunk CLI looks: colours, glyphs, tables, progress. Every command prints through it so the
+// Package ui is how the baryon CLI looks: colours, glyphs, tables, progress. Every command prints through it so the
 // output is consistent, and so it can be plain when nobody is watching a terminal: a pipe, a file, a CI log and a
 // test all get text without escape codes, and colour never carries a meaning that the words do not.
 package ui
@@ -134,10 +134,10 @@ func (u UI) dot(unicode, ascii string) string {
 }
 
 // Error is how a failure is shown: the message, what to do about it, and the underlying cause dimmed. On a terminal
-// it leads with ✘; anywhere else with "bunk:", as it always has, so logs and scripts see no glyph.
+// it leads with ✘; anywhere else with "baryon:", as it always has, so logs and scripts see no glyph.
 func (u UI) Error(msg, hint, cause string) string {
 	var b strings.Builder
-	lead := "bunk:"
+	lead := "baryon:"
 	if u.Rich {
 		lead = u.Fail()
 	}

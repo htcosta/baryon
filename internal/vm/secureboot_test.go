@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 func withSecureFirmware(t *testing.T, e *env) qemu.Firmware {

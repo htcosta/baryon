@@ -1,4 +1,4 @@
-// Package instance defines bunk's VM and microVM resources and stores them on disk.
+// Package instance defines baryon's VM and microVM resources and stores them on disk.
 package instance
 
 import (
@@ -28,13 +28,13 @@ const (
 	FirmwareBIOS = "bios" // SeaBIOS, QEMU's default
 )
 
-// Display of a VM: how its screen is shown. Without one a VM has the serial console, `bunk exec` and ssh.
+// Display of a VM: how its screen is shown. Without one a VM has the serial console, `bn exec` and ssh.
 const (
 	DisplayWindow = "window" // QEMU's own window (GTK) in the desktop session of the user who made the VM, run as that user
 )
 
 // NetworkPodman is the container network that is Podman's own default: how a container is
-// connected until bunk networks can be joined by containers.
+// connected until baryon networks can be joined by containers.
 const NetworkPodman = "podman"
 
 // Clone says how a disk is made from its golden image.
@@ -71,7 +71,7 @@ type Spec struct {
 	MaxMemory Size  `yaml:"max_memory,omitempty" json:"max_memory,omitempty"`
 	Clone     Clone `yaml:"clone,omitempty" json:"clone,omitempty"`
 
-	// Network is the bunk network the NIC joins, or "user" for QEMU's built-in networking
+	// Network is the baryon network the NIC joins, or "user" for QEMU's built-in networking
 	// (no setup, but instances cannot reach each other). Empty is filled in when the instance
 	// is created; instances stored without one use "user", which is what they were started with.
 	Network string `yaml:"network,omitempty" json:"network,omitempty"`
@@ -86,10 +86,10 @@ type Spec struct {
 	// have no login until it provides one, so most instances want at least ssh_keys.
 	CloudInit *CloudInit `yaml:"cloud_init,omitempty" json:"cloud_init,omitempty"`
 
-	// Agent gives the guest the bunk agent, which is what `bunk exec` talks to: the instance gets a
+	// Agent gives the guest the baryon agent, which is what `bn exec` talks to: the instance gets a
 	// virtio-vsock device (the host needs the vhost_vsock module) and a first-boot script, run by
 	// cloud-init, installs the agent as a systemd service. It therefore needs a guest with
-	// cloud-init and systemd; other guests can run `bunk agent` themselves.
+	// cloud-init and systemd; other guests can run `bn agent` themselves.
 	Agent bool `yaml:"agent,omitempty" json:"agent,omitempty"`
 
 	// Display gives a VM a screen: "window" opens QEMU's own window in the desktop session of the user who created it, and QEMU
@@ -105,7 +105,7 @@ type Spec struct {
 	// SecureBoot makes the VM boot with UEFI Secure Boot enforced, Microsoft's keys enrolled: signed bootloaders and
 	// kernels only (Debian, Ubuntu, Fedora, AlmaLinux and Windows are). Fixed at creation, like the firmware: the
 	// variable store it starts from has the keys. Needs OVMF with an SMM ("secboot") build and an enrolled template,
-	// which `bunk doctor` checks for.
+	// which `bn doctor` checks for.
 	SecureBoot bool `yaml:"secure_boot,omitempty" json:"secure_boot,omitempty"`
 	// TPM gives the VM a TPM 2.0, emulated by swtpm, whose state is kept with the instance across restarts. Windows
 	// 11 needs one; Linux can seal disk keys to it. Takes effect at the next start.
@@ -113,7 +113,7 @@ type Spec struct {
 
 	// Ports publishes ports of the instance on the host: [HOSTIP:]HOSTPORT:GUESTPORT[/tcp|udp], e.g.
 	// "8080:80". The host address defaults to loopback; use 0.0.0.0 to open it to the network. For a VM
-	// on the user network QEMU does the forwarding; on a bunk network the daemon proxies the traffic to
+	// on the user network QEMU does the forwarding; on a baryon network the daemon proxies the traffic to
 	// the instance's address; for a container Podman publishes the port.
 	Ports []string `yaml:"ports,omitempty" json:"ports,omitempty"`
 
@@ -125,12 +125,12 @@ type Spec struct {
 	Volumes []string `yaml:"volumes,omitempty" json:"volumes,omitempty"`
 
 	Autostart bool `yaml:"autostart,omitempty" json:"autostart,omitempty"`
-	// Managed marks an instance that bunk apply created: only those are ever removed by apply --prune, so
+	// Managed marks an instance that bn apply created: only those are ever removed by apply --prune, so
 	// an instance made by hand with launch is never deleted because a manifest does not mention it.
 	Managed bool `yaml:"managed,omitempty" json:"managed,omitempty"`
 }
 
-// CloudInit is what the guest's cloud-init is given. bunk adds meta-data itself: a fixed
+// CloudInit is what the guest's cloud-init is given. baryon adds meta-data itself: a fixed
 // instance-id, the hostname (the instance name) and the ssh keys.
 type CloudInit struct {
 	UserData      string   `yaml:"user_data,omitempty" json:"user_data,omitempty"`           // a #cloud-config document or a script, used as is
@@ -141,14 +141,14 @@ type CloudInit struct {
 // MaxCloudInitData bounds each cloud-init document; the seed is a small volume read at boot.
 const MaxCloudInitData = 256 << 10
 
-// Instance is a Spec plus what bunk decided or learned while creating and running it.
+// Instance is a Spec plus what baryon decided or learned while creating and running it.
 type Instance struct {
 	Spec        `yaml:",inline"`
 	MAC         string    `yaml:"mac" json:"mac"`
 	ImageTag    string    `yaml:"image_tag,omitempty" json:"image_tag,omitempty"` // which version of the golden image was used
 	CreatedAt   time.Time `yaml:"created_at" json:"created_at"`
 	ISOAttached bool      `yaml:"iso_attached,omitempty" json:"iso_attached,omitempty"` // cleared once the install has finished
-	// Media is an ISO the user put in the drive with `bunk iso attach`, in the drive at every start until
+	// Media is an ISO the user put in the drive with `bn iso attach`, in the drive at every start until
 	// ejected. It is not booted from first (the install ISO is); it is for drivers, rescue disks and the like.
 	Media string `yaml:"media,omitempty" json:"media,omitempty"`
 	// OwnerUID and OwnerGID are who made a VM with a window: the QEMU of that VM runs as them. Set by the daemon from who is on the
@@ -333,7 +333,7 @@ func (s Spec) validateContainer() []error {
 		add("memory must be at least 6MiB (or left out for no limit), got %s", s.Memory)
 	}
 	if s.Network != NetworkPodman && (!ValidName(s.Network) || s.Network == "user") {
-		add("network %q: a container uses %q, Podman's own network, or a bunk nat network by name", s.Network, NetworkPodman)
+		add("network %q: a container uses %q, Podman's own network, or a baryon nat network by name", s.Network, NetworkPodman)
 	}
 	if len(s.Command) > maxContainerArgs || len(s.Env) > maxContainerArgs {
 		add("command and env may have at most %d entries", maxContainerArgs)

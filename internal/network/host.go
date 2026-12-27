@@ -24,7 +24,7 @@ type Host interface {
 	// a link that exists (after a daemon restart, which may have made the bridge anew) it only reconnects it.
 	EnsureContainerLink(l ContainerLink) error
 	// SetNAT makes exactly these networks masqueraded and enables IPv4 forwarding. No rules
-	// removes bunk's NAT table.
+	// removes baryon's NAT table.
 	SetNAT(rules []NATRule) error
 }
 
@@ -47,10 +47,10 @@ type ContainerLink struct {
 type NATRule struct {
 	Subnet   netip.Prefix
 	Bridge   string
-	Isolated bool // also drop what its guests send to the host (except DHCP, DNS, ping) and to other bunk bridges
+	Isolated bool // also drop what its guests send to the host (except DHCP, DNS, ping) and to other baryon bridges
 }
 
-// TapNamer is implemented by a Host whose real device names are not the ones bunk asks for: the helper of docs/user-mode.md names the
+// TapNamer is implemented by a Host whose real device names are not the ones baryon asks for: the helper of docs/user-mode.md names the
 // devices of each user itself, so that one user cannot take the names of another. Networks asks for the name QEMU is to open.
 type TapNamer interface {
 	// ActualTap is the name of the device that EnsureTap makes for the logical name.
@@ -62,5 +62,5 @@ type TapNamer interface {
 // so a restarted daemon finds the tap of a running instance.
 func TapName(network, instance string) string {
 	sum := sha256.Sum256([]byte(network + "/" + instance))
-	return "bk" + hex.EncodeToString(sum[:])[:10]
+	return "bn" + hex.EncodeToString(sum[:])[:10]
 }

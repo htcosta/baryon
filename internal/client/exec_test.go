@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 func runningWithAgent(t *testing.T, c *Client, name string) {

@@ -6,13 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/ui"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/ui"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
-// describe is the readable form of `bunk info`: what the instance is, what it has and how to reach it. The raw record
-// is `bunk info -o yaml`.
+// describe is the readable form of `bn info`: what the instance is, what it has and how to reach it. The raw record
+// is `bn info -o yaml`.
 func describe(u ui.UI, i *vm.Info, now time.Time) string {
 	var b strings.Builder
 	what := string(i.Kind)
@@ -116,18 +116,18 @@ func describe(u ui.UI, i *vm.Info, now time.Time) string {
 	}
 
 	if i.Kind != instance.KindContainer {
-		access := []string{u.Cyan("bunk console " + i.Name)}
+		access := []string{u.Cyan("bn console " + i.Name)}
 		if i.State == vm.StateRunning {
 			if _, _, ok := sshAddr(i); ok {
-				access = append([]string{u.Cyan("bunk ssh " + i.Name)}, access...)
+				access = append([]string{u.Cyan("bn ssh " + i.Name)}, access...)
 			}
 			if i.Agent {
-				access = append(access, u.Cyan("bunk exec "+i.Name))
+				access = append(access, u.Cyan("bn exec "+i.Name))
 			}
 		}
 		row("Access", strings.Join(access, u.Dim("  ·  ")))
 	} else {
-		row("Access", u.Cyan("bunk exec "+i.Name+" sh")+u.Dim("  ·  ")+u.Cyan("bunk logs "+i.Name))
+		row("Access", u.Cyan("bn exec "+i.Name+" sh")+u.Dim("  ·  ")+u.Cyan("bn logs "+i.Name))
 	}
 	if i.PID != 0 {
 		row("PID", fmt.Sprint(i.PID))

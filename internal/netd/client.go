@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // Client talks to the helper over one connection, which is also the lease on the networks it has opened: when the connection ends,

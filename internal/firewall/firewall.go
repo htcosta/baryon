@@ -1,7 +1,7 @@
-// Package firewall lets a bunk bridge through the host's firewall. bunk's own nftables table only masquerades; the
+// Package firewall lets a baryon bridge through the host's firewall. baryon's own nftables table only masquerades; the
 // firewalls that workstations run (firewalld, ufw) sit in other tables, where a
 // drop is final, and they drop what a guest needs: DHCP and DNS to the host, and traffic forwarded out.
-// bunk therefore asks them to trust its bridge. It does this through their own command line tools, the supported
+// baryon therefore asks them to trust its bridge. It does this through their own command line tools, the supported
 // interface of each, and never edits their files.
 package firewall
 
@@ -110,7 +110,7 @@ func (f *Firewall) Open(ctx context.Context, bridge string) (changed []string, e
 }
 
 // Close takes back what Open added that is not permanent: the firewalld zone binding. ufw's
-// rules are the admin's to keep or remove (they were added with the comment "bunk").
+// rules are the admin's to keep or remove (they were added with the comment "baryon").
 func (f *Firewall) Close(ctx context.Context, bridge string) {
 	f.mu.Lock()
 	backends := f.added[bridge]
@@ -146,14 +146,14 @@ func (f *Firewall) openUFW(ctx context.Context, bridge string) (bool, error) {
 		return false, nil // a rule for the interface exists, whoever added it
 	}
 	for _, args := range [][]string{
-		{"allow", "in", "on", bridge, "comment", "bunk"},
-		{"route", "allow", "in", "on", bridge, "comment", "bunk"},
+		{"allow", "in", "on", bridge, "comment", "baryon"},
+		{"route", "allow", "in", "on", bridge, "comment", "baryon"},
 	} {
 		if o, err := f.run(ctx, "ufw", args...); err != nil {
 			return false, fmt.Errorf("ufw %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(o))
 		}
 	}
-	f.logf("ufw: allowed traffic in on %s and forwarded from it (rules commented \"bunk\"; they stay until you remove them)", bridge)
+	f.logf("ufw: allowed traffic in on %s and forwarded from it (rules commented \"baryon\"; they stay until you remove them)", bridge)
 	return true, nil
 }
 

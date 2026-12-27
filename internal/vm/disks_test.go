@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 func realQemuImg(t *testing.T, e *env) { t.Helper(); needQemuImg(t, e) }
@@ -59,7 +59,7 @@ func TestADiskByPathIsAttachedAsItIsAndNeverMadeOrRemoved(t *testing.T) {
 	}
 	dir, _ := e.m.store.Dir("web1")
 	if _, err := os.Stat(filepath.Join(dir, "disks")); err == nil {
-		t.Error("a directory for disks bunk made was created for a disk it did not")
+		t.Error("a directory for disks baryon made was created for a disk it did not")
 	}
 }
 
@@ -307,7 +307,7 @@ func TestDeclaredQcow2MustBeSelfContainedAndIsReadAsQcow2(t *testing.T) {
 	ctx := context.Background()
 	for name, json := range map[string]string{
 		"backing file":       `{"format":"qcow2","full-backing-filename":"/etc/shadow","backing-filename":"/etc/shadow"}`,
-		"external data file": `{"format":"qcow2","format-specific":{"type":"qcow2","data":{"data-file":"/var/lib/bunk/x"}}}`,
+		"external data file": `{"format":"qcow2","format-specific":{"type":"qcow2","data":{"data-file":"/var/lib/baryon/x"}}}`,
 	} {
 		img, log := imgDouble(t, json)
 		e.m.cfg.QEMUImg = img

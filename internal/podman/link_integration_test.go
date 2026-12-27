@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // initOwner is the real uid of a process, as the host sees it.
@@ -37,16 +37,16 @@ func initOwner(t *testing.T, pid int) int {
 }
 
 // The private segment of the user-mode design stands on this: a helper running as root puts one end of a veth pair into the network
-// namespace of a container that Podman runs (for a user, in the rootless case), the other on a bunk bridge. The container has no
+// namespace of a container that Podman runs (for a user, in the rootless case), the other on a baryon bridge. The container has no
 // network of its own (netns none), so its namespace is /proc/PID/ns/net of the init process Podman reports.
 //
-// It needs root, and a Podman in the pid namespace the test runs in (BUNK_ITEST_SHARED_PIDNS), which is why it is a test of its own:
+// It needs root, and a Podman in the pid namespace the test runs in (BARYON_ITEST_SHARED_PIDNS), which is why it is a test of its own:
 //
-//	sudo env BUNK_PODMAN_SOCKET=unix:///... BUNK_ITEST_SHARED_PIDNS=1 go test -tags integration -run TestRealPodmanContainerLink ./internal/podman
+//	sudo env BARYON_PODMAN_SOCKET=unix:///... BARYON_ITEST_SHARED_PIDNS=1 go test -tags integration -run TestRealPodmanContainerLink ./internal/podman
 //
 // In CI it is run by docker exec, as root, in the container that holds Podman (.github/workflows/podman.yml).
 func TestRealPodmanContainerLink(t *testing.T) {
-	if os.Geteuid() != 0 || os.Getenv("BUNK_ITEST_SHARED_PIDNS") == "" {
+	if os.Geteuid() != 0 || os.Getenv("BARYON_ITEST_SHARED_PIDNS") == "" {
 		t.Skip("needs root and a Podman in this pid namespace")
 	}
 	c := realClient(t)
@@ -68,7 +68,7 @@ func TestRealPodmanContainerLink(t *testing.T) {
 	}
 	owner := initOwner(t, ct.State.Pid)
 	t.Logf("the init process %d of the container belongs to uid %d", ct.State.Pid, owner)
-	if os.Getenv("BUNK_ITEST_ROOTLESS") != "" && owner == 0 {
+	if os.Getenv("BARYON_ITEST_ROOTLESS") != "" && owner == 0 {
 		t.Fatal("this is meant to be a rootless container, and its init process is root's")
 	}
 
@@ -79,11 +79,11 @@ func TestRealPodmanContainerLink(t *testing.T) {
 	}
 	h := network.SysHost{}
 	gw := netip.MustParsePrefix("10.99.0.1/24")
-	if _, err := h.EnsureBridge("bkitest0", gw); err != nil {
+	if _, err := h.EnsureBridge("bnitest0", gw); err != nil {
 		t.Fatal(err)
 	}
 	link := network.ContainerLink{
-		HostIf: "bkitestv0", Bridge: "bkitest0", PID: ct.State.Pid, IfName: "eth0", MAC: "02:00:00:00:99:01",
+		HostIf: "bnitestv0", Bridge: "bnitest0", PID: ct.State.Pid, IfName: "eth0", MAC: "02:00:00:00:99:01",
 		Addr: netip.MustParsePrefix("10.99.0.2/24"), Gateway: gw.Addr(),
 	}
 	if err := h.EnsureContainerLink(link); err != nil {

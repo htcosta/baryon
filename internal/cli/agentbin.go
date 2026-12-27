@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/htcosta/bunk/internal/fsutil"
+	"github.com/htcosta/baryon/internal/fsutil"
 )
 
 // prepareAgentBinary returns the file guests are given as their agent: a copy of the running
-// bunk executable under the storage directory. A copy, because the daemon's own file may be
+// baryon executable under the storage directory. A copy, because the daemon's own file may be
 // replaced by an upgrade while guests are being started from it, and because guests read it
 // through QEMU for as long as their first boot lasts.
 func prepareAgentBinary(storage string) (string, error) {
@@ -28,7 +28,7 @@ func prepareAgentBinary(storage string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	dst := filepath.Join(dir, "bunk")
+	dst := filepath.Join(dir, "baryon")
 	if fsutil.SameContent(self, dst) {
 		return dst, nil
 	}

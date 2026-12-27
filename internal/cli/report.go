@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // Exit statuses beyond 0 (done) and 1 (failed): scripts can tell these apart.
@@ -19,7 +19,7 @@ const (
 	exitUnreachable = 4 // the daemon cannot be reached
 )
 
-// Main runs bunk with os.Args[1:] and returns the process's exit status. It is where every error is shown: with a
+// Main runs baryon with os.Args[1:] and returns the process's exit status. It is where every error is shown: with a
 // hint for what to do about it where one is known, and a status that says what kind of failure it was.
 func Main(ctx context.Context, o Options) int {
 	root, a := build(o)
@@ -81,14 +81,14 @@ func startFailure(spec instance.Spec, err error) error {
 	var hints []string
 	if text := strings.ToLower(err.Error()); strings.Contains(text, "cannot allocate memory") || strings.Contains(text, "cannot set up guest memory") {
 		h.msg = fmt.Sprintf("%s was created but did not start: the host has no room for %s of memory", spec.Name, spec.WithDefaults().Memory)
-		hints = append(hints, fmt.Sprintf("give it less: bunk set %s --memory 1GiB   then: bunk start %s", spec.Name, spec.Name))
+		hints = append(hints, fmt.Sprintf("give it less: bn set %s --memory 1GiB   then: bn start %s", spec.Name, spec.Name))
 	} else {
 		if causeHint != "" {
 			hints = append(hints, causeHint)
 		}
-		hints = append(hints, "try again with: bunk start "+spec.Name)
+		hints = append(hints, "try again with: bn start "+spec.Name)
 	}
-	hints = append(hints, "or remove it: bunk delete "+spec.Name)
+	hints = append(hints, "or remove it: bn delete "+spec.Name)
 	h.hint = strings.Join(hints, "\n")
 	return h
 }
@@ -113,23 +113,23 @@ func explain(err error) (msg, hint string, code int) {
 	case errors.As(err, &unreachable):
 		code = exitUnreachable
 		if errors.Is(err, os.ErrPermission) {
-			return "not allowed to use the bunk daemon's socket",
-				"add yourself to its group: sudo usermod -aG bunk $USER   (then log in again)\nor use sudo", code
+			return "not allowed to use the baryon daemon's socket",
+				"add yourself to its group: sudo usermod -aG baryon $USER   (then log in again)\nor use sudo", code
 		}
-		return "the bunk daemon is not running",
-			"start it: sudo systemctl start bunk\nor by hand: sudo bunk daemon", code
+		return "the baryon daemon is not running",
+			"start it: sudo systemctl start baryon\nor by hand: sudo bn daemon", code
 	case errors.As(err, &apiErr) && apiErr.Status == 404:
-		return msg, "bunk list shows what exists", exitNotFound
+		return msg, "bn list shows what exists", exitNotFound
 	case strings.Contains(text, "cannot allocate memory"):
-		return msg, "give it less memory: bunk set NAME --memory 1GiB\nor free memory on the host", code
+		return msg, "give it less memory: bn set NAME --memory 1GiB\nor free memory on the host", code
 	case strings.Contains(text, "vhost-vsock") || strings.Contains(text, "vhost_vsock"):
-		return msg, "load the module: sudo modprobe vhost_vsock\nbunk doctor shows what else is missing", code
+		return msg, "load the module: sudo modprobe vhost_vsock\nbn doctor shows what else is missing", code
 	case strings.Contains(text, "has no agent") || strings.Contains(text, "no agent"):
-		return msg, "launch it with --agent (see: bunk examples), or ssh in: bunk ssh NAME", code
+		return msg, "launch it with --agent (see: bn examples), or ssh in: bn ssh NAME", code
 	case strings.Contains(text, "qemu exited before its monitor came up"):
-		return msg, "the reason is in the daemon's log: journalctl -u bunk -n 50", code
+		return msg, "the reason is in the daemon's log: journalctl -u bn -n 50", code
 	case strings.Contains(text, "unknown command") || strings.Contains(text, "unknown flag") || strings.Contains(text, "accepts ") || strings.Contains(text, "requires at least"):
-		return msg, "bunk --help, or bunk COMMAND --help", exitUsage
+		return msg, "bn --help, or bn COMMAND --help", exitUsage
 	}
 	return msg, "", code
 }

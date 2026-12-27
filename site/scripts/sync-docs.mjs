@@ -2,7 +2,7 @@
 // a title from the first heading (which is then left out of the body, Starlight prints the title), links between the
 // documents pointed at the site's pages, and links to other files of the repository pointed at the repository on GitHub.
 // The copies are build output (git ignores them); the markdown in docs/ stays the only source.
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { base, repo } from '../site.config.mjs';
@@ -12,6 +12,8 @@ const docs = join(root, 'docs');
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'content', 'docs', 'docs');
 
 rmSync(out, { recursive: true, force: true });
+// The pictures the documents show, beside the pages, so that the site builds them.
+cpSync(join(docs, 'assets'), join(out, 'assets'), { recursive: true });
 
 const pages = []; // paths relative to docs/, without .md
 for (const e of readdirSync(docs, { withFileTypes: true })) {
@@ -24,6 +26,7 @@ for (const e of readdirSync(docs, { withFileTypes: true })) {
 // Where a link from the document at `from` (relative to docs/, e.g. "usage" or "spikes/microvm") to `target` ends up.
 function rewrite(from, target) {
   if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(target)) return target; // absolute, mail, anchor
+  if (target.startsWith('./assets/')) return target; // a picture, copied above
   const [path, hash = ''] = target.split('#');
   const resolved = posix.normalize(posix.join(posix.dirname(`docs/${from}.md`), path)); // relative to the repository root
   const anchor = hash ? `#${hash}` : '';
@@ -44,7 +47,7 @@ for (const page of pages) {
     .split('\n')
     .map((line) => {
       if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-      return fenced ? line : line.replace(/(\]\()([^)\s]+)(\))/g, (_, a, t, c) => a + rewrite(page, t) + c);
+      return fenced ? line : line.replace(/(!\[[^\]]*\]\()assets\//g, '$1./assets/').replace(/(\]\()([^)\s]+)(\))/g, (_, a, t, c) => a + rewrite(page, t) + c);
     })
     .join('\n');
   const file = join(out, `${page}.md`);

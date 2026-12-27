@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // SysSystem is the real host: netlink, nftables and sockets, through the same code the daemon uses when it is root.
@@ -106,7 +106,7 @@ func (SysSystem) CountTaps(uid uint32) (int, error) {
 	}
 	n := 0
 	for _, e := range ents {
-		if !strings.HasPrefix(e.Name(), "bk") {
+		if !strings.HasPrefix(e.Name(), "bn") {
 			continue
 		}
 		dir := filepath.Join(sysNet, e.Name())

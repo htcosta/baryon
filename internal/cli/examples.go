@@ -7,54 +7,54 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// recipes are what `bunk examples` prints: a title and the commands under it, with # comments.
+// recipes are what `bn examples` prints: a title and the commands under it, with # comments.
 var recipes = []struct {
 	title string
 	lines []string
 }{
 	{"A VM from a cloud image", []string{
-		"bunk image pull debian-13",
-		"bunk launch web1 --image debian-13 --cpus 2 --memory 2GiB --ssh-key ~/.ssh/id_ed25519.pub",
-		"bunk ssh web1                       # the address and the user are looked up for you",
-		"bunk wait --ssh web1                # in scripts: block until it answers",
+		"bn image pull debian-13",
+		"bn launch web1 --image debian-13 --cpus 2 --memory 2GiB --ssh-key ~/.ssh/id_ed25519.pub",
+		"bn ssh web1                       # the address and the user are looked up for you",
+		"bn wait --ssh web1                # in scripts: block until it answers",
 	}},
 	{"Run commands in a guest without ssh", []string{
-		"bunk launch web2 --image debian-13 --agent --ssh-key ~/.ssh/id_ed25519.pub   # needs: sudo modprobe vhost_vsock",
-		"bunk exec --wait 5m web2 uname -a   # the first boot installs the agent",
-		"bunk exec web2                      # a login shell; exit with 'exit'",
+		"bn launch web2 --image debian-13 --agent --ssh-key ~/.ssh/id_ed25519.pub   # needs: sudo modprobe vhost_vsock",
+		"bn exec --wait 5m web2 uname -a   # the first boot installs the agent",
+		"bn exec web2                      # a login shell; exit with 'exit'",
 	}},
 	{"Copy and paste between the host and a desktop guest", []string{
-		"bunk clipboard send web2            # your clipboard's text is now on the guest's",
-		"bunk clipboard get web2             # and the other way round (--stdout to look first)",
+		"bn clipboard send web2            # your clipboard's text is now on the guest's",
+		"bn clipboard get web2             # and the other way round (--stdout to look first)",
 	}},
 	{"A container", []string{
-		"bunk launch db1 --container --image docker.io/library/postgres:17 -e POSTGRES_PASSWORD=x -p 5432:5432",
-		"bunk logs -f db1",
-		"bunk exec db1 psql -U postgres",
+		"bn launch db1 --container --image docker.io/library/postgres:17 -e POSTGRES_PASSWORD=x -p 5432:5432",
+		"bn logs -f db1",
+		"bn exec db1 psql -U postgres",
 	}},
 	{"Install an operating system from an ISO", []string{
-		"bunk launch win1 --iso ~/win11.iso --disk 80GiB --cpus 4 --memory 8GiB --secure-boot --tpm",
-		"bunk iso attach win1 ~/virtio-win.iso",
+		"bn launch win1 --iso ~/win11.iso --disk 80GiB --cpus 4 --memory 8GiB --secure-boot --tpm",
+		"bn iso attach win1 ~/virtio-win.iso",
 	}},
 	{"Change a running VM", []string{
-		"bunk set web1 --memory 4GiB --disk 40GiB   # live; growing the filesystem is the guest's job",
-		"bunk disk add web1 data --size 20GiB",
-		"bunk nic add web1 --network lab",
+		"bn set web1 --memory 4GiB --disk 40GiB   # live; growing the filesystem is the guest's job",
+		"bn disk add web1 data --size 20GiB",
+		"bn nic add web1 --network lab",
 	}},
 	{"Snapshots", []string{
-		"bunk snapshot create web1 before-upgrade   # a running VM keeps its memory too",
-		"bunk snapshot restore web1 before-upgrade",
+		"bn snapshot create web1 before-upgrade   # a running VM keeps its memory too",
+		"bn snapshot restore web1 before-upgrade",
 	}},
 	{"Declare what should exist", []string{
-		"bunk export web1 web2 > vms.yaml",
-		"bunk apply -f vms.yaml --dry-run",
-		"bunk apply -f vms.yaml",
+		"bn export web1 web2 > vms.yaml",
+		"bn apply -f vms.yaml --dry-run",
+		"bn apply -f vms.yaml",
 	}},
 	{"See what is going on", []string{
-		"bunk status                         # daemon, instances, networks, what is wrong with the host",
-		"bunk top                            # live CPU, memory, disk and network",
-		"bunk logs web1                      # the VM's console log",
-		"bunk doctor                         # what this host lacks, and the command that fixes it",
+		"bn status                         # daemon, instances, networks, what is wrong with the host",
+		"bn top                            # live CPU, memory, disk and network",
+		"bn logs web1                      # the VM's console log",
+		"bn doctor                         # what this host lacks, and the command that fixes it",
 	}},
 }
 

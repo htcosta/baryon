@@ -17,18 +17,18 @@ import (
 // These tests talk to a real Podman (6.2 or later), not the fake: the wire shapes of docs/podman-api.md come from reading Podman's
 // source, and this is where they meet Podman itself. They need a socket:
 //
-//	BUNK_PODMAN_SOCKET=unix:///run/user/1000/podman/podman.sock go test -tags integration -run TestRealPodman ./internal/podman
+//	BARYON_PODMAN_SOCKET=unix:///run/user/1000/podman/podman.sock go test -tags integration -run TestRealPodman ./internal/podman
 //
 // The .github/workflows/podman.yml job runs them against the official Podman image, rootful and rootless. Everything they make is
-// named bunk-itest-* and removed at the end.
+// named baryon-itest-* and removed at the end.
 
 const testImage = "quay.io/libpod/alpine:latest"
 
 func realClient(t *testing.T) *Client {
 	t.Helper()
-	sock := os.Getenv("BUNK_PODMAN_SOCKET")
+	sock := os.Getenv("BARYON_PODMAN_SOCKET")
 	if sock == "" {
-		t.Skip("BUNK_PODMAN_SOCKET is not set: no real Podman to talk to")
+		t.Skip("BARYON_PODMAN_SOCKET is not set: no real Podman to talk to")
 	}
 	c, err := Connect(context.Background(), sock)
 	if err != nil {
@@ -46,15 +46,15 @@ func realCtx(t *testing.T) context.Context {
 	return c
 }
 
-// makeContainer creates a container named bunk-itest-NAME and removes it when the test ends.
+// makeContainer creates a container named baryon-itest-NAME and removes it when the test ends.
 func makeContainer(t *testing.T, c *Client, name string, o CreateOptions) string {
 	t.Helper()
-	o.Name, o.Image = "bunk-itest-"+name, testImage
+	o.Name, o.Image = "baryon-itest-"+name, testImage
 	if o.Labels == nil {
 		o.Labels = map[string]string{}
 	}
-	o.Labels["bunk.managed"] = "true"
-	o.Labels["bunk.instance"] = name
+	o.Labels["baryon.managed"] = "true"
+	o.Labels["baryon.instance"] = name
 	id, err := c.Create(realCtx(t), o)
 	if err != nil {
 		t.Fatalf("create %s: %v", name, err)
@@ -72,10 +72,10 @@ func TestRealPodmanPullInspectLimitsAndRemove(t *testing.T) {
 	if has, err := c.HasImage(realCtx(t), testImage); err != nil || !has {
 		t.Fatalf("HasImage after pulling: %v %v", has, err)
 	}
-	if has, err := c.HasImage(realCtx(t), "quay.io/libpod/no-such-image-bunk:1"); err != nil || has {
+	if has, err := c.HasImage(realCtx(t), "quay.io/libpod/no-such-image-baryon:1"); err != nil || has {
 		t.Fatalf("HasImage of nothing: %v %v", has, err)
 	}
-	if err := c.Pull(realCtx(t), "quay.io/libpod/no-such-image-bunk:1", nil); err == nil {
+	if err := c.Pull(realCtx(t), "quay.io/libpod/no-such-image-baryon:1", nil); err == nil {
 		t.Error("pulling an image that does not exist worked")
 	}
 
@@ -86,13 +86,13 @@ func TestRealPodmanPullInspectLimitsAndRemove(t *testing.T) {
 	id := makeContainer(t, c, "limits", CreateOptions{
 		Cmd: []string{"sleep", "300"}, Env: []string{"A=b", "C=d=e"}, NetworkMode: "none",
 		MemoryBytes: 128 << 20, NanoCPUs: 500_000_000,
-		Binds: []string{dir + ":/mnt/host:ro", "bunk-itest-vol:/mnt/vol"},
+		Binds: []string{dir + ":/mnt/host:ro", "baryon-itest-vol:/mnt/vol"},
 	})
 	ct, err := c.Inspect(realCtx(t), id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ct.Name != "bunk-itest-limits" || ct.State.Running || ct.Config.Labels["bunk.instance"] != "limits" {
+	if ct.Name != "baryon-itest-limits" || ct.State.Running || ct.Config.Labels["baryon.instance"] != "limits" {
 		t.Errorf("inspect: %+v", ct)
 	}
 	if ct.HostConfig.Memory != 128<<20 || ct.HostConfig.NanoCpus != 500_000_000 {
@@ -121,7 +121,7 @@ func TestRealPodmanPullInspectLimitsAndRemove(t *testing.T) {
 		t.Errorf("a second start: %v", err)
 	}
 	memory, nanoCPUs := int64(256<<20), int64(1_000_000_000) // what the update of the stopped container set
-	if os.Getenv("BUNK_ITEST_NO_CGROUPS") != "" {
+	if os.Getenv("BARYON_ITEST_NO_CGROUPS") != "" {
 		t.Log("no cgroups for this Podman (a rootless user in a container): the live update is not tried")
 	} else {
 		if err := c.UpdateLimits(realCtx(t), id, 192<<20, 750_000_000); err != nil {
@@ -136,14 +136,14 @@ func TestRealPodmanPullInspectLimitsAndRemove(t *testing.T) {
 	if want := fmt.Sprintf("/proc/%d/ns/net", ct.State.Pid); ct.NetworkSettings.SandboxKey != want {
 		t.Errorf("the network namespace of a container with none of its own is %q, want %q", ct.NetworkSettings.SandboxKey, want)
 	}
-	if os.Getenv("BUNK_ITEST_NO_CGROUPS") == "" { // the stats are the cgroup's
+	if os.Getenv("BARYON_ITEST_NO_CGROUPS") == "" { // the stats are the cgroup's
 		if u, err := c.Usage(realCtx(t), id); err != nil || u.MemLimit == 0 {
 			t.Errorf("usage: %+v %v", u, err)
 		}
 	}
 
-	l, err := c.List(realCtx(t), "bunk.instance=limits")
-	if err != nil || len(l) != 1 || l[0].Names[0] != "bunk-itest-limits" || l[0].State != "running" {
+	l, err := c.List(realCtx(t), "baryon.instance=limits")
+	if err != nil || len(l) != 1 || l[0].Names[0] != "baryon-itest-limits" || l[0].State != "running" {
 		t.Errorf("list: %+v %v", l, err)
 	}
 
@@ -159,11 +159,11 @@ func TestRealPodmanPullInspectLimitsAndRemove(t *testing.T) {
 	if _, err := c.Inspect(realCtx(t), id); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a removed container: %v", err)
 	}
-	if _, err := c.Create(realCtx(t), CreateOptions{Name: "bunk-itest-dup", Image: testImage}); err != nil {
+	if _, err := c.Create(realCtx(t), CreateOptions{Name: "baryon-itest-dup", Image: testImage}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Remove(context.Background(), "bunk-itest-dup", true) })
-	if _, err := c.Create(realCtx(t), CreateOptions{Name: "bunk-itest-dup", Image: testImage}); !errors.Is(err, ErrConflict) {
+	t.Cleanup(func() { c.Remove(context.Background(), "baryon-itest-dup", true) })
+	if _, err := c.Create(realCtx(t), CreateOptions{Name: "baryon-itest-dup", Image: testImage}); !errors.Is(err, ErrConflict) {
 		t.Errorf("a name already in use: %v", err)
 	}
 }
@@ -175,13 +175,13 @@ func TestRealPodmanLogsAndEvents(t *testing.T) {
 	}
 	evCtx, stop := context.WithCancel(realCtx(t))
 	defer stop()
-	events, err := c.Events(evCtx, "bunk.instance=events")
+	events, err := c.Events(evCtx, "baryon.instance=events")
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := makeContainer(t, c, "events", CreateOptions{
 		Cmd: []string{"sh", "-c", "echo to-stdout; echo to-stderr >&2; sleep 1; exit 3"}, NetworkMode: "none",
-		Labels: map[string]string{"bunk.instance": "events"},
+		Labels: map[string]string{"baryon.instance": "events"},
 	})
 	if err := c.Start(realCtx(t), id); err != nil {
 		t.Fatal(err)

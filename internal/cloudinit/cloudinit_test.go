@@ -9,7 +9,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 var created = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)

@@ -19,14 +19,14 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/caller"
-	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/podman"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/caller"
+	"github.com/htcosta/baryon/internal/container"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 const (
@@ -452,7 +452,7 @@ func (fw frameWriter) Write(p []byte) (int, error) {
 	fw.s.mu.Lock()
 	defer fw.s.mu.Unlock()
 	if !fw.s.wrote {
-		fw.s.w.Header().Set("Content-Type", "application/x-bunk-frames")
+		fw.s.w.Header().Set("Content-Type", "application/x-baryon-frames")
 		fw.s.wrote = true
 	}
 	n := 0

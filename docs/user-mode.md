@@ -1,17 +1,17 @@
 # User mode: a daemon without root, and a small helper for the network
 
-*Status: **steps 1 (the daemon in user mode), 2 (the helper, `bunk netd`, and a user's daemon that uses it) and the packaging of step 4 (systemd units, `install.sh --user-mode`, the doctor checks; `docs/install.md`) are built and run in CI; the quarkos guest (step 3) and the quarkos recipe are not.** Written from the code as it is (`develop`) and from what the real-Podman runs in CI proved
+*Status: **steps 1 (the daemon in user mode), 2 (the helper, `bn netd`, and a user's daemon that uses it) and the packaging of step 4 (systemd units, `install.sh --user-mode`, the doctor checks; `docs/install.md`) are built and run in CI; the quarkos guest (step 3) and the quarkos recipe are not.** Written from the code as it is (`develop`) and from what the real-Podman runs in CI proved
 (`docs/podman-api.md`). Where a claim is not proven it says so, and the step that proves it is named.*
 
-bunk is a developer tool for a workstation (and the quarkos image ships it). Today its daemon runs as root, because the network side
+baryon is a developer tool for a workstation (and the quarkos image ships it). Today its daemon runs as root, because the network side
 needs it. This note describes how it runs as the user instead, while VMs, microVMs and containers still share **one private internal
-LAN segment**, which is the part of bunk that must not be lost. Root mode stays, for servers.
+LAN segment**, which is the part of baryon that must not be lost. Root mode stays, for servers.
 
 ## Decisions already made
 - Podman only, from 6.2, native API (done: `docs/podman-api.md`).
 - The daemon runs as the user: sockets, storage and config in the user's own directories; no group, no `chown`.
-- A small root helper, `bunk-netd`, does the few things that need privilege, with a **fixed vocabulary** and nothing generic in it.
-- Root mode (`bunk daemon` as root, the `bunk` group) is kept for shared servers, on the same code.
+- A small root helper, `baryon-netd`, does the few things that need privilege, with a **fixed vocabulary** and nothing generic in it.
+- Root mode (`bn daemon` as root, the `baryon` group) is kept for shared servers, on the same code.
 - `develop` is where this happens; promotion to `main` is discussed with the owner first.
 
 ## Why not "start as root, then drop privileges"
@@ -26,7 +26,7 @@ in the same process. Splitting it is the honest shape.
 | Work (today, in the root daemon) | In user mode |
 |---|---|
 | bridge for a nat network, its gateway address, up | **netd**, for a network named in a root-owned file |
-| nftables `ip bunk` table: masquerade, isolation | **netd**, from the same file; the user can only ask for the network to be opened |
+| nftables `ip baryon` table: masquerade, isolation | **netd**, from the same file; the user can only ask for the network to be opened |
 | firewalld / ufw: let the bridge through | **netd**, for the bridges of that file only |
 | tap device for a VM's NIC | **netd** creates it, owned by the caller; QEMU (the user) opens it |
 | veth into a container's network namespace | **netd**, after checking the namespace is the caller's |
@@ -34,40 +34,40 @@ in the same process. Splitting it is the honest shape.
 | QEMU, swtpm, disks, images, QMP, serial, vsock | the daemon, as the user (`/dev/kvm`, `/dev/vhost-vsock` through the `kvm` group or the seat's ACL) |
 | published ports | already user space (`internal/portfwd`); a port below 1024 needs `net.ipv4.ip_unprivileged_port_start` |
 | `--window` | the daemon is already the user: QEMU runs as it, with no `chown` of taps or runtime directory |
-| Podman | the user's rootless socket, `$XDG_RUNTIME_DIR/podman/podman.sock` (already the default for a non-root bunk) |
+| Podman | the user's rootless socket, `$XDG_RUNTIME_DIR/podman/podman.sock` (already the default for a non-root baryon) |
 
 ## The daemon in user mode
 
-- **Mode:** by the effective uid (`bunk daemon` as root is system mode, as today; as anybody else is user mode); the CLI picks the
-  socket the same way, `--socket` or `BUNK_SOCKET` override it.
-- **Paths** (XDG): config `~/.config/bunk/config.yaml`, storage `~/.local/share/bunk`, runtime `$XDG_RUNTIME_DIR/bunk/` with the API
-  socket `bunk.sock`, mode **0600**, and the instance directories as now. No `bunk` group in user mode; the authorizer already lets
+- **Mode:** by the effective uid (`bn daemon` as root is system mode, as today; as anybody else is user mode); the CLI picks the
+  socket the same way, `--socket` or `BARYON_SOCKET` override it.
+- **Paths** (XDG): config `~/.config/baryon/config.yaml`, storage `~/.local/share/baryon`, runtime `$XDG_RUNTIME_DIR/baryon/` with the API
+  socket `baryon.sock`, mode **0600**, and the instance directories as now. No `baryon` group in user mode; the authorizer already lets
   in the daemon's own uid (and root, who could do anything to it anyway) and nobody else.
-- **Starting it:** a systemd *user* socket unit (`bunk.socket`) starts the daemon on the first `bunk` command, so nothing runs on a
+- **Starting it:** a systemd *user* socket unit (`baryon.socket`) starts the daemon on the first `bn` command, so nothing runs on a
   workstation that does not use it; `KillMode=process`, as `keep_instances` already needs. Guests then survive the daemon but not the
-  user's logout, unless the user enables lingering (`loginctl enable-linger`), which `bunk doctor` mentions.
+  user's logout, unless the user enables lingering (`loginctl enable-linger`), which `bn doctor` mentions.
 - **Networks in the user's config** name a network the helper knows; the subnet, bridge and `isolated` come from the helper's file, not from
   the user: `networks: {default: {}}` is enough. Today's `mode`/`subnet`/`bridge` stay for root mode. DHCP, DNS (`domain`, `dns`
   forwarders) and the leases (`networks/<name>/leases.yaml`) are the daemon's, in the user's storage.
 - **User networking** (`--network user`, QEMU's slirp) needs nothing and works without the helper, as it does now. A host without the
-  helper is a host where only that works, and `bunk doctor` says why.
+  helper is a host where only that works, and `bn doctor` says why.
 
-## The helper: `bunk-netd`
+## The helper: `baryon-netd`
 
-One more subcommand of the same binary (`bunk netd`), run by systemd as root from a socket unit (`bunk-netd.socket`, activated on
+One more subcommand of the same binary (`bn netd`), run by systemd as root from a socket unit (`baryon-netd.socket`, activated on
 demand). It does not exit when idle: the firewall allowance and the forwarding it keeps must outlast the last request, since guests
 may outlive the daemon that asked. After a restart it makes the bridges and rules again before it answers, and a daemon takes its
-networks back by showing the DHCP socket it was given, so that nobody else can take them in between. It listens on `/run/bunk/netd.sock`, mode 0666: **who may do what is not the file mode, it is the check of
+networks back by showing the DHCP socket it was given, so that nobody else can take them in between. It listens on `/run/baryon/netd.sock`, mode 0666: **who may do what is not the file mode, it is the check of
 `SO_PEERCRED` against the policy file**, as the API guard of the daemon does today.
 
-### The policy file, `/etc/bunk/networks.yaml` (root-owned, 0644, refused otherwise)
+### The policy file, `/etc/baryon/networks.yaml` (root-owned, 0644, refused otherwise)
 ```yaml
 networks:
   default:
     mode: nat                    # nat or bridged
-    bridge: bunk0
+    bridge: baryon0
     subnet: 10.10.0.0/24         # the gateway is the first host address
-    isolated: true               # nftables keeps its guests from the host and from the other bunk networks
+    isolated: true               # nftables keeps its guests from the host and from the other baryon networks
     users: [alice]               # names, uids, or @group
   lab:
     mode: bridged
@@ -84,7 +84,7 @@ the user it installs for. (A bridged network has no DHCP of ours, so it is share
 |---|---|---|
 | `networks` | lists what the caller may use: name, bridge, subnet, gateway, isolated, mode | nothing: it only answers about the caller |
 | `open{network}` | **opens** the DHCP socket (UDP 67, `SO_BINDTODEVICE`) and the DNS sockets (UDP and TCP, on the gateway) and returns them as descriptors; the connection is the lease on the network. (The bridge, its address, the NAT and the firewall allowance are made when the helper starts, from the policy, not on request.) | a network the caller may not use, or one that another user holds ("busy"); a network that does not exist and one that is not for the caller get the same answer |
-| `tap{network, name}` | creates a persistent tap, **owned by the caller**, enslaved to the bridge, up. `name` is bunk's own `TapName` (`bk` and ten hex digits); the device is named by the helper, `bk` and a hash of (uid, name), so that one user cannot take another's names, and the daemon computes the same name for QEMU | a network not opened by the caller; another name than a `TapName`; a device of that name that is not the caller's tap; more than `taps_per_user` |
+| `tap{network, name}` | creates a persistent tap, **owned by the caller**, enslaved to the bridge, up. `name` is baryon's own `TapName` (`bn` and ten hex digits); the device is named by the helper, `bn` and a hash of (uid, name), so that one user cannot take another's names, and the daemon computes the same name for QEMU | a network not opened by the caller; another name than a `TapName`; a device of that name that is not the caller's tap; more than `taps_per_user` |
 | `untap{name}` | removes it (what is not there is not an error) | a device that is not a tap of the caller's (`/sys/class/net/<n>/owner`) |
 | `link{network, name, pid, ifname, mac, addr, gateway}` | puts a container on the network (below); the host end is named by the helper (`bv` and a hash of the uid and `name`) | see the next section |
 
@@ -109,7 +109,7 @@ namespace itself, not on a pid that can be reused:
 inside of the container's namespace), `CAP_SYS_PTRACE` (to open that namespace, the process being another user's) and `CAP_NET_RAW`
 (for a ufw on the legacy iptables). `CAP_SYS_ADMIN` is a broad capability; it is accepted because the process is small, has a fixed
 vocabulary, decodes strictly, and runs with `NoNewPrivileges`, a system-call filter, `ProtectSystem=strict`, a private `/tmp`, and only
-the capabilities above (`packaging/bunk-netd.service`). (Moving the veth end into the namespace needs only `CAP_NET_ADMIN`; configuring its inside is what needs
+the capabilities above (`packaging/baryon-netd.service`). (Moving the veth end into the namespace needs only `CAP_NET_ADMIN`; configuring its inside is what needs
 `setns`. A variant that avoids it, a pre-configured pair, is not obvious and is left for later.)
 
 ### What a hostile user, or a guest that escaped into QEMU (the user's own uid), gets from the helper
@@ -127,20 +127,20 @@ on the LAN, which is what that mode is for.
 - `internal/vm/window.go` and `internal/caller`: with the daemon as the user, QEMU runs as it without any hand-over; the code stays for
   root mode.
 - `api.Listen`/`GroupAuthorizer`: user mode passes no group and mode 0600.
-- `bunk doctor` learns the user-mode checks: helper present and its socket answering, the caller named in the policy, `/dev/kvm` and
+- `bn doctor` learns the user-mode checks: helper present and its socket answering, the caller named in the policy, `/dev/kvm` and
   `/dev/vhost-vsock` openable, Podman's user socket, lingering.
 
 ## Steps, each its own PR into `develop`, each with its own test
 1. **The daemon in user mode, no helper.** XDG paths, 0600 socket, uid-only auth, no `chown` for the window, `--network user` only.
    Test in CI: a non-root daemon on a runner with KVM boots a microVM and runs a command in it through the agent; a rootless Podman
    container is created and run through the same daemon.
-2. **`bunk-netd` and `HelperHost`.** The vocabulary above, the policy file, the fd handover. Tests in CI, as root and as another user:
+2. **`baryon-netd` and `HelperHost`.** The vocabulary above, the policy file, the fd handover. Tests in CI, as root and as another user:
    a VM's tap (owned by the caller, QEMU opens it), DHCP and DNS served from handed-over fds, a rootless container linked and
    reachable from a VM on the same bridge, **and the refusals** (another uid's container, a rootful container for a user, a network
    not allowed, an address outside the subnet, a tap of another uid, the limits).
 3. **A VM end to end, with quarkos as the guest** (a disk image for it is still to be decided: quarkos publishes an ISO and a container
    image, no disk image), on a headless Wayland compositor for the window.
-4. **Packaging:** the systemd units (user `bunk.socket`/`bunk.service`, system `bunk-netd.socket`/`.service`), the quarkos recipe, the
+4. **Packaging:** the systemd units (user `baryon.socket`/`baryon.service`, system `baryon-netd.socket`/`.service`), the quarkos recipe, the
    doctor checks, the docs.
 
 ## Not known yet, and how each is settled
@@ -161,13 +161,13 @@ Run in CI (`privileged.yml`, `podman.yml`, `usermode.yml`), on a real kernel and
 - the helper as root, with callers that are **other users** (so `SO_PEERCRED` is the kernel's): a network is exclusive and let go when its
   holder's connection ends, DHCP and DNS sockets arrive as descriptors (`0.0.0.0:67` on the bridge, the gateway's `:53`), a tap is the
   caller's and QEMU (as that user) opens it with `TUNSETIFF`, the helper chooses the name, and a link needs a container of the caller's;
-- `usermode.yml`, the real `bunk netd` as root and the real `bunk daemon` as the runner's user: two Debian VMs on the helper's network get
+- `usermode.yml`, the real `bn netd` as root and the real `bn daemon` as the runner's user: two Debian VMs on the helper's network get
   their addresses by DHCP, resolve each other by name, connect to each other, and reach the internet through the helper's NAT with the
   daemon's forwarding DNS; their taps are the user's, and are gone when the VMs stop.
 
 Found on the way, and worth knowing:
 - a host whose forward policy is DROP (**Docker** sets it, so the GitHub runners have it) drops what the guests send out, as `design.md` says
-  of the firewalls bunk does not manage. `firewall: auto` in the policy lets the bridges through firewalld and ufw; for anything else the
+  of the firewalls baryon does not manage. `firewall: auto` in the policy lets the bridges through firewalld and ufw; for anything else the
   administrator allows the bridge. The CI job does it by hand and prints the policy first.
 - the client names devices by its **effective** uid, which is what `SO_PEERCRED` reports; the first version used the real one and the unit
   tests passed only where the test process happened to be uid 1000.

@@ -18,7 +18,7 @@ func TestDefaultIsValid(t *testing.T) {
 			t.Errorf("default config has no image source %q", name)
 		}
 	}
-	if n := c.Networks["default"]; n.Mode != ModeNAT || n.Bridge != "bunk0" {
+	if n := c.Networks["default"]; n.Mode != ModeNAT || n.Bridge != "baryon0" {
 		t.Errorf("default network = %+v", n)
 	}
 }
@@ -33,14 +33,14 @@ func load(t *testing.T, content string) (*Config, error) {
 }
 
 func TestLoadOverridesOnlyWhatIsSet(t *testing.T) {
-	c, err := load(t, "storage:\n  path: /data/bunk\n")
+	c, err := load(t, "storage:\n  path: /data/baryon\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Storage.Path != "/data/bunk" {
+	if c.Storage.Path != "/data/baryon" {
 		t.Errorf("storage.path = %q", c.Storage.Path)
 	}
-	if c.Daemon.Group != "bunk" || len(c.Images.Sources) != 4 {
+	if c.Daemon.Group != "baryon" || len(c.Images.Sources) != 4 {
 		t.Errorf("defaults lost: %+v", c)
 	}
 }
@@ -50,7 +50,7 @@ func TestLoadEmptyFileKeepsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Storage.Path != "/var/lib/bunk" {
+	if c.Storage.Path != "/var/lib/baryon" {
 		t.Errorf("storage.path = %q", c.Storage.Path)
 	}
 }
@@ -164,7 +164,7 @@ func TestUserDirsFollowXDGAndIgnoreWhatIsNotAbsolute(t *testing.T) {
 	if err != nil || d.Config != "/home/ann/.config" || d.Data != "/home/ann/.local/share" || d.Runtime != "/run/user/1000" {
 		t.Fatalf("defaults: %+v %v", d, err)
 	}
-	if d.ConfigFile() != "/home/ann/.config/bunk/config.yaml" || d.Socket() != "/run/user/1000/bunk/bunk.sock" || d.Storage() != "/home/ann/.local/share/bunk" {
+	if d.ConfigFile() != "/home/ann/.config/baryon/config.yaml" || d.Socket() != "/run/user/1000/baryon/baryon.sock" || d.Storage() != "/home/ann/.local/share/baryon" {
 		t.Errorf("paths: %s %s %s", d.ConfigFile(), d.Socket(), d.Storage())
 	}
 	d, _ = UserDirsFor(env(map[string]string{"XDG_CONFIG_HOME": "/c", "XDG_DATA_HOME": "/d", "XDG_RUNTIME_DIR": "/r"}), 1000, "/home/ann")
@@ -186,7 +186,7 @@ func TestLoadForAUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Daemon.Socket != "/r/bunk/bunk.sock" || c.Daemon.Group != "" || c.Storage.Path != "/d/bunk" || len(c.Networks) != 0 || c.Firewall != "off" {
+	if c.Daemon.Socket != "/r/baryon/baryon.sock" || c.Daemon.Group != "" || c.Storage.Path != "/d/baryon" || len(c.Networks) != 0 || c.Firewall != "off" {
 		t.Errorf("user defaults: %+v", c)
 	}
 	if c.QEMU.Binary == "" || len(c.Images.Sources) != 4 {
@@ -194,9 +194,9 @@ func TestLoadForAUser(t *testing.T) {
 	}
 
 	f := filepath.Join(t.TempDir(), "config.yaml")
-	os.WriteFile(f, []byte("storage:\n  path: /big/disk/bunk\nnetworks:\n  default: {domain: lab.test, dns: [9.9.9.9]}\n"), 0o600)
+	os.WriteFile(f, []byte("storage:\n  path: /big/disk/baryon\nnetworks:\n  default: {domain: lab.test, dns: [9.9.9.9]}\n"), 0o600)
 	c, err = LoadFor(f, &d)
-	if err != nil || c.Storage.Path != "/big/disk/bunk" || c.Daemon.Socket != "/r/bunk/bunk.sock" || c.Networks["default"].Domain != "lab.test" || c.Networks["default"].DNS[0] != "9.9.9.9" {
+	if err != nil || c.Storage.Path != "/big/disk/baryon" || c.Daemon.Socket != "/r/baryon/baryon.sock" || c.Networks["default"].Domain != "lab.test" || c.Networks["default"].DNS[0] != "9.9.9.9" {
 		t.Errorf("the file goes on top of the user's defaults: %+v %v", c, err)
 	}
 	// what a network is, is the administrator's: not a user's to write
@@ -216,7 +216,7 @@ func TestLoadForAUser(t *testing.T) {
 	}
 
 	// the system's defaults are not touched by any of it
-	if c, _ := LoadFor("", nil); c.Daemon.Group != "bunk" || c.Storage.Path != "/var/lib/bunk" || len(c.Networks) != 1 {
+	if c, _ := LoadFor("", nil); c.Daemon.Group != "baryon" || c.Storage.Path != "/var/lib/baryon" || len(c.Networks) != 1 {
 		t.Errorf("system defaults: %+v", c)
 	}
 }

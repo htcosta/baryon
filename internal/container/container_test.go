@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/podman"
-	"github.com/htcosta/bunk/internal/podman/podmantest"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/podman/podmantest"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 func ctx(t *testing.T) context.Context {
@@ -80,7 +80,7 @@ func TestStartPullsCreatesAndStarts(t *testing.T) {
 	if err := m.Start(ctx(t), "web1"); err != nil {
 		t.Fatal(err)
 	}
-	c, ok := e.Get("bunk-web1")
+	c, ok := e.Get("baryon-web1")
 	if !ok || c.Status != "running" || c.Image != "alpine:3" || strings.Join(c.Cmd, " ") != "sleep 60" || c.MemoryBytes != 256<<20 || c.NanoCPUs != 2e9 {
 		t.Fatalf("Podman has %+v", c)
 	}
@@ -155,11 +155,11 @@ func TestAStoppedContainerIsReusedUnlessTheSpecChanged(t *testing.T) {
 	m, e := setup(t)
 	create(t, m, "web1")
 	m.Start(ctx(t), "web1")
-	first, _ := e.Get("bunk-web1")
+	first, _ := e.Get("baryon-web1")
 	m.Stop(ctx(t), "web1", false)
 
 	m.Start(ctx(t), "web1")
-	if again, _ := e.Get("bunk-web1"); again.ID != first.ID {
+	if again, _ := e.Get("baryon-web1"); again.ID != first.ID {
 		t.Fatal("an unchanged container was recreated")
 	}
 	m.Stop(ctx(t), "web1", false)
@@ -172,7 +172,7 @@ func TestAStoppedContainerIsReusedUnlessTheSpecChanged(t *testing.T) {
 	if err := m.Start(ctx(t), "web1"); err != nil {
 		t.Fatal(err)
 	}
-	now, ok := e.Get("bunk-web1")
+	now, ok := e.Get("baryon-web1")
 	if !ok || now.ID == first.ID || strings.Join(now.Env, ",") != "A=changed" {
 		t.Fatalf("not recreated from the new spec: %+v", now)
 	}
@@ -190,7 +190,7 @@ func TestDelete(t *testing.T) {
 	if err := m.Delete(ctx(t), "web1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := e.Get("bunk-web1"); ok {
+	if _, ok := e.Get("baryon-web1"); ok {
 		t.Error("the container is still in Podman")
 	}
 	if _, err := m.Get(ctx(t), "web1"); !errors.Is(err, instance.ErrNotFound) {
@@ -268,8 +268,8 @@ func TestEventsDistinguishAStopFromACrash(t *testing.T) {
 		m.Start(ctx(t), n)
 	}
 	m.Stop(ctx(t), "a1", false)
-	e.Crash("bunk-b1", 3)
-	e.Crash("bunk-c1", 0)
+	e.Crash("baryon-b1", 3)
+	e.Crash("baryon-c1", 0)
 
 	want := map[string]string{"a1": "stopped/stopped", "b1": "crashed/exit status 3", "c1": "stopped/exited"}
 	got := map[string]string{}
@@ -342,10 +342,10 @@ func TestAutostart(t *testing.T) {
 	s.Autostart = true
 	m.Create(ctx(t), s)
 	m.StartAutostart(ctx(t))
-	if c, ok := e.Get("bunk-b1"); !ok || c.Status != "running" {
+	if c, ok := e.Get("baryon-b1"); !ok || c.Status != "running" {
 		t.Errorf("b1: %+v %v", c, ok)
 	}
-	if _, ok := e.Get("bunk-a1"); ok {
+	if _, ok := e.Get("baryon-a1"); ok {
 		t.Error("a1 is not autostart")
 	}
 	m.StartAutostart(ctx(t)) // already running: no error, nothing logged as a failure
@@ -362,7 +362,7 @@ func TestLogs(t *testing.T) {
 	if err := m.Logs(ctx(t), "web1", podman.LogsOptions{Tail: -1}, &out, &errb); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "hello from bunk-web1\n" || errb.String() != "warning from bunk-web1\n" {
+	if out.String() != "hello from baryon-web1\n" || errb.String() != "warning from baryon-web1\n" {
 		t.Errorf("stdout %q stderr %q", out.String(), errb.String())
 	}
 	if err := m.Logs(ctx(t), "nope", podman.LogsOptions{}, &out, &errb); !errors.Is(err, instance.ErrNotFound) {
@@ -438,7 +438,7 @@ func TestStopAllStopsEveryRunningContainerAndLeavesTheRestAlone(t *testing.T) {
 			t.Errorf("%s is %s after StopAll", n, state(t, m, n))
 		}
 	}
-	if c, ok := e.Get("bunk-a"); !ok || c.Status == "running" {
+	if c, ok := e.Get("baryon-a"); !ok || c.Status == "running" {
 		t.Errorf("Podman still runs a: %+v", c)
 	}
 	m.StopAll(ctx(t)) // nothing running: no error, no hang
@@ -453,8 +453,8 @@ func TestRecreatingAContainerCarriesItsDataVolumesOver(t *testing.T) {
 	create(t, m, "db1")
 	m.Start(ctx(t), "db1")
 	m.Stop(ctx(t), "db1", false)
-	e.SetAnonymousVolume("bunk-db1", dataVolume, "/var/lib/data")
-	first, _ := e.Get("bunk-db1")
+	e.SetAnonymousVolume("baryon-db1", dataVolume, "/var/lib/data")
+	first, _ := e.Get("baryon-db1")
 
 	s := spec("db1")
 	s.Env = []string{"A=changed"}
@@ -464,11 +464,11 @@ func TestRecreatingAContainerCarriesItsDataVolumesOver(t *testing.T) {
 	if err := m.Start(ctx(t), "db1"); err != nil {
 		t.Fatal(err)
 	}
-	now, _ := e.Get("bunk-db1")
+	now, _ := e.Get("baryon-db1")
 	if now.ID == first.ID {
 		t.Fatal("the container was not recreated")
 	}
-	if last := e.Removals[len(e.Removals)-1]; last != "bunk-db1 v=false" {
+	if last := e.Removals[len(e.Removals)-1]; last != "baryon-db1 v=false" {
 		t.Errorf("removal %q: the old container's volumes must not be deleted when it is recreated", last)
 	}
 	if !slices.Contains(now.Binds, dataVolume+":/var/lib/data") {
@@ -481,8 +481,8 @@ func TestADataVolumeIsNotCarriedOverWhereTheSpecMountsSomethingElse(t *testing.T
 	create(t, m, "db1")
 	m.Start(ctx(t), "db1")
 	m.Stop(ctx(t), "db1", false)
-	e.SetAnonymousVolume("bunk-db1", dataVolume, "/var/lib/data")
-	e.SetAnonymousVolume("bunk-db1", "notanonymous", "/other") // a name Podman would not make: not touched
+	e.SetAnonymousVolume("baryon-db1", dataVolume, "/var/lib/data")
+	e.SetAnonymousVolume("baryon-db1", "notanonymous", "/other") // a name Podman would not make: not touched
 
 	s := spec("db1")
 	s.Volumes = []string{"pgdata:/var/lib/data"}
@@ -490,7 +490,7 @@ func TestADataVolumeIsNotCarriedOverWhereTheSpecMountsSomethingElse(t *testing.T
 	if err := m.Start(ctx(t), "db1"); err != nil {
 		t.Fatal(err)
 	}
-	now, _ := e.Get("bunk-db1")
+	now, _ := e.Get("baryon-db1")
 	for _, b := range now.Binds {
 		if strings.HasPrefix(b, dataVolume) || strings.HasPrefix(b, "notanonymous") {
 			t.Errorf("bind %q must not be carried over: %v", b, now.Binds)
@@ -506,20 +506,20 @@ func TestDeletingAnInstanceStillDeletesItsVolumes(t *testing.T) {
 	if err := m.Delete(ctx(t), "db1"); err != nil {
 		t.Fatal(err)
 	}
-	if last := e.Removals[len(e.Removals)-1]; last != "bunk-db1 v=true" {
+	if last := e.Removals[len(e.Removals)-1]; last != "baryon-db1 v=true" {
 		t.Errorf("removal %q: deleting the instance deletes its anonymous volumes with it", last)
 	}
 }
 
-func TestAContainerBunkDidNotMakeIsNeverReplaced(t *testing.T) {
+func TestAContainerBaryonDidNotMakeIsNeverReplaced(t *testing.T) {
 	m, e := setup(t)
 	create(t, m, "web1")
-	e.Containers["foreign"] = &podmantest.Container{ID: "foreign", Name: "bunk-web1", Image: "alpine:3", Status: "exited", Labels: map[string]string{"owner": "someone"}}
+	e.Containers["foreign"] = &podmantest.Container{ID: "foreign", Name: "baryon-web1", Image: "alpine:3", Status: "exited", Labels: map[string]string{"owner": "someone"}}
 	err := m.Start(ctx(t), "web1")
-	if err == nil || !strings.Contains(err.Error(), "bunk did not make it") {
+	if err == nil || !strings.Contains(err.Error(), "baryon did not make it") {
 		t.Fatalf("want a refusal, got %v", err)
 	}
-	if _, ok := e.Get("bunk-web1"); !ok || len(e.Removals) != 0 {
+	if _, ok := e.Get("baryon-web1"); !ok || len(e.Removals) != 0 {
 		t.Error("the container of someone else was removed")
 	}
 }
@@ -530,7 +530,7 @@ func TestALimitChangeIsAppliedAtStartWithoutRecreating(t *testing.T) {
 	create(t, m, "web1")
 	m.Start(ctx(t), "web1")
 	m.Stop(ctx(t), "web1", false)
-	first, _ := e.Get("bunk-web1")
+	first, _ := e.Get("baryon-web1")
 
 	s := spec("web1")
 	s.Memory = 512 * instance.MiB
@@ -541,7 +541,7 @@ func TestALimitChangeIsAppliedAtStartWithoutRecreating(t *testing.T) {
 	if err := m.Start(ctx(t), "web1"); err != nil {
 		t.Fatal(err)
 	}
-	now, _ := e.Get("bunk-web1")
+	now, _ := e.Get("baryon-web1")
 	if now.ID != first.ID || len(e.Removals) != 0 {
 		t.Errorf("a change of limits recreated the container (removals %v)", e.Removals)
 	}
@@ -553,14 +553,14 @@ func TestALimitChangeIsAppliedAtStartWithoutRecreating(t *testing.T) {
 	s.CPUs = 1
 	m.Update(ctx(t), "web1", s, false)
 	m.Start(ctx(t), "web1")
-	if now, _ = e.Get("bunk-web1"); now.NanoCPUs != 1_000_000_000 || now.MemoryBytes != int64(512*instance.MiB) {
+	if now, _ = e.Get("baryon-web1"); now.NanoCPUs != 1_000_000_000 || now.MemoryBytes != int64(512*instance.MiB) {
 		t.Errorf("a change of CPUs alone was not applied: memory %d, nanocpus %d", now.MemoryBytes, now.NanoCPUs)
 	}
 	m.Stop(ctx(t), "web1", false)
 	s.Memory = 128 * instance.MiB
 	m.Update(ctx(t), "web1", s, false)
 	m.Start(ctx(t), "web1")
-	if now, _ = e.Get("bunk-web1"); now.MemoryBytes != int64(128*instance.MiB) {
+	if now, _ = e.Get("baryon-web1"); now.MemoryBytes != int64(128*instance.MiB) {
 		t.Errorf("a change of memory alone was not applied: %d", now.MemoryBytes)
 	}
 }

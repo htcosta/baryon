@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 func writeManifest(t *testing.T, content string) string {

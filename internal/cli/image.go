@@ -11,9 +11,9 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/ui"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/ui"
 )
 
 // These commands work on the image store directly, not through the daemon, so the user
@@ -194,7 +194,7 @@ func (a *app) imageRemoveCmd() *cobra.Command {
 		Short:   "Delete images from the local store",
 		Long: "Delete a version of an image (NAME@TAG, a unique prefix of the tag is enough) or, with just NAME, every\n" +
 			"version of it. A version that a linked clone is based on is kept: its instance would not boot without it.\n" +
-			"Full clones are independent copies and do not count. Run bunk image list to see names and tags.",
+			"Full clones are independent copies and do not count. Run bn image list to see names and tags.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := a.loadConfig()
@@ -235,7 +235,7 @@ func (a *app) imagePruneCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "prune",
 		Short: "Delete old image versions and abandoned downloads",
-		Long: "Every bunk image pull that finds a newer upstream image adds a version and keeps the old one. prune removes\n" +
+		Long: "Every bn image pull that finds a newer upstream image adds a version and keeps the old one. prune removes\n" +
 			"all but the newest --keep versions of each image (default 1), except versions a linked clone is based on,\n" +
 			"and the partial downloads nobody is writing to.",
 		Args: cobra.NoArgs,

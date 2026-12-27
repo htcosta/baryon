@@ -1,5 +1,5 @@
-// Package agent is bunk's guest agent and the protocol the host speaks to it: running a command
-// inside a guest, with or without a terminal. The agent is the bunk binary itself (bunk agent),
+// Package agent is baryon's guest agent and the protocol the host speaks to it: running a command
+// inside a guest, with or without a terminal. The agent is the baryon binary itself (bn agent),
 // reached over virtio-vsock, so it works before the guest has a network.
 //
 // One connection carries one command. The host sends a Request, then input; the agent sends the
@@ -22,9 +22,9 @@ import (
 // is how an old agent in a long-lived guest is told apart from a broken one.
 const Version = 1
 
-// Port is the vsock port the agent listens on ("bunk" in ASCII), chosen to stay clear of the
+// Port is the vsock port the agent listens on ("bary" in ASCII), chosen to stay clear of the
 // well known ports other guest services use.
-const Port = 0x62756e6b
+const Port = 0x62617279
 
 // MaxFrame bounds a frame's payload. It keeps one chatty side from starving the other and
 // bounds what a misbehaving peer can make the other side buffer.

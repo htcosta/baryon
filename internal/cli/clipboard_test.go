@@ -62,7 +62,7 @@ func newClipboardEnv(t *testing.T) *clipboardEnv {
 	waylandDisplay = func() string { return "wayland-host" }
 	t.Cleanup(func() { waylandDisplay = old })
 	// the guest's session: a socket named wayland-N in its runtime directory
-	rt, err := os.MkdirTemp("", "bunkrt")
+	rt, err := os.MkdirTemp("", "baryonrt")
 	if err != nil {
 		t.Fatal(err)
 	}

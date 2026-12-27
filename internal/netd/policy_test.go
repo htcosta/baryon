@@ -13,7 +13,7 @@ firewall: auto
 networks:
   default:
     mode: nat
-    bridge: bunk0
+    bridge: baryon0
     subnet: 10.10.0.0/24
     isolated: true
     users: [alice, "1001", "@lab"]

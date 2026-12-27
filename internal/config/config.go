@@ -1,4 +1,4 @@
-// Package config loads and validates the bunk daemon configuration.
+// Package config loads and validates the baryon daemon configuration.
 package config
 
 import (
@@ -39,7 +39,7 @@ type Config struct {
 	userMode bool // loaded for a daemon that is not root: networks come from the helper
 }
 
-// Podman says where Podman's API is. bunk runs containers on Podman and on nothing else.
+// Podman says where Podman's API is. baryon runs containers on Podman and on nothing else.
 type Podman struct {
 	// Socket is Podman's API socket, unix:///absolute/path. Empty: /run/podman/podman.sock for root, the user's own
 	// ($XDG_RUNTIME_DIR/podman/podman.sock, rootless Podman) for anybody else.
@@ -52,14 +52,14 @@ type Daemon struct {
 	// Group may use the daemon, and the socket is mode 0660 with it. Empty: the socket is mode 0600, for its owner alone, which is
 	// what a daemon run by a user (not root) has.
 	Group string `yaml:"group"`
-	// Helper is the socket of the network helper (bunk netd), which a daemon that is not root asks for its networks, taps and container
+	// Helper is the socket of the network helper (bn netd), which a daemon that is not root asks for its networks, taps and container
 	// links (docs/user-mode.md). Where there is none, a user's daemon has the user network only. Not used by a daemon that is root.
 	Helper string `yaml:"helper"`
 	// KeepInstances leaves running VMs running when the daemon exits, for the next daemon to take over,
 	// instead of shutting them down. The daemon must then not be what stops them: under systemd that means
 	// KillMode=process.
 	KeepInstances bool `yaml:"keep_instances"`
-	// StopTimeout is how long a guest or container gets to shut itself down when it is stopped, by `bunk stop` or
+	// StopTimeout is how long a guest or container gets to shut itself down when it is stopped, by `bn stop` or
 	// because the daemon (and so the host) is going down, before it is killed. At most MaxStopTimeout: a workstation
 	// that is shutting down does not wait longer for any one guest.
 	StopTimeout time.Duration `yaml:"stop_timeout"`
@@ -86,7 +86,7 @@ type QEMU struct {
 	Swtpm     string   `yaml:"swtpm"` // the software TPM for VMs with tpm: true
 }
 
-// Firmware names the UEFI (OVMF) files. Both empty means bunk looks for them: in QEMU's own data
+// Firmware names the UEFI (OVMF) files. Both empty means baryon looks for them: in QEMU's own data
 // directories and where distributions put them.
 type Firmware struct {
 	Code string `yaml:"code"` // read-only firmware code, e.g. /usr/share/OVMF/OVMF_CODE_4M.fd
@@ -102,19 +102,19 @@ const (
 	ModeBridged = "bridged"
 )
 
-// Network describes one bunk network.
+// Network describes one baryon network.
 type Network struct {
 	Mode   string `yaml:"mode"`
 	Subnet string `yaml:"subnet,omitempty"`
 	Bridge string `yaml:"bridge"`
 
-	// Isolated keeps the guests of a nat network away from the host and from the other bunk networks: from the host they may
-	// reach only DHCP, DNS and ping (and get replies to what the host started), and none of the other bunk bridges can be
+	// Isolated keeps the guests of a nat network away from the host and from the other baryon networks: from the host they may
+	// reach only DHCP, DNS and ping (and get replies to what the host started), and none of the other baryon bridges can be
 	// reached from them or reach them. Guests of the same network still see each other, and still reach the internet.
 	Isolated bool `yaml:"isolated,omitempty"`
 
-	// Only for nat networks, where bunk itself serves DHCP and DNS.
-	Domain string   `yaml:"domain,omitempty"` // search domain; instances resolve as <name>.<domain> (default bunk.internal)
+	// Only for nat networks, where baryon itself serves DHCP and DNS.
+	Domain string   `yaml:"domain,omitempty"` // search domain; instances resolve as <name>.<domain> (default baryon.internal)
 	DNS    []string `yaml:"dns,omitempty"`    // resolvers other names are forwarded to (default: the host's from /etc/resolv.conf)
 }
 
@@ -179,13 +179,13 @@ func UserDirsFor(getenv func(string) string, uid int, home string) (UserDirs, er
 }
 
 // ConfigFile is the user's own configuration file, read if it exists.
-func (d UserDirs) ConfigFile() string { return path.Join(d.Config, "bunk", "config.yaml") }
+func (d UserDirs) ConfigFile() string { return path.Join(d.Config, "baryon", "config.yaml") }
 
 // Socket is the daemon's API socket: in a directory of its own, so that its runtime files (the sockets of the guests) are there too.
-func (d UserDirs) Socket() string { return path.Join(d.Runtime, "bunk", "bunk.sock") }
+func (d UserDirs) Socket() string { return path.Join(d.Runtime, "baryon", "baryon.sock") }
 
 // Storage is where images and instances are kept.
-func (d UserDirs) Storage() string { return path.Join(d.Data, "bunk") }
+func (d UserDirs) Storage() string { return path.Join(d.Data, "baryon") }
 
 // Load reads a configuration file on top of the defaults and validates the result.
 // An empty path returns the defaults.
@@ -327,7 +327,7 @@ func (c *Config) validateUserNetwork(name string, n Network, add func(string, ..
 		add("%s: name must match %s", where, nameRe)
 	}
 	if n.Mode != "" || n.Subnet != "" || n.Bridge != "" || n.Isolated {
-		add("%s: mode, subnet, bridge and isolated come from the administrator's /etc/bunk/networks.yaml, not from your configuration; only domain and dns are yours", where)
+		add("%s: mode, subnet, bridge and isolated come from the administrator's /etc/baryon/networks.yaml, not from your configuration; only domain and dns are yours", where)
 	}
 	if n.Domain != "" && (len(n.Domain) > 253 || !domainRe.MatchString(n.Domain)) {
 		add("%s: domain %q is not a valid lower-case DNS name", where, n.Domain)

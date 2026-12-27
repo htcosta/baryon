@@ -1,12 +1,12 @@
-# Developer tooling for bunk. `mise install` pins the toolchain; `mise run <task>` runs it.
+# Developer tooling for baryon. `mise install` pins the toolchain; `mise run <task>` runs it.
 
 [tools]
 go = "1.27.5"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"   # Go team; reachability-aware vulnerability scan
 
 [tasks.build]
-description = "Build the bunk binary into ./bin"
-run = 'CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/bunk ./cmd/bunk'
+description = "Build the baryon binary into ./bin"
+run = 'CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/bn ./cmd/bn'
 
 [tasks.package]
 description = "Build the release tarballs into ./dist (amd64 and arm64; VERSION=1.2.3 mise run package, default dev)"
@@ -44,7 +44,7 @@ description = "Formatting, vet, unit tests and the build (CI also runs test-race
 depends = ["lint", "test", "build"]
 
 [tasks.vulncheck]
-description = "Scan for known vulnerabilities that are actually reachable from bunk's code (needs network)"
+description = "Scan for known vulnerabilities that are actually reachable from baryon's code (needs network)"
 run = "govulncheck ./..."
 
 [tasks.depcheck]

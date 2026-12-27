@@ -13,9 +13,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/htcosta/bunk/internal/caller"
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/caller"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // A VM with a window (display: window) is QEMU drawing its own window in the desktop session of the user who made the VM, so its
@@ -27,7 +27,7 @@ import (
 // windowUser is who a window VM's QEMU runs as.
 type windowUser struct {
 	uid, gid uint32
-	groups   []uint32 // the user's supplementary groups: kvm, bunk and the like
+	groups   []uint32 // the user's supplementary groups: kvm, baryon and the like
 	name     string
 	home     string
 	rtDir    string // /run/user/UID
@@ -39,7 +39,7 @@ type windowUser struct {
 func ownerOf(ctx context.Context) (caller.Identity, error) {
 	id, ok := caller.From(ctx)
 	if !ok || id.UID == 0 {
-		return caller.Identity{}, fmt.Errorf("%w: a VM with a window belongs to the user who creates it, and root has no desktop session: run bunk as your own user, not with sudo", ErrInvalid)
+		return caller.Identity{}, fmt.Errorf("%w: a VM with a window belongs to the user who creates it, and root has no desktop session: run baryon as your own user, not with sudo", ErrInvalid)
 	}
 	return id, nil
 }
@@ -152,7 +152,7 @@ func (m *Manager) ownTap(name, tap string) error {
 // agentCopy puts a copy of the agent binary in the instance's own directory and returns its path: the one the daemon keeps with its
 // own files is not readable by the user whose QEMU presents it to the guest.
 func agentCopy(dir, agentBin string) (string, error) {
-	dst := filepath.Join(dir, "bunk-agent")
+	dst := filepath.Join(dir, "baryon-agent")
 	if err := fsutil.CopyFileAtomic(dst, agentBin, 0o755); err != nil {
 		return "", fmt.Errorf("copy the agent for the window VM: %w", err)
 	}

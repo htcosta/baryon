@@ -1,4 +1,4 @@
-// The bunk site: a landing page at / and the documentation under /docs/. The address and the repository are in
+// The baryon site: a landing page at / and the documentation under /docs/. The address and the repository are in
 // site.config.mjs; colours and type come from the design system (design/tokens.json).
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
@@ -10,15 +10,15 @@ export default defineConfig({
   base,
   integrations: [
     starlight({
-      title: 'bunk',
+      title: 'baryon',
       description: 'VMs, microVMs and containers on one host.',
-      logo: { light: './src/assets/bunk-logo.svg', dark: './src/assets/bunk-logo-dark.svg', alt: 'bunk', replacesTitle: true },
+      logo: { light: './src/assets/baryon-logo.svg', dark: './src/assets/baryon-logo-dark.svg', alt: 'baryon', replacesTitle: true },
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: repo }],
       customCss: [
         '@fontsource-variable/inter',
         '@fontsource-variable/jetbrains-mono',
-        './src/styles/bunk-tokens.css',
+        './src/styles/baryon-tokens.css',
         './src/styles/theme.css',
       ],
       expressiveCode: {
@@ -31,7 +31,7 @@ export default defineConfig({
       sidebar: [
         { label: 'Start', items: [{ slug: 'docs/install' }, { slug: 'docs/usage' }] },
         { label: 'Reference', items: [{ slug: 'docs/cli-design' }, { slug: 'docs/host-testing' }, { slug: 'docs/dependencies' }] },
-        { label: 'Design', items: [{ slug: 'docs/design' }, { slug: 'docs/podman-api' }, { slug: 'docs/user-mode' }, { slug: 'docs/requirements' }, { slug: 'docs/spikes/microvm' }] },
+        { label: 'Design', items: [{ slug: 'docs/design' }, { slug: 'docs/podman-api' }, { slug: 'docs/user-mode' }, { slug: 'docs/requirements' }, { slug: 'docs/spikes/microvm' }, { slug: 'docs/brand' }] },
       ],
     }),
   ],

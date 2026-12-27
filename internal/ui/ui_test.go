@@ -109,12 +109,12 @@ func TestStateColoursByMeaningAndOnlyDrawsADotOnATerminal(t *testing.T) {
 
 func TestAnErrorHasAMessageHintsAndTheCauseDimmed(t *testing.T) {
 	u := UI{}
-	got := u.Error("web1 did not start", "bunk set web1 --memory 1GiB\nor free memory", "qemu: cannot allocate")
-	want := "bunk: web1 did not start\n  -> bunk set web1 --memory 1GiB\n  -> or free memory\n  qemu: cannot allocate\n"
+	got := u.Error("web1 did not start", "bn set web1 --memory 1GiB\nor free memory", "qemu: cannot allocate")
+	want := "baryon: web1 did not start\n  -> bn set web1 --memory 1GiB\n  -> or free memory\n  qemu: cannot allocate\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if got := u.Error("same", "", "same"); got != "bunk: same\n" {
+	if got := u.Error("same", "", "same"); got != "baryon: same\n" {
 		t.Errorf("a cause equal to the message is not repeated: %q", got)
 	}
 }

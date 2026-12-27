@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 var t0 = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)

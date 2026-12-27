@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 func (a *app) networkCmd() *cobra.Command {

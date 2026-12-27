@@ -1,11 +1,11 @@
 [Unit]
-Description=bunk network helper: bridges, NAT and taps for the daemons of users
-Documentation=https://github.com/htcosta/bunk/blob/main/docs/user-mode.md
-Requires=bunk-netd.socket
-After=bunk-netd.socket firewalld.service ufw.service
+Description=baryon network helper: bridges, NAT and taps for the daemons of users
+Documentation=https://github.com/htcosta/baryon/blob/main/docs/user-mode.md
+Requires=baryon-netd.socket
+After=baryon-netd.socket firewalld.service ufw.service
 
 [Service]
-ExecStart=@BINDIR@/bunk netd
+ExecStart=@BINDIR@/bn netd
 Restart=on-failure
 RestartSec=2
 

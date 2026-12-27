@@ -14,10 +14,10 @@ type Disk struct {
 	// Size makes a new, empty qcow2 disk of that size in the instance's directory (it is kept when the disk is
 	// detached, and removed with the instance). A bigger size later grows it.
 	Size Size `yaml:"size,omitempty" json:"size,omitempty"`
-	// Path attaches an existing image or block device of the host instead (never removed by bunk).
+	// Path attaches an existing image or block device of the host instead (never removed by baryon).
 	Path string `yaml:"path,omitempty" json:"path,omitempty"`
 	// Format is the format of the file behind Path: "raw" (the default) or "qcow2". It is stated and never guessed from
-	// the contents, because a guest that can write the disk could otherwise make bunk treat it as a qcow2 image whose
+	// the contents, because a guest that can write the disk could otherwise make baryon treat it as a qcow2 image whose
 	// header points at a file of the host. A qcow2 image must be self-contained (no backing file).
 	Format   string `yaml:"format,omitempty" json:"format,omitempty"`
 	ReadOnly bool   `yaml:"read_only,omitempty" json:"read_only,omitempty"`
@@ -33,7 +33,7 @@ type NIC struct {
 
 var diskNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}$`) // a virtio serial is at most 20 characters
 
-// reservedDiskNames are used by bunk's own devices.
+// reservedDiskNames are used by baryon's own devices.
 var reservedDiskNames = map[string]bool{"disk0": true, "root": true, "seed": true, "cd0": true, "cidata": true}
 
 // MaxExtraDisks and MaxExtraNICs bound what one instance can have.
@@ -59,7 +59,7 @@ func validateHardware(s Spec, add func(string, ...any)) {
 		case !diskNameRe.MatchString(d.Name):
 			add("disk %d: name %q must match %s (it is the disk's serial in the guest)", i, d.Name, diskNameRe)
 		case reservedDiskNames[d.Name]:
-			add("disk %d: the name %q is bunk's own", i, d.Name)
+			add("disk %d: the name %q is baryon's own", i, d.Name)
 		case names[d.Name]:
 			add("disk %d: the name %q is used twice", i, d.Name)
 		}
@@ -97,7 +97,7 @@ func validateHardware(s Spec, add func(string, ...any)) {
 		add("at most %d extra network interfaces", MaxExtraNICs)
 	}
 	// The primary interface on the user network does not stop an extra one on it: each is a separate QEMU network with no
-	// lease or tap to clash. A bunk network is joined once per instance.
+	// lease or tap to clash. A baryon network is joined once per instance.
 	nets := map[string]bool{}
 	if s.Network != "user" {
 		nets[s.Network] = true

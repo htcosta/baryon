@@ -15,8 +15,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// natTable is the nftables table bunk owns; nothing else is ever touched.
-const natTable = "bunk"
+// natTable is the nftables table baryon owns; nothing else is ever touched.
+const natTable = "baryon"
 
 // SysHost configures the real host through netlink and nftables.
 type SysHost struct{}
@@ -277,7 +277,7 @@ func ifnameBytes(name string) []byte { return append([]byte(name), 0) }
 // bridges) that keep the guests of the isolated networks in their place. Per isolated bridge B, in the input chain:
 // replies to what the host started, DHCP, DNS and ping are accepted, everything else coming in from B is dropped (that
 // includes the host's other addresses: it is the host that is being protected, not one address). In the forward chain
-// whatever goes between B and any other bunk bridge, either way, is dropped; forwarding to the internet is not touched.
+// whatever goes between B and any other baryon bridge, either way, is dropped; forwarding to the internet is not touched.
 func isolationRules(rules []NATRule) (input, forward [][]expr.Any) {
 	seen := map[[2]string]bool{}
 	for _, r := range rules {

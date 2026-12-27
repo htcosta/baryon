@@ -1,6 +1,6 @@
-// Package podman is a small client for Podman's API (Podman is the only container engine bunk supports). It uses
-// only the standard library: the official client drags in a tree of modules that fails bunk's
-// dependency policy, and the part of the API bunk needs is small.
+// Package podman is a small client for Podman's API (Podman is the only container engine baryon supports). It uses
+// only the standard library: the official client drags in a tree of modules that fails baryon's
+// dependency policy, and the part of the API baryon needs is small.
 package podman
 
 import (
@@ -19,8 +19,8 @@ import (
 	"time"
 )
 
-// MinVersion is the oldest Podman bunk works with, and the only API it speaks is that Podman's own (libpod). Its routes carry the
-// version in the path (/v6.2.0/libpod/containers/json): all but the ping only exist that way. bunk asks for the version it is
+// MinVersion is the oldest Podman baryon works with, and the only API it speaks is that Podman's own (libpod). Its routes carry the
+// version in the path (/v6.2.0/libpod/containers/json): all but the ping only exist that way. baryon asks for the version it is
 // written for, the minimum, which every newer Podman still serves. See docs/podman-api.md.
 const MinVersion = "6.2.0"
 
@@ -94,7 +94,7 @@ func DefaultSocket() string {
 }
 
 // Connect returns a client for Podman's socket (unix:///absolute/path; empty means DefaultSocket) once it answers a ping that says it
-// is Podman, of a version bunk works with. Anything else behind that socket, Docker above all, is refused with a message that says so.
+// is Podman, of a version baryon works with. Anything else behind that socket, Docker above all, is refused with a message that says so.
 func Connect(ctx context.Context, socket string) (*Client, error) {
 	if socket == "" {
 		socket = "unix://" + DefaultSocket()
@@ -117,7 +117,7 @@ func Connect(ctx context.Context, socket string) (*Client, error) {
 		return nil, fmt.Errorf("the socket %s is not Podman (Docker is not supported)", socket)
 	}
 	if !VersionAtLeast(have, MinVersion) {
-		return nil, fmt.Errorf("Podman %s at %s is older than %s, the oldest bunk supports", have, socket, MinVersion)
+		return nil, fmt.Errorf("Podman %s at %s is older than %s, the oldest baryon supports", have, socket, MinVersion)
 	}
 	return c, nil
 }

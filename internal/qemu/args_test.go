@@ -9,8 +9,8 @@ import (
 func vm() Spec {
 	return Spec{
 		Name: "web1", CPUs: 2, MemoryMiB: 2048,
-		Disk:      "/var/lib/bunk/instances/web1/disk.qcow2",
-		QMPSocket: "/run/bunk/instances/web1/qmp.sock", SerialSocket: "/run/bunk/instances/web1/serial.sock",
+		Disk:      "/var/lib/baryon/instances/web1/disk.qcow2",
+		QMPSocket: "/run/baryon/instances/web1/qmp.sock", SerialSocket: "/run/baryon/instances/web1/serial.sock",
 		NICs: []NIC{{MAC: "52:54:00:12:34:56", Tap: "tap-web1"}},
 	}
 }
@@ -18,8 +18,8 @@ func vm() Spec {
 func microvm() Spec {
 	s := vm()
 	s.MicroVM = true
-	s.Kernel = "/var/lib/bunk/images/debian-13/abc/vmlinuz"
-	s.Initrd = "/var/lib/bunk/images/debian-13/abc/initrd.img"
+	s.Kernel = "/var/lib/baryon/images/debian-13/abc/vmlinuz"
+	s.Initrd = "/var/lib/baryon/images/debian-13/abc/initrd.img"
 	s.Cmdline = "console=ttyS0 root=/dev/vda1 rootwait ro"
 	return s
 }
@@ -32,11 +32,11 @@ func TestVMArgsBasic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "-name web1,process=bunk-web1 -nodefaults -no-user-config -display none " +
+	want := "-name web1,process=baryon-web1 -nodefaults -no-user-config -display none " +
 		"-machine q35,accel=kvm -cpu host -smp 2 -m 2048 " +
-		"-qmp unix:/run/bunk/instances/web1/qmp.sock,server=on,wait=off " +
-		"-chardev socket,id=serial0,path=/run/bunk/instances/web1/serial.sock,server=on,wait=off -serial chardev:serial0 " +
-		"-drive id=disk0,node-name=n-disk0,if=none,format=qcow2,discard=unmap,file=/var/lib/bunk/instances/web1/disk.qcow2 -device virtio-blk-pci,drive=disk0 " +
+		"-qmp unix:/run/baryon/instances/web1/qmp.sock,server=on,wait=off " +
+		"-chardev socket,id=serial0,path=/run/baryon/instances/web1/serial.sock,server=on,wait=off -serial chardev:serial0 " +
+		"-drive id=disk0,node-name=n-disk0,if=none,format=qcow2,discard=unmap,file=/var/lib/baryon/instances/web1/disk.qcow2 -device virtio-blk-pci,drive=disk0 " +
 		"-drive id=cd0,if=none,media=cdrom,readonly=on -device ide-cd,id=cdrom0,drive=cd0 " +
 		"-netdev tap,id=net0,ifname=tap-web1,script=no,downscript=no -device virtio-net-pci,netdev=net0,mac=52:54:00:12:34:56"
 	if got := join(a); got != want {
@@ -57,7 +57,7 @@ func TestMicroVMArgs(t *testing.T) {
 		"-machine microvm,accel=tcg", "-cpu max",
 		"-device virtio-blk-device,drive=disk0", "-device virtio-net-device,netdev=net0,mac=52:54:00:12:34:56",
 		"-device vhost-vsock-device,guest-cid=42",
-		"-kernel /var/lib/bunk/images/debian-13/abc/vmlinuz", "-initrd /var/lib/bunk/images/debian-13/abc/initrd.img",
+		"-kernel /var/lib/baryon/images/debian-13/abc/vmlinuz", "-initrd /var/lib/baryon/images/debian-13/abc/initrd.img",
 		"-append console=ttyS0 root=/dev/vda1 rootwait ro",
 	} {
 		if !strings.Contains(got, want) {
@@ -72,10 +72,10 @@ func TestMicroVMArgs(t *testing.T) {
 func TestVMWithEverything(t *testing.T) {
 	s := vm()
 	s.ISO, s.BootCD = "/isos/debian-13.iso", true
-	s.SeedDir = "/var/lib/bunk/instances/web1/seed"
-	s.FirmwareCode, s.FirmwareVars = "/usr/share/OVMF/code.fd", "/var/lib/bunk/instances/web1/nvram.fd"
+	s.SeedDir = "/var/lib/baryon/instances/web1/seed"
+	s.FirmwareCode, s.FirmwareVars = "/usr/share/OVMF/code.fd", "/var/lib/baryon/instances/web1/nvram.fd"
 	s.VsockCID = 7
-	s.PIDFile = "/run/bunk/instances/web1/pid"
+	s.PIDFile = "/run/baryon/instances/web1/pid"
 	a, err := s.Args()
 	if err != nil {
 		t.Fatal(err)
@@ -83,13 +83,13 @@ func TestVMWithEverything(t *testing.T) {
 	got := join(a)
 	for _, want := range []string{
 		"-drive if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/code.fd",
-		"-drive if=pflash,unit=1,format=raw,file=/var/lib/bunk/instances/web1/nvram.fd",
-		"-blockdev driver=vvfat,node-name=seed,label=cidata,read-only=on,dir=/var/lib/bunk/instances/web1/seed -device virtio-blk-pci,drive=seed,serial=cidata",
+		"-drive if=pflash,unit=1,format=raw,file=/var/lib/baryon/instances/web1/nvram.fd",
+		"-blockdev driver=vvfat,node-name=seed,label=cidata,read-only=on,dir=/var/lib/baryon/instances/web1/seed -device virtio-blk-pci,drive=seed,serial=cidata",
 		// UEFI orders by bootindex: the CD-ROM first for an install, the disk behind it.
 		"-device virtio-blk-pci,drive=disk0,bootindex=2",
 		"-drive id=cd0,if=none,format=raw,media=cdrom,readonly=on,file=/isos/debian-13.iso -device ide-cd,id=cdrom0,drive=cd0,bootindex=1",
 		"-device vhost-vsock-pci,guest-cid=7",
-		"-pidfile /run/bunk/instances/web1/pid",
+		"-pidfile /run/baryon/instances/web1/pid",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -376,7 +376,7 @@ func TestSMMFirmwareGetsTheMachineAndFlashSettingsItNeeds(t *testing.T) {
 
 func TestExtraDrivesAndNamedInterfaces(t *testing.T) {
 	s := vm()
-	s.NICs = append(s.NICs, NIC{ID: NICID("lab"), MAC: "52:54:00:12:34:99", Tap: "bkabc"})
+	s.NICs = append(s.NICs, NIC{ID: NICID("lab"), MAC: "52:54:00:12:34:99", Tap: "bnabc"})
 	s.Drives = []Drive{{Name: "data", File: "/d/data.qcow2", Format: "qcow2"}, {Name: "backup", File: "/dev/vg0/backup", Format: "raw", ReadOnly: true}}
 	a, err := s.Args()
 	if err != nil {
@@ -387,7 +387,7 @@ func TestExtraDrivesAndNamedInterfaces(t *testing.T) {
 		"-drive id=drv-data,node-name=n-data,if=none,format=qcow2,discard=unmap,file=/d/data.qcow2",
 		"-device virtio-blk-pci,id=dsk-data,drive=drv-data,serial=data",
 		"format=raw,readonly=on,discard=unmap,file=/dev/vg0/backup",
-		"-netdev tap,id=nic-lab,ifname=bkabc", "netdev=nic-lab,mac=52:54:00:12:34:99",
+		"-netdev tap,id=nic-lab,ifname=bnabc", "netdev=nic-lab,mac=52:54:00:12:34:99",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lacks %q:\n%s", want, got)

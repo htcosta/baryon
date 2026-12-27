@@ -17,7 +17,7 @@ import (
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netns"
 
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // ---- the tests
@@ -53,7 +53,7 @@ func TestHelperOpensANetworkForAUserAndHandsOverItsSockets(t *testing.T) {
 
 func TestHelperMakesTapsOwnedByTheCallerAndLimitsThem(t *testing.T) {
 	sock, _ := realHelper(t)
-	a := startCaller(t, sock, ptUser1, "hold", "BUNK_NAME=web1")
+	a := startCaller(t, sock, ptUser1, "hold", "BARYON_NAME=web1")
 	out := a.until("READY")
 	for _, l := range out {
 		if strings.HasPrefix(l, "ERR") {
@@ -95,7 +95,7 @@ func TestHelperLinksAContainerOfTheCallerAndOnlyThat(t *testing.T) {
 	sock, _ := realHelper(t)
 
 	// A container of the caller's: a user namespace they made, and a network namespace in it.
-	a := startCaller(t, sock, ptUser1, "link-own", "BUNK_NAME=c1")
+	a := startCaller(t, sock, ptUser1, "link-own", "BARYON_NAME=c1")
 	out := a.until("READY")
 	if l := has(out, "ERR"); l != "" {
 		t.Fatalf("%q (a user namespace needs kernel.apparmor_restrict_unprivileged_userns=0 on Ubuntu 24.04)", out)
@@ -144,7 +144,7 @@ func TestHelperLinksAContainerOfTheCallerAndOnlyThat(t *testing.T) {
 	other := startCaller(t, sock, ptUser2, "sleeper")
 	otherPid, _ := strconv.Atoi(strings.TrimPrefix(has(other.until("READY"), "pid "), "pid "))
 	for what, p := range map[string]int{"root's": rootNs.Process.Pid, "another user's": otherPid} {
-		c := startCaller(t, sock, ptUser1, "link-pid", "BUNK_NAME=x1", fmt.Sprintf("BUNK_PID=%d", p))
+		c := startCaller(t, sock, ptUser1, "link-pid", "BARYON_NAME=x1", fmt.Sprintf("BARYON_PID=%d", p))
 		out := c.until("ERR link")
 		if !strings.Contains(out[len(out)-1], "denied") || !strings.Contains(out[len(out)-1], "not in a container of yours") {
 			t.Errorf("a container that is %s: %q", what, out)

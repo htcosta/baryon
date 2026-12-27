@@ -92,7 +92,7 @@ func (q QemuImg) InfoAs(ctx context.Context, path, format string) (Info, error) 
 }
 
 // LooksLikeQcow2 reports whether the file starts with the qcow2 magic number. It reads four bytes and trusts nothing
-// else: it is how bunk notices an attached disk that is probably a qcow2 image although the spec does not say so.
+// else: it is how baryon notices an attached disk that is probably a qcow2 image although the spec does not say so.
 func LooksLikeQcow2(path string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {

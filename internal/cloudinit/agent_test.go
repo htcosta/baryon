@@ -10,7 +10,7 @@ import (
 
 func fakeBinary(t *testing.T) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "bunk")
+	p := filepath.Join(t.TempDir(), "baryon")
 	if err := os.WriteFile(p, []byte("binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestInstallAgentWritesTheScriptAndLinksTheBinary(t *testing.T) {
 		t.Fatalf("vendor-data: %v %v", st, err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, VendorData))
-	for _, want := range []string{"#!/bin/sh", "blkid -L cidata", AgentFile, "/usr/local/bin/bunk", "ExecStart=/usr/local/bin/bunk agent", "systemctl enable --now bunk-agent.service"} {
+	for _, want := range []string{"#!/bin/sh", "blkid -L cidata", AgentFile, "/usr/local/bin/bn", "ExecStart=/usr/local/bin/bn agent", "systemctl enable --now baryon-agent.service"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("script lacks %q", want)
 		}
@@ -74,7 +74,7 @@ func TestInstallAgentIsRepeatableAndFollowsABinaryThatMoved(t *testing.T) {
 
 func TestInstallAgentRefusesWhatCannotWork(t *testing.T) {
 	dir := t.TempDir()
-	if err := InstallAgent(dir, "relative/bunk"); err == nil {
+	if err := InstallAgent(dir, "relative/baryon"); err == nil {
 		t.Error("a relative path was accepted")
 	}
 	if err := InstallAgent(dir, filepath.Join(t.TempDir(), "missing")); err == nil {

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // read collects output from a session until want appears or the wait ends.

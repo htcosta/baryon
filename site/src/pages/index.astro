@@ -3,14 +3,14 @@
 // nothing here points to it yet.
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
-import '../styles/bunk-tokens.css';
+import '../styles/baryon-tokens.css';
 import '../styles/landing.css';
-import logo from '../assets/bunk-logo.svg';
-import logoDark from '../assets/bunk-logo-dark.svg';
+import logo from '../assets/baryon-logo.svg';
+import logoDark from '../assets/baryon-logo-dark.svg';
 import { repo } from '../../site.config.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const title = 'bunk: VMs, microVMs and containers on one host';
+const title = 'baryon: VMs, microVMs and containers on one host';
 const description = 'One Go binary, a declarative YAML format and a daemon that keeps everything running. QEMU over QMP, no libvirt; Podman for containers.';
 
 // Line icons on a 24 grid, drawn with currentColor so the iris accent colours them.
@@ -22,8 +22,8 @@ const kinds = [
 
 const points = [
   { name: 'One binary', text: 'The daemon, the command line and the guest agent are the same static binary. Nothing to assemble, no libvirt.' },
-  { name: 'Its own networks', text: 'A bridge, NAT, DHCP and DNS by name, run by bunk itself, with published ports for what the outside needs to reach.' },
-  { name: 'Declarative', text: '`bunk apply -f` makes the host match a file. `bunk export` writes the other way, and `--prune` removes only what an earlier apply made.' },
+  { name: 'Its own networks', text: 'A bridge, NAT, DHCP and DNS by name, run by baryon itself, with published ports for what the outside needs to reach.' },
+  { name: 'Declarative', text: '`bn apply -f` makes the host match a file. `bn export` writes the other way, and `--prune` removes only what an earlier apply made.' },
   { name: 'Made to be read', text: 'Colour and glyphs for people, plain text for scripts and pipes. Errors say what happened, what to do, and the cause underneath.' },
 ];
 const code = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>');
@@ -50,9 +50,9 @@ const code = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>');
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
-      <a class="brand" href={`${base}/`} aria-label="bunk home">
-        <img class="on-dark" src={logoDark.src} alt="bunk" height="32" width="122" />
-        <img class="on-light" src={logo.src} alt="bunk" height="32" width="122" />
+      <a class="brand" href={`${base}/`} aria-label="baryon home">
+        <img class="on-dark" src={logoDark.src} alt="baryon" height="28" width="102" />
+        <img class="on-light" src={logo.src} alt="baryon" height="28" width="102" />
       </a>
       <nav aria-label="Main">
         <a href={repo}>Source</a>
@@ -63,7 +63,7 @@ const code = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>');
     <main id="main">
       <div class="notice">
         <p role="note">
-          <strong>bunk is still in development and is not ready for use.</strong> Commands and formats change without notice, and
+          <strong>baryon is still in development and is not ready for use.</strong> Commands and formats change without notice, and
           parts of it have never run on a real host.
         </p>
       </div>
@@ -93,12 +93,12 @@ const code = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>');
           <h2 id="run-h">A machine in a few commands</h2>
           <p>Pull an image, launch a machine from it, log in and list what runs. microVMs and containers are managed with the same commands.</p>
         </div>
-        <figure class="term" aria-label="Launching a machine with bunk">
-          <pre><code><span class="mute"># every workload gets a berth</span>
-<span class="cmd">$</span> bunk image pull debian-13
-<span class="cmd">$</span> bunk launch web1 --image debian-13 --cpus 2 --memory 2GiB --disk 20GiB
-<span class="cmd">$</span> bunk ssh web1
-<span class="cmd">$</span> bunk list</code></pre>
+        <figure class="term" aria-label="Launching a machine with baryon">
+          <pre><code><span class="mute"># from an image to a shell</span>
+<span class="cmd">$</span> bn image pull debian-13
+<span class="cmd">$</span> bn launch web1 --image debian-13 --cpus 2 --memory 2GiB --disk 20GiB
+<span class="cmd">$</span> bn ssh web1
+<span class="cmd">$</span> bn list</code></pre>
         </figure>
       </section>
 
@@ -118,13 +118,14 @@ const code = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>');
         <h2 id="status-h">Early development, not ready for use</h2>
         <p>
           VMs and microVMs on one host work and are tested against real QEMU. The parts that need root, KVM or Podman
-          have had little real-host testing so far. The daemon runs as root: members of the <code>bunk</code> group are as
-          powerful as root on that host, the same trust model as the <code>docker</code> group.
+          have had little real-host testing so far. On a workstation the daemon runs as you, and root runs only a small network helper.
+          On a shared server the daemon can run as root instead: members of the <code>baryon</code> group are then as powerful as
+          root on that host, the same trust model as the <code>docker</code> group.
         </p>
       </section>
     </main>
 
-    <footer class="foot">bunk is open source under the Apache License 2.0.</footer>
+    <footer class="foot">baryon is open source under the Apache License 2.0.</footer>
 
     <script is:inline>
       // The veil behind the headline, as on quarkos.org: folded sheets of the two accent colours, drawn by a small WebGL

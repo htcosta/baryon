@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // TestRealQEMUIsTakenOverByTheNextDaemon starts a real guest, lets the first Manager go (the daemon
@@ -17,7 +17,7 @@ import (
 // reaches the guest, and a graceful stop through the new daemon powers it down.
 func TestRealQEMUIsTakenOverByTheNextDaemon(t *testing.T) {
 	m, storage := realManager(t)
-	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"), needEnv(t, "BUNK_QEMU_IMG"))
+	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"), needEnv(t, "BARYON_QEMU_IMG"))
 	ctx := context.Background()
 	if _, err := m.Create(ctx, instance.Spec{Name: "adopt1", Kind: instance.KindMicroVM, Image: "debian-13", Clone: instance.CloneLinked, CPUs: 2, Memory: instance.GiB}); err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestRealQEMUIsTakenOverByTheNextDaemon(t *testing.T) {
 // TestRealBootIsInTheLogAfterTheGuestStops: what a real kernel printed is readable with Logs once it has stopped.
 func TestRealBootIsInTheLogAfterTheGuestStops(t *testing.T) {
 	m, storage := realManager(t)
-	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"), needEnv(t, "BUNK_QEMU_IMG"))
+	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"), needEnv(t, "BARYON_QEMU_IMG"))
 	ctx := context.Background()
 	if _, err := m.Create(ctx, instance.Spec{Name: "log1", Kind: instance.KindMicroVM, Image: "debian-13", Clone: instance.CloneLinked, CPUs: 2, Memory: instance.GiB}); err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestRealBootIsInTheLogAfterTheGuestStops(t *testing.T) {
 // TestRealStatsGrowWhileTheGuestBoots: the counters come from the real QEMU process and its block devices.
 func TestRealStatsGrowWhileTheGuestBoots(t *testing.T) {
 	m, storage := realManager(t)
-	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"), needEnv(t, "BUNK_QEMU_IMG"))
+	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"), needEnv(t, "BARYON_QEMU_IMG"))
 	ctx := context.Background()
 	if _, err := m.Create(ctx, instance.Spec{Name: "stat1", Kind: instance.KindMicroVM, Image: "debian-13", Clone: instance.CloneLinked, CPUs: 2, Memory: instance.GiB}); err != nil {
 		t.Fatal(err)

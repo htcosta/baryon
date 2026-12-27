@@ -1,5 +1,5 @@
 // Package netd is the helper of docs/user-mode.md: a small process that runs as root and does, for the users a root-owned file names,
-// the few things of bunk's network that need privilege. What it will do is a fixed list of requests (proto.go); there is no request
+// the few things of baryon's network that need privilege. What it will do is a fixed list of requests (proto.go); there is no request
 // that takes a firewall rule, an interface name to make, a path or a subnet from the caller.
 package netd
 
@@ -19,14 +19,14 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 // DefaultPolicyPath is the file that says which user may use which network.
-const DefaultPolicyPath = "/etc/bunk/networks.yaml"
+const DefaultPolicyPath = "/etc/baryon/networks.yaml"
 
 // DefaultSocket is where the helper listens.
-const DefaultSocket = "/run/bunk/netd.sock"
+const DefaultSocket = "/run/baryon/netd.sock"
 
 // PolicyNetwork is one network the helper makes and lets users join.
 type PolicyNetwork struct {
@@ -43,7 +43,7 @@ type Limits struct {
 	LinksPerUser int `yaml:"links_per_user"`
 }
 
-// Policy is /etc/bunk/networks.yaml.
+// Policy is /etc/baryon/networks.yaml.
 type Policy struct {
 	Firewall string                   `yaml:"firewall"` // auto (let the bridges through firewalld and ufw) or off
 	Networks map[string]PolicyNetwork `yaml:"networks"`

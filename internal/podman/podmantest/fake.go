@@ -1,5 +1,5 @@
 // Package podmantest is an in-process Podman that speaks the subset of Podman's native (libpod) API
-// bunk uses, on a unix socket, for tests: the paths, bodies and answers of Podman 6.2 as docs/podman-api.md
+// baryon uses, on a unix socket, for tests: the paths, bodies and answers of Podman 6.2 as docs/podman-api.md
 // lists them, from its source. It answers nothing outside /libpod, so a call that strays to the Docker-compatible
 // endpoints fails. Its exec runs real local processes, so streams, exit
 // statuses and the HTTP upgrade behave as they do against a real Podman. It cannot say anything
@@ -71,7 +71,7 @@ type Server struct {
 	Containers map[string]*Container
 	Calls      []string                                   // "POST /containers/create" ...
 	Pulls      []string                                   // "alpine:3 policy=missing": each pull, with what the request asked
-	Removals   []string                                   // "bunk-web1 v=true": each container removal, with whether its volumes went too
+	Removals   []string                                   // "baryon-web1 v=true": each container removal, with whether its volumes went too
 	Output     func(c *Container) (stdout, stderr string) // what a started container logs
 	Fail       func(method, path string) int              // a request it gives a status for fails with it (500, say); nil: none
 	NextPID    int
@@ -88,7 +88,7 @@ func Start(t *testing.T) *Server {
 	d := t.TempDir()
 	if len(d) > 60 {
 		var err error
-		if d, err = os.MkdirTemp("/dev/shm", "bkeng"); err != nil {
+		if d, err = os.MkdirTemp("/dev/shm", "bneng"); err != nil {
 			t.Skip("no short dir for a unix socket")
 		}
 		t.Cleanup(func() { os.RemoveAll(d) })
@@ -241,7 +241,7 @@ func (e *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	path, ok := strings.CutPrefix(raw, "/libpod")
 	if !ok {
-		msg(w, 404, "page not found: %s (bunk must use the libpod API)", r.URL.Path)
+		msg(w, 404, "page not found: %s (baryon must use the libpod API)", r.URL.Path)
 		return
 	}
 	e.mu.Lock()
@@ -307,7 +307,7 @@ func (e *Server) pull(w http.ResponseWriter, r *http.Request) {
 	}
 	policy := q.Get("policy")
 	if policy == "" {
-		policy = "always" // Podman's default, which is why bunk always says what it wants
+		policy = "always" // Podman's default, which is why baryon always says what it wants
 	}
 	e.mu.Lock()
 	e.Pulls = append(e.Pulls, ref+" policy="+policy)

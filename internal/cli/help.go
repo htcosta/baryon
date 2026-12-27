@@ -51,7 +51,7 @@ func (a *app) groupCommands(root *cobra.Command) {
 func (a *app) rootHelp(root *cobra.Command) string {
 	u := a.ui(a.Stdout)
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s\n\n", u.Bold("bunk"), root.Short)
+	fmt.Fprintf(&b, "%s %s\n\n", u.Bold("baryon"), root.Short)
 	for _, g := range helpGroups {
 		fmt.Fprintf(&b, "%s\n", u.Bold(g.title))
 		for _, name := range g.commands {
@@ -67,6 +67,6 @@ func (a *app) rootHelp(root *cobra.Command) string {
 	for _, line := range strings.Split(strings.TrimRight(root.LocalFlags().FlagUsages(), "\n"), "\n") {
 		fmt.Fprintf(&b, "%s\n", line)
 	}
-	fmt.Fprintf(&b, "\n%s\n", u.Dim("bunk COMMAND --help for details; bunk examples for recipes."))
+	fmt.Fprintf(&b, "\n%s\n", u.Dim("bn COMMAND --help for details; bn examples for recipes."))
 	return b.String()
 }

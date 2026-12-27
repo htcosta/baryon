@@ -18,7 +18,7 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // These tests run the real helper (netlink, nftables, sockets, namespaces) as root, with callers that are other users: each caller is
@@ -27,10 +27,10 @@ import (
 //
 //	go test -c -tags privileged -o /tmp/netd.test ./internal/netd && sudo /tmp/netd.test -test.v
 //
-// They use the host's own network namespace, under names of their own (bkptest0), and clean up after themselves.
+// They use the host's own network namespace, under names of their own (bnptest0), and clean up after themselves.
 
 const (
-	ptBridge = "bkptest0"
+	ptBridge = "bnptest0"
 	ptNet    = "ptest"
 	ptUser1  = 65534
 	ptUser2  = 65533
@@ -39,7 +39,7 @@ const (
 )
 
 func TestMain(m *testing.M) {
-	if sc := os.Getenv("BUNK_NETD_CALLER"); sc != "" {
+	if sc := os.Getenv("BARYON_NETD_CALLER"); sc != "" {
 		os.Exit(callerMain(sc))
 	}
 	os.Exit(m.Run())
@@ -78,14 +78,14 @@ func callerMain(scenario string) int {
 		io.Copy(io.Discard, os.Stdin)
 		return 0
 	}
-	c, err := Dial(os.Getenv("BUNK_NETD_SOCK"))
+	c, err := Dial(os.Getenv("BARYON_NETD_SOCK"))
 	if err != nil {
 		say("ERR dial %v", err)
 		return 1
 	}
 	defer c.Close()
 	host := c.Host()
-	logical := network.TapName(ptNet, os.Getenv("BUNK_NAME"))
+	logical := network.TapName(ptNet, os.Getenv("BARYON_NAME"))
 	report := func(what string, err error) {
 		switch {
 		case err == nil:
@@ -141,7 +141,7 @@ func callerMain(scenario string) int {
 		say("READY")
 		waitForEOF()
 	case "link-pid":
-		pid, _ := strconv.Atoi(os.Getenv("BUNK_PID"))
+		pid, _ := strconv.Atoi(os.Getenv("BARYON_PID"))
 		_, err := c.Open(ptNet)
 		report("open", err)
 		report("link", host.EnsureContainerLink(network.ContainerLink{HostIf: logical, Bridge: ptBridge, PID: pid, IfName: "eth0",
@@ -163,7 +163,7 @@ func realHelper(t *testing.T) (sock string, srv *Server) {
 	if _, err := os.Stat("/dev/net/tun"); err != nil {
 		t.Skip("needs /dev/net/tun")
 	}
-	dir, err := os.MkdirTemp("", "bknd")
+	dir, err := os.MkdirTemp("", "bnnd")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func realHelper(t *testing.T) (sock string, srv *Server) {
 		}
 		links, _ := netlink.LinkList()
 		for _, l := range links {
-			if n := l.Attrs().Name; strings.HasPrefix(n, "bk") && n != ptBridge && n != "bunk0" || strings.HasPrefix(n, "bv") {
+			if n := l.Attrs().Name; strings.HasPrefix(n, "bn") && n != ptBridge && n != "baryon0" || strings.HasPrefix(n, "bv") {
 				netlink.LinkDel(l)
 			}
 		}
@@ -220,7 +220,7 @@ func startCaller(t *testing.T, sock string, uid uint32, scenario string, env ...
 	t.Helper()
 	cmd := exec.Command(os.Args[0])
 	cmd.Dir = "/"
-	cmd.Env = append([]string{"BUNK_NETD_CALLER=" + scenario, "BUNK_NETD_SOCK=" + sock, "PATH=/usr/bin:/bin"}, env...)
+	cmd.Env = append([]string{"BARYON_NETD_CALLER=" + scenario, "BARYON_NETD_SOCK=" + sock, "PATH=/usr/bin:/bin"}, env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: uid, NoSetGroups: false, Groups: []uint32{}}}
 	stdin, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()

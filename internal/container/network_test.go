@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/podman/podmantest"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/podman/podmantest"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
-// fakeNets stands in for bunk's networking: it records what the Manager asks and hands out 127.0.0.1 as the
+// fakeNets stands in for baryon's networking: it records what the Manager asks and hands out 127.0.0.1 as the
 // container's address, so a test can stand a service up where the container would be.
 type fakeNets struct {
 	mu       sync.Mutex
@@ -34,7 +34,7 @@ type attach struct {
 
 func (f *fakeNets) Has(name string) bool { return name == "lab" }
 func (f *fakeNets) Resolver(string) (netip.Addr, string, error) {
-	return netip.MustParseAddr("10.88.0.1"), "bunk.internal", nil
+	return netip.MustParseAddr("10.88.0.1"), "baryon.internal", nil
 }
 func (f *fakeNets) AttachContainer(nw, inst, mac string, pid int) (network.ContainerAttachment, error) {
 	f.mu.Lock()
@@ -94,16 +94,16 @@ func TestAContainerOnAnUnknownNetworkIsRefused(t *testing.T) {
 	}
 }
 
-func TestAContainerOnABunkNetworkHasNoPodmanNetworkAndIsJoinedOnceItRuns(t *testing.T) {
+func TestAContainerOnABaryonNetworkHasNoPodmanNetworkAndIsJoinedOnceItRuns(t *testing.T) {
 	m, e, nets := setupNet(t)
 	inst, err := m.Create(ctx(t), netSpec("c1"))
 	if err != nil || inst.MAC == "" {
-		t.Fatalf("%+v, %v: a container on a bunk network needs a MAC for its lease", inst, err)
+		t.Fatalf("%+v, %v: a container on a baryon network needs a MAC for its lease", inst, err)
 	}
 	if err := m.Start(ctx(t), "c1"); err != nil {
 		t.Fatal(err)
 	}
-	c, _ := e.Get("bunk-c1")
+	c, _ := e.Get("baryon-c1")
 	if c.NetworkMode != "none" {
 		t.Errorf("network mode = %q: Podman must not give it a network of its own", c.NetworkMode)
 	}
@@ -112,7 +112,7 @@ func TestAContainerOnABunkNetworkHasNoPodmanNetworkAndIsJoinedOnceItRuns(t *test
 	if len(c.Binds) != 1 || c.Binds[0] != resolv+":/etc/resolv.conf:ro" {
 		t.Errorf("binds = %v", c.Binds)
 	}
-	if b, _ := os.ReadFile(resolv); string(b) != "nameserver 10.88.0.1\nsearch bunk.internal\n" {
+	if b, _ := os.ReadFile(resolv); string(b) != "nameserver 10.88.0.1\nsearch baryon.internal\n" {
 		t.Errorf("resolv.conf = %q", b)
 	}
 	if len(nets.attached) != 1 || nets.attached[0].PID != c.Pid || nets.attached[0].PID == 0 || nets.attached[0].MAC != inst.MAC || nets.attached[0].Instance != "c1" {
@@ -123,7 +123,7 @@ func TestAContainerOnABunkNetworkHasNoPodmanNetworkAndIsJoinedOnceItRuns(t *test
 	}
 }
 
-func TestPortsOfAContainerOnABunkNetworkAreRelayedByTheDaemonNotPodman(t *testing.T) {
+func TestPortsOfAContainerOnABaryonNetworkAreRelayedByTheDaemonNotPodman(t *testing.T) {
 	m, e, _ := setupNet(t)
 	guest, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -144,7 +144,7 @@ func TestPortsOfAContainerOnABunkNetworkAreRelayedByTheDaemonNotPodman(t *testin
 	if err := m.Start(ctx(t), "c1"); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := e.Get("bunk-c1"); len(c.Ports) != 0 {
+	if c, _ := e.Get("baryon-c1"); len(c.Ports) != 0 {
 		t.Errorf("Podman was asked to publish %v on a container with no network of its own", c.Ports)
 	}
 	dial := func() (string, error) {
@@ -178,7 +178,7 @@ func TestAContainerThatCannotBeJoinedIsStoppedAndTheStartFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "operation not permitted") {
 		t.Fatalf("err = %v", err)
 	}
-	if c, _ := e.Get("bunk-c1"); c.Status == "running" {
+	if c, _ := e.Get("baryon-c1"); c.Status == "running" {
 		t.Error("a container with no network was left running")
 	}
 }
@@ -229,7 +229,7 @@ func TestChangingTheNetworkRecreatesTheContainer(t *testing.T) {
 	if err := m.Start(ctx(t), "c1"); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := e.Get("bunk-c1"); c.NetworkMode != "none" {
+	if c, _ := e.Get("baryon-c1"); c.NetworkMode != "none" {
 		t.Errorf("the container was not recreated for its new network: mode %q", c.NetworkMode)
 	}
 }
@@ -285,7 +285,7 @@ func TestLimitsOfARunningContainerChangeLive(t *testing.T) {
 	if err != nil || strings.Join(res.Applied, ",") != "cpus,memory" || res.RestartRequired {
 		t.Fatalf("%+v, %v", res, err)
 	}
-	if c, _ := e.Get("bunk-c1"); c.NanoCPUs != 4e9 || c.MemoryBytes != 512<<20 {
+	if c, _ := e.Get("baryon-c1"); c.NanoCPUs != 4e9 || c.MemoryBytes != 512<<20 {
 		t.Errorf("Podman has %d nano CPUs and %d bytes", c.NanoCPUs, c.MemoryBytes)
 	}
 	// A change that needs a new container still waits for a restart.

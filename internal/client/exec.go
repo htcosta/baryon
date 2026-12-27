@@ -9,7 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/htcosta/bunk/internal/agent"
+	"github.com/htcosta/baryon/internal/agent"
 )
 
 // Exec opens a connection to the guest agent of a running instance, through the daemon. What
@@ -18,7 +18,7 @@ import (
 //
 // ctx must outlive the session: ending it closes the connection.
 func (c *Client) Exec(ctx context.Context, name string, wait time.Duration) (*agent.WSConn, error) {
-	u := fmt.Sprintf("ws://bunk/v1/instances/%s/exec", url.PathEscape(name))
+	u := fmt.Sprintf("ws://baryon/v1/instances/%s/exec", url.PathEscape(name))
 	if wait > 0 {
 		u += "?wait=" + url.QueryEscape(wait.String())
 	}

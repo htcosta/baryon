@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // driveFile asks QEMU what is in the CD-ROM drive: the file, or "" for none.
@@ -41,11 +41,11 @@ func driveFile(t *testing.T, m *Manager, name string) string {
 }
 
 // TestRealISOAttachEject changes the medium of a running q35 VM through the Manager and checks
-// with QEMU itself what is in the drive. Same environment as TestRealCloudInit; BUNK_ISO is any ISO.
+// with QEMU itself what is in the drive. Same environment as TestRealCloudInit; BARYON_ISO is any ISO.
 func TestRealISOAttachEject(t *testing.T) {
 	m, storage := realManager(t)
-	golden(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"))
-	iso := needEnv(t, "BUNK_ISO")
+	golden(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"))
+	iso := needEnv(t, "BARYON_ISO")
 	ctx := context.Background()
 	if _, err := m.Create(ctx, instance.Spec{Name: "iso1", Image: "debian-13", Clone: instance.CloneLinked, CPUs: 2, Memory: 1 * instance.GiB}); err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestRealISOAttachEject(t *testing.T) {
 		t.Fatalf("after attach the drive holds %q, want %q", got, iso)
 	}
 	// Replacing it while one is in works, and so does ejecting twice in a row being an error the second time.
-	other := os.Getenv("BUNK_ISO2")
+	other := os.Getenv("BARYON_ISO2")
 	if other == "" {
 		other = iso
 	}

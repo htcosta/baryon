@@ -92,7 +92,7 @@ func (l *logFile) Mark(format string, a ...any) {
 	if nonEmpty {
 		prefix = "\r\n"
 	}
-	l.Write([]byte(fmt.Sprintf("%s[bunk %s: %s]\r\n", prefix, time.Now().UTC().Format(time.RFC3339), fmt.Sprintf(format, a...))))
+	l.Write([]byte(fmt.Sprintf("%s[baryon %s: %s]\r\n", prefix, time.Now().UTC().Format(time.RFC3339), fmt.Sprintf(format, a...))))
 }
 
 func (l *logFile) Close() {

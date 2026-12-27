@@ -1,9 +1,9 @@
 {
-  "name": "bunk-site",
+  "name": "baryon-site",
   "private": true,
   "type": "module",
   "version": "0.0.0",
-  "description": "The bunk landing page and documentation (Astro + Starlight). Colours and type come from design/tokens.json, the bunk design system, through scripts/gen-tokens.mjs; the documentation is the markdown in ../docs, copied in by scripts/sync-docs.mjs.",
+  "description": "The baryon landing page and documentation (Astro + Starlight). Colours and type come from design/tokens.json, the baryon design system, through scripts/gen-tokens.mjs; the documentation is the markdown in ../docs, copied in by scripts/sync-docs.mjs.",
   "scripts": {
     "tokens": "node scripts/gen-tokens.mjs",
     "tokens:check": "node scripts/gen-tokens.mjs --check",

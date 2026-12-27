@@ -50,7 +50,7 @@ jobs:
         run: |
           flags=
           case "$REF_NAME" in *-*) flags=--prerelease ;; esac
-          gh release create "$REF_NAME" dist/* --verify-tag --title "bunk ${REF_NAME#v}" $flags --notes "Static binary, install script and systemd unit per architecture. Unpack, then: sudo ./install.sh --add-user \$USER. Check the download against SHA256SUMS, or with: gh attestation verify FILE --repo ${GITHUB_REPOSITORY}. What changed: CHANGELOG.md."
+          gh release create "$REF_NAME" dist/* --verify-tag --title "baryon ${REF_NAME#v}" $flags --notes "Static binary, install script and systemd unit per architecture. Unpack, then: sudo ./install.sh --add-user \$USER. Check the download against SHA256SUMS, or with: gh attestation verify FILE --repo ${GITHUB_REPOSITORY}. What changed: CHANGELOG.md."
       - name: What was published is what was built
         env:
           GH_TOKEN: ${{ github.token }}

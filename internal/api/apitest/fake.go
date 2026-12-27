@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/podman"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // Backend keeps instances in memory and records the calls it receives.
@@ -82,7 +82,7 @@ func (b *Backend) Get(name string) (*vm.Info, error) {
 	return &c, nil
 }
 
-// SetIP gives an instance the address a bunk network would have leased it.
+// SetIP gives an instance the address a baryon network would have leased it.
 func (b *Backend) SetIP(name, ip string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -402,7 +402,7 @@ func (b *Backend) Logs(ctx context.Context, name string, o podman.LogsOptions, s
 	case !ok:
 		return fmt.Errorf("%w: %s", instance.ErrNotFound, name)
 	case i.Kind != instance.KindContainer:
-		return fmt.Errorf("%w: %s is a VM and has no logs (see 'bunk console')", vm.ErrInvalid, name)
+		return fmt.Errorf("%w: %s is a VM and has no logs (see 'bn console')", vm.ErrInvalid, name)
 	case b.LogsErr != nil:
 		return b.LogsErr
 	}

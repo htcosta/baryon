@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/ui"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/ui"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
-// term runs bunk as if on a terminal with colour, answering any question with stdin, and returns what a person would
+// term runs baryon as if on a terminal with colour, answering any question with stdin, and returns what a person would
 // see with the escape codes taken out.
 func term(t *testing.T, sock, stdin string, args ...string) (out, errOut string, err error) {
 	t.Helper()
@@ -53,7 +53,7 @@ func TestColourCanBeForcedOrRefused(t *testing.T) {
 func TestListOnATerminalShowsStateWithADotAndAGuideWhenEmpty(t *testing.T) {
 	sock, _ := daemon(t)
 	out, _, err := term(t, sock, "", "list")
-	if err != nil || !strings.Contains(out, "No instances yet") || !strings.Contains(out, "bunk launch web1") {
+	if err != nil || !strings.Contains(out, "No instances yet") || !strings.Contains(out, "bn launch web1") {
 		t.Errorf("empty list: %q %v", out, err)
 	}
 	cmd(t, sock, "launch", "web1", "--image", "debian-13", "--memory", "2GiB")
@@ -72,7 +72,7 @@ func TestLaunchOnATerminalShowsEachStepAndWhatToDoNext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"✔ web1 created", "✔ web1 started", "✔ web1 is up", "bunk ssh web1", "bunk console web1"} {
+	for _, want := range []string{"✔ web1 created", "✔ web1 started", "✔ web1 is up", "bn ssh web1", "bn console web1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("launch output lacks %q:\n%s", want, out)
 		}
@@ -111,7 +111,7 @@ func TestInfoIsReadableOnATerminalAndTheRecordOtherwise(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"web1", "● running", "vm · debian-13", "2 CPU", "2GiB", "secure boot", "TPM 2.0", "guest agent", "bunk console web1", "bunk exec web1"} {
+	for _, want := range []string{"web1", "● running", "vm · debian-13", "2 CPU", "2GiB", "secure boot", "TPM 2.0", "guest agent", "bn console web1", "bn exec web1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("description lacks %q:\n%s", want, out)
 		}
@@ -154,8 +154,8 @@ func TestErrorsSayWhatToDoAndHaveTheirOwnExitStatus(t *testing.T) {
 		t.Errorf("plain: %d %q", code, buf.String())
 	}
 
-	r := runOpts(t, Options{}, "--socket", "/nonexistent/bunk.sock", "list")
-	if !strings.Contains(r.errOut, "the bunk daemon is not running") || !strings.Contains(r.errOut, "systemctl start bunk") || !strings.Contains(r.errOut, "bunk:") {
+	r := runOpts(t, Options{}, "--socket", "/nonexistent/baryon.sock", "list")
+	if !strings.Contains(r.errOut, "the baryon daemon is not running") || !strings.Contains(r.errOut, "systemctl start baryon") || !strings.Contains(r.errOut, "baryon:") {
 		t.Errorf("no daemon:\n%s", r.errOut)
 	}
 
@@ -164,13 +164,13 @@ func TestErrorsSayWhatToDoAndHaveTheirOwnExitStatus(t *testing.T) {
 		code int
 		hint string
 	}{
-		{&client.UnreachableError{Err: errors.New("dial unix /x: connect: no such file or directory")}, 4, "systemctl start bunk"},
+		{&client.UnreachableError{Err: errors.New("dial unix /x: connect: no such file or directory")}, 4, "systemctl start baryon"},
 		{&client.UnreachableError{Err: &net.OpError{Op: "dial", Err: errors.New("permission denied")}}, 4, ""},
-		{&client.Error{Status: 404, Message: "no such instance"}, 3, "bunk list"},
-		{errors.New("cannot set up guest memory 'pc.ram': Cannot allocate memory"), 1, "bunk set NAME --memory"},
+		{&client.Error{Status: 404, Message: "no such instance"}, 3, "bn list"},
+		{errors.New("cannot set up guest memory 'pc.ram': Cannot allocate memory"), 1, "bn set NAME --memory"},
 		{errors.New("open /dev/vhost-vsock: no such file"), 1, "modprobe vhost_vsock"},
 		{withHint(&client.Error{Status: 404, Message: "x"}, "my hint"), 3, "my hint"},
-		{errors.New(`unknown command "frobnicate" for "bunk"`), 2, "--help"},
+		{errors.New(`unknown command "frobnicate" for "bn"`), 2, "--help"},
 	}
 	for _, tc := range cases {
 		_, hint, code := explain(tc.err)
@@ -182,7 +182,7 @@ func TestErrorsSayWhatToDoAndHaveTheirOwnExitStatus(t *testing.T) {
 	// A command over several instances reports each failure on its own, and the worst status wins.
 	buf.Reset()
 	r = runOpts(t, Options{}, "--socket", sock, "start", "nope1", "nope2")
-	if strings.Count(r.errOut, "bunk:") != 2 || !strings.Contains(r.errOut, "nope1") || !strings.Contains(r.errOut, "nope2") {
+	if strings.Count(r.errOut, "baryon:") != 2 || !strings.Contains(r.errOut, "nope1") || !strings.Contains(r.errOut, "nope2") {
 		t.Errorf("two failures:\n%s", r.errOut)
 	}
 }
@@ -221,7 +221,7 @@ func TestExamplesAreRecipesForRealCommands(t *testing.T) {
 	root := NewRoot(Options{})
 	for _, line := range strings.Split(r.out, "\n") {
 		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "bunk ") {
+		if !strings.HasPrefix(line, "bn ") {
 			continue
 		}
 		fields := strings.Fields(strings.SplitN(line, "#", 2)[0])
@@ -229,7 +229,7 @@ func TestExamplesAreRecipesForRealCommands(t *testing.T) {
 			t.Errorf("example %q does not name a command", line)
 		}
 	}
-	if !strings.Contains(r.out, "bunk ssh") {
+	if !strings.Contains(r.out, "bn ssh") {
 		t.Error("examples should show ssh")
 	}
 }
@@ -266,7 +266,7 @@ func TestSSHRefusesWhatCannotBeReachedAndSaysWhatToDo(t *testing.T) {
 	cmd(t, sock, "launch", "noaddr", "--image", "debian-13", "--network", "user")
 	cmd(t, sock, "launch", "c1", "--container", "--image", "alpine:3")
 	cmd(t, sock, "launch", "fwd", "--image", "debian-13", "--network", "user", "-p", "2222:22")
-	for name, want := range map[string]string{"off": "bunk start off", "noaddr": "-p 2222:22", "c1": "bunk exec c1 sh"} {
+	for name, want := range map[string]string{"off": "bn start off", "noaddr": "-p 2222:22", "c1": "bn exec c1 sh"} {
 		r := cmd(t, sock, "ssh", name)
 		_, hint, _ := explain(r.err)
 		if r.err == nil || !strings.Contains(hint, want) {
@@ -304,7 +304,7 @@ func TestWaitReturnsWhenTheInstanceHasAnAddressAndFailsWhenItNeverDoes(t *testin
 	// Long enough for one poll even on a loaded runner: a deadline that passes during the first request leaves nothing to hint from.
 	if r := cmd(t, sock, "wait", "off", "--timeout", "500ms"); r.err == nil {
 		t.Error("a stopped instance is never up")
-	} else if _, hint, _ := explain(r.err); !strings.Contains(hint, "bunk start off") {
+	} else if _, hint, _ := explain(r.err); !strings.Contains(hint, "bn start off") {
 		t.Errorf("hint = %q", hint)
 	}
 }
@@ -375,7 +375,7 @@ func TestAFailedStartNamesTheRealCauseFirst(t *testing.T) {
 	err := startFailure(spec, errors.New("start big: qemu-system-x86_64: cannot set up guest memory 'pc.ram': Cannot allocate memory"))
 	msg, hint, code := explain(err)
 	if code != 1 || !strings.Contains(msg, "the host has no room for 64GiB of memory") ||
-		!strings.Contains(hint, "bunk set big --memory 1GiB") || !strings.Contains(hint, "bunk delete big") {
+		!strings.Contains(hint, "bn set big --memory 1GiB") || !strings.Contains(hint, "bn delete big") {
 		t.Errorf("memory: %q / %q", msg, hint)
 	}
 	var buf strings.Builder
@@ -386,11 +386,11 @@ func TestAFailedStartNamesTheRealCauseFirst(t *testing.T) {
 	}
 
 	_, hint, _ = explain(startFailure(spec, errors.New("open /dev/vhost-vsock: no such file")))
-	if !strings.Contains(hint, "modprobe vhost_vsock") || !strings.Contains(hint, "bunk start big") {
+	if !strings.Contains(hint, "modprobe vhost_vsock") || !strings.Contains(hint, "bn start big") {
 		t.Errorf("a known cause keeps its own advice and adds the retry: %q", hint)
 	}
 	_, hint, _ = explain(startFailure(spec, errors.New("something new")))
-	if strings.Contains(hint, "modprobe") || !strings.Contains(hint, "try again with: bunk start big") {
+	if strings.Contains(hint, "modprobe") || !strings.Contains(hint, "try again with: bn start big") {
 		t.Errorf("an unknown cause gets the retry and the cleanup only: %q", hint)
 	}
 }

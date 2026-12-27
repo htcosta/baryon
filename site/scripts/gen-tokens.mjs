@@ -1,10 +1,10 @@
-// Turns design/tokens.json (the bunk design system's tokens) into src/styles/bunk-tokens.css. The colours are those of
+// Turns design/tokens.json (the baryon design system's tokens) into src/styles/baryon-tokens.css. The colours are those of
 // quarkos's iris theme. `node scripts/gen-tokens.mjs` writes the file; with --check it only fails when the file is not
 // what the tokens give. Either way it fails when a text colour is below 4.5:1 on a ground it is used on.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const src = new URL('../design/tokens.json', import.meta.url);
-const out = new URL('../src/styles/bunk-tokens.css', import.meta.url);
+const out = new URL('../src/styles/baryon-tokens.css', import.meta.url);
 const tokens = JSON.parse(readFileSync(src, 'utf8'));
 const colours = Object.fromEntries(tokens.color.tokens.map((t) => [t.name, t.value]));
 
@@ -64,7 +64,7 @@ if (process.argv.includes('--check')) {
   let have = '';
   try { have = readFileSync(out, 'utf8'); } catch { /* missing */ }
   if (have !== css) {
-    console.error('src/styles/bunk-tokens.css is not what design/tokens.json gives: run `pnpm run tokens`');
+    console.error('src/styles/baryon-tokens.css is not what design/tokens.json gives: run `pnpm run tokens`');
     process.exit(1);
   }
 } else {

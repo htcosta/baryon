@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/ui"
+	"github.com/htcosta/baryon/internal/ui"
 )
 
 func (a *app) logsCmd() *cobra.Command {

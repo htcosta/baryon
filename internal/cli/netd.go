@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/activation"
-	"github.com/htcosta/bunk/internal/firewall"
-	"github.com/htcosta/bunk/internal/netd"
+	"github.com/htcosta/baryon/internal/activation"
+	"github.com/htcosta/baryon/internal/firewall"
+	"github.com/htcosta/baryon/internal/netd"
 )
 
 func (a *app) netdCmd() *cobra.Command {
@@ -22,7 +22,7 @@ func (a *app) netdCmd() *cobra.Command {
 		Long: "Run the helper that does, for the users a root-owned policy file names, what a daemon that is not root cannot: the\n" +
 			"bridges and NAT of their networks, a tap for a VM, a container on a network, the DHCP and DNS sockets. It makes the networks of\n" +
 			"the policy when it starts, listens on a socket anybody may connect to, and does only the few requests of docs/user-mode.md for\n" +
-			"the user the kernel says is at the other end. It is run by systemd, as root, from bunk-netd.socket: the first\n" +
+			"the user the kernel says is at the other end. It is run by systemd, as root, from baryon-netd.socket: the first\n" +
 			"connection starts it. It does not exit when idle, because it is what keeps the firewall open for the bridges.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -37,7 +37,7 @@ func (a *app) netdCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			logger := log.New(a.Stderr, "bunk-netd: ", log.LstdFlags)
+			logger := log.New(a.Stderr, "baryon-netd: ", log.LstdFlags)
 			srv := &netd.Server{Policy: policy, Sys: netd.SysSystem{}, Logf: logger.Printf}
 			srv.Setup()
 			if policy.Firewall != "off" {

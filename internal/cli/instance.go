@@ -14,10 +14,10 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/ui"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/ui"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 func (a *app) client() (*client.Client, error) {
@@ -43,13 +43,13 @@ func (a *app) launchCmd() *cobra.Command {
 		Use:   "launch NAME",
 		Short: "Create an instance and start it",
 		Long: "Create a VM, microVM or container and start it.\n\n" +
-			"From a golden image:  bunk launch web1 --image debian-13 --cpus 2 --memory 2GiB\n" +
-			"From an install ISO:  bunk launch inst1 --iso /isos/debian.iso --disk 20GiB\n" +
+			"From a golden image:  bn launch web1 --image debian-13 --cpus 2 --memory 2GiB\n" +
+			"From an install ISO:  bn launch inst1 --iso /isos/debian.iso --disk 20GiB\n" +
 			"The ISO is detached automatically after the first reboot or shutdown of the guest.\n\n" +
 			"A container (on the host's Podman; --image is an OCI image reference, and --cpus and\n" +
 			"--memory are limits that default to none):\n" +
-			"  bunk launch db1 --container --image docker.io/library/postgres:17 -e POSTGRES_PASSWORD=x\n" +
-			"  bunk launch c1 --container --image alpine:3 -- sleep 3600     # what follows -- replaces the image's command",
+			"  bn launch db1 --container --image docker.io/library/postgres:17 -e POSTGRES_PASSWORD=x\n" +
+			"  bn launch c1 --container --image alpine:3 -- sleep 3600     # what follows -- replaces the image's command",
 		Args: func(cmd *cobra.Command, args []string) error {
 			n := len(args)
 			if dash := cmd.ArgsLenAtDash(); dash >= 0 {
@@ -119,7 +119,7 @@ func (a *app) launchCmd() *cobra.Command {
 			}
 			t.Finish(u.Result(ui.Good, spec.Name, "created"))
 			if iso != "" && !window {
-				fmt.Fprintf(a.Stderr, "hint: this installer has no screen. For a graphical one: bunk delete %s, then launch it again with --window\n", spec.Name)
+				fmt.Fprintf(a.Stderr, "hint: this installer has no screen. For a graphical one: bn delete %s, then launch it again with --window\n", spec.Name)
 			}
 			if noStart {
 				return nil
@@ -147,7 +147,7 @@ func (a *app) launchCmd() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&image, "image", "", "golden image to clone the disk from (see: bunk image list); for a container, the OCI image reference")
+	f.StringVar(&image, "image", "", "golden image to clone the disk from (see: bn image list); for a container, the OCI image reference")
 	f.StringVar(&firmware, "firmware", "", "uefi or bios (default: uefi when the host has OVMF, else bios); cannot be changed later")
 	f.BoolVar(&wait, "wait", false, "wait until the instance has an address (the default on a terminal)")
 	f.BoolVar(&container, "container", false, "run a container on the host's Podman instead of a VM")
@@ -161,7 +161,7 @@ func (a *app) launchCmd() *cobra.Command {
 	f.StringVar(&kernel, "kernel", "", "kernel for direct boot (microVMs); default: the one taken out of the image")
 	f.StringVar(&initrd, "initrd", "", "initrd for direct boot (microVMs); default: the image's")
 	f.StringVar(&cmdline, "cmdline", "", "kernel command line (microVMs); default: console=ttyS0 and the image's root partition")
-	f.StringVar(&netName, "network", "", `network to join (see: bunk network list); "user" is QEMU's built-in networking, which needs no setup (default "default")`)
+	f.StringVar(&netName, "network", "", `network to join (see: bn network list); "user" is QEMU's built-in networking, which needs no setup (default "default")`)
 	f.StringVar(&userData, "user-data", "", "cloud-init user-data file (a #cloud-config document or a script)")
 	f.StringVar(&networkConfig, "network-config", "", "cloud-init network-config file (netplan-style v2); by default the guest uses DHCP")
 	f.StringArrayVar(&sshKeys, "ssh-key", nil, "SSH public key (the key itself, or a file of keys such as ~/.ssh/id_ed25519.pub) for the image's default user; repeatable")
@@ -171,7 +171,7 @@ func (a *app) launchCmd() *cobra.Command {
 	f.BoolVar(&window, "window", false, "show the VM's screen in a window on your desktop (QEMU runs as you; a full clone; fixed at creation)")
 	f.BoolVar(&tpm, "tpm", false, "give the VM a TPM 2.0, emulated by swtpm (Windows 11 needs one)")
 	f.BoolVar(&autostart, "autostart", false, "start this instance when the daemon starts")
-	f.BoolVar(&agent, "agent", false, "install the bunk guest agent through cloud-init, for 'bunk exec' (needs vhost_vsock on the host; the guest needs cloud-init and systemd)")
+	f.BoolVar(&agent, "agent", false, "install the baryon guest agent through cloud-init, for 'bn exec' (needs vhost_vsock on the host; the guest needs cloud-init and systemd)")
 	f.BoolVar(&noStart, "no-start", false, "create the instance but do not start it")
 	return cmd
 }
@@ -213,7 +213,7 @@ func (a *app) listCmd() *cobra.Command {
 func (a *app) listTable(all []*vm.Info, wide bool) error {
 	u := a.ui(a.Stdout)
 	if len(all) == 0 && u.Rich {
-		fmt.Fprintln(a.Stdout, u.Dim("No instances yet. Try: bunk launch web1 --image debian-13   (bunk image pull debian-13 first)"))
+		fmt.Fprintln(a.Stdout, u.Dim("No instances yet. Try: bn launch web1 --image debian-13   (bn image pull debian-13 first)"))
 		return nil
 	}
 	header := []string{"NAME", "KIND", "STATE", "NETWORK", "IP"}
@@ -257,16 +257,16 @@ func (a *app) launchHints(u ui.UI, spec instance.Spec) {
 	}
 	fmt.Fprintln(a.Stdout)
 	if spec.Kind == instance.KindContainer {
-		hint("logs", "bunk logs "+spec.Name)
-		hint("shell", "bunk exec "+spec.Name+" sh")
+		hint("logs", "bn logs "+spec.Name)
+		hint("shell", "bn exec "+spec.Name+" sh")
 		return
 	}
 	if spec.ISO == "" {
-		hint("ssh", "bunk ssh "+spec.Name)
+		hint("ssh", "bn ssh "+spec.Name)
 	}
-	hint("console", "bunk console "+spec.Name)
+	hint("console", "bn console "+spec.Name)
 	if spec.Agent {
-		hint("exec", "bunk exec --wait 5m "+spec.Name+" uname -a")
+		hint("exec", "bn exec --wait 5m "+spec.Name+" uname -a")
 	}
 }
 

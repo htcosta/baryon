@@ -12,9 +12,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 type env struct {
@@ -28,9 +28,9 @@ type env struct {
 func newEnv(t *testing.T, mode string) *env {
 	t.Helper()
 	e := &env{storage: t.TempDir(), runtime: shortDir(t), fakeLog: filepath.Join(t.TempDir(), "fake.log")}
-	t.Setenv("BUNK_FAKE_QEMU", "1")
-	t.Setenv("BUNK_FAKE_MODE", mode)
-	t.Setenv("BUNK_FAKE_LOG", e.fakeLog)
+	t.Setenv("BARYON_FAKE_QEMU", "1")
+	t.Setenv("BARYON_FAKE_MODE", mode)
+	t.Setenv("BARYON_FAKE_LOG", e.fakeLog)
 	e.m = New(Config{StorageRoot: e.storage, RuntimeDir: e.runtime, QEMUBin: os.Args[0], Accel: "tcg", StopGrace: 2 * time.Second, Logf: t.Logf})
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -135,7 +135,7 @@ func TestStartPassesTheSpecToQEMU(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := e.fakeLogText()
-	for _, want := range []string{"-name web1,process=bunk-web1", "-machine q35,accel=tcg", "-smp 1", "-m size=128M,slots=8,maxmem=", "mac=52:54:00:00:00:01", "disk.qcow2"} {
+	for _, want := range []string{"-name web1,process=baryon-web1", "-machine q35,accel=tcg", "-smp 1", "-m size=128M,slots=8,maxmem=", "mac=52:54:00:00:00:01", "disk.qcow2"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("qemu arguments lack %q:\n%s", want, log)
 		}
@@ -247,7 +247,7 @@ func TestStartFailureReportsQEMUOutput(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 	// A failed start must not block the next attempt.
-	t.Setenv("BUNK_FAKE_MODE", "")
+	t.Setenv("BARYON_FAKE_MODE", "")
 	if err := e.m.Start(context.Background(), "web1"); err != nil {
 		t.Errorf("retry after a failed start: %v", err)
 	}
@@ -338,7 +338,7 @@ func TestStrayQEMUProcessIsRefused(t *testing.T) {
 	runDir := e.m.runtimeDir("web1")
 	os.MkdirAll(runDir, 0o750)
 	// A QEMU that an earlier daemon started: same process name, pid file in the runtime dir.
-	stray := exec.Command(os.Args[0], "-name", "web1,process=bunk-web1", "-pidfile", filepath.Join(runDir, "pid"),
+	stray := exec.Command(os.Args[0], "-name", "web1,process=baryon-web1", "-pidfile", filepath.Join(runDir, "pid"),
 		"-qmp", "unix:"+filepath.Join(runDir, "stray.sock")+",server=on,wait=off")
 	if err := stray.Start(); err != nil {
 		t.Fatal(err)
@@ -430,7 +430,7 @@ func needQemuImg(t *testing.T, e *env) {
 	e.m.cfg.QEMUImg = disk.QemuImg{Bin: bin}
 }
 
-// seedImage puts a small golden image into the store the way `bunk image pull` would.
+// seedImage puts a small golden image into the store the way `bn image pull` would.
 func seedImage(t *testing.T, e *env, name string) {
 	t.Helper()
 	dir := filepath.Join(e.storage, "images", name, "abc123abc123")
@@ -506,7 +506,7 @@ func TestCreateFailuresLeaveNothingBehind(t *testing.T) {
 		spec instance.Spec
 		want string
 	}{
-		"missing image":  {instance.Spec{Name: "a", Image: "nope"}, "bunk image pull nope"},
+		"missing image":  {instance.Spec{Name: "a", Image: "nope"}, "bn image pull nope"},
 		"invalid spec":   {instance.Spec{Name: "Bad Name", Image: "debian-13"}, "name"},
 		"missing iso":    {instance.Spec{Name: "b", ISO: "/does/not/exist.iso"}, "not a readable file"},
 		"missing kernel": {instance.Spec{Name: "c", Kind: instance.KindMicroVM, Image: "debian-13", Kernel: "/no/kernel"}, "not a readable file"},

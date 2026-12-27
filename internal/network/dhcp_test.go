@@ -33,7 +33,7 @@ func testDHCP(t *testing.T) (*DHCP, Lease) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &DHCP{Pool: p, DNS: p.Gateway(), Domain: "bunk.internal", LeaseTime: time.Hour}, l
+	return &DHCP{Pool: p, DNS: p.Gateway(), Domain: "baryon.internal", LeaseTime: time.Hour}, l
 }
 
 func parse(t *testing.T, b []byte) *dhcpMsg {
@@ -70,7 +70,7 @@ func TestDiscoverGetsAnOfferWithTheNetworkSettings(t *testing.T) {
 	if got := binary.BigEndian.Uint32(m.Options[optLeaseTime]); got != 3600 {
 		t.Errorf("lease time = %d", got)
 	}
-	if string(m.Options[optDomainName]) != "bunk.internal" || string(m.Options[optHostName]) != "web" {
+	if string(m.Options[optDomainName]) != "baryon.internal" || string(m.Options[optHostName]) != "web" {
 		t.Errorf("domain/host = %q/%q", m.Options[optDomainName], m.Options[optHostName])
 	}
 }

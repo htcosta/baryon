@@ -1,4 +1,4 @@
-// Package client talks to the bunk daemon over its unix socket.
+// Package client talks to the baryon daemon over its unix socket.
 package client
 
 import (
@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/htcosta/bunk/internal/api"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/api"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // Error is an error reply from the daemon.
@@ -54,7 +54,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://bunk"+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, "http://baryon"+path, rd)
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func decodeError(resp *http.Response) error {
 type UnreachableError struct{ Err error }
 
 func (e *UnreachableError) Error() string {
-	return "cannot reach the bunk daemon (is it running?): " + e.Err.Error()
+	return "cannot reach the baryon daemon (is it running?): " + e.Err.Error()
 }
 func (e *UnreachableError) Unwrap() error { return e.Err }
 
@@ -186,7 +186,7 @@ func (c *Client) Delete(ctx context.Context, name string) error {
 // Events streams instance events until ctx is canceled or the daemon goes away. The channel
 // is closed when the stream ends; Err then says why.
 func (c *Client) Events(ctx context.Context) (*Stream, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://bunk/v1/events", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://baryon/v1/events", nil)
 	if err != nil {
 		return nil, err
 	}

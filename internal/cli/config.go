@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 func (a *app) configCmd() *cobra.Command {
@@ -34,7 +34,7 @@ func (a *app) configCmd() *cobra.Command {
 			return err
 		},
 	}
-	show.Flags().BoolVar(&defaults, "defaults", false, "print the commented default config file, suitable for /etc/bunk/config.yaml")
+	show.Flags().BoolVar(&defaults, "defaults", false, "print the commented default config file, suitable for /etc/baryon/config.yaml")
 
 	validate := &cobra.Command{
 		Use:   "validate",
