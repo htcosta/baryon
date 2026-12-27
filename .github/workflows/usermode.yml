@@ -70,8 +70,11 @@ jobs:
           [ "$(stat -c %a "$XDG_RUNTIME_DIR/bunk")" = 700 ]
           [ "$(stat -c %a "$XDG_DATA_HOME/bunk")" = 700 ]
           bin/bunk config show | grep -F "socket: $sock"
-          # somebody else cannot even reach it
-          if sudo -u nobody "$PWD/bin/bunk" --socket "$sock" status; then echo "another user reached the daemon"; exit 1; fi
+          # somebody else cannot reach it: a copy of the binary they can run, and the answer must be the refusal, not a failure to run
+          sudo install -m 755 bin/bunk /usr/local/bin/bunk-other
+          if out=$(sudo -u nobody /usr/local/bin/bunk-other --socket "$sock" status 2>&1); then echo "another user reached the daemon: $out"; exit 1; fi
+          echo "$out"
+          grep -qi 'permission denied' <<< "$out"
       - name: A VM boots and the agent answers
         run: |
           bin/bunk image pull debian-13
@@ -134,7 +137,7 @@ jobs:
           logs=$(bin/bunk logs c1)
           grep -q '^started$' <<< "$logs"
           bin/bunk exec c1 sh -c 'exit 3' || [ $? = 3 ]
-          bin/bunk stop c1
+          bin/bunk stop --force c1 # a shell as pid 1 ignores SIGTERM, and stop would wait the minute out
           bin/bunk delete -y c1
       - name: What the daemon said
         if: always()
