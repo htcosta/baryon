@@ -281,7 +281,7 @@ func createOptions(inst *instance.Instance, resolv string, keep []string) podman
 		// Podman gives the container nothing but a loopback; the daemon joins it to the bridge once it runs.
 		// Its ports are then relayed by the daemon too, as for a VM, because Podman has no network to publish on.
 		o.NetworkMode, o.Hostname = "none", inst.Name
-		o.Binds = append(o.Binds, resolv+":/etc/resolv.conf:ro")
+		o.Binds = append(o.Binds, resolv+":/etc/resolv.conf:ro,Z") // Z: SELinux keeps a container from files it has not labelled
 		return o
 	}
 	for _, p := range inst.PortMaps() { // Podman would publish on every address when none is given: baryon's default is loopback

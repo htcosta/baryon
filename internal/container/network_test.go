@@ -109,7 +109,7 @@ func TestAContainerOnABaryonNetworkHasNoPodmanNetworkAndIsJoinedOnceItRuns(t *te
 	}
 	dir, _ := m.store.Dir("c1")
 	resolv := dir + "/resolv.conf"
-	if len(c.Binds) != 1 || c.Binds[0] != resolv+":/etc/resolv.conf:ro" {
+	if len(c.Binds) != 1 || c.Binds[0] != resolv+":/etc/resolv.conf:ro,Z" {
 		t.Errorf("binds = %v", c.Binds)
 	}
 	if b, _ := os.ReadFile(resolv); string(b) != "nameserver 10.87.0.1\nsearch baryon.internal\n" {
