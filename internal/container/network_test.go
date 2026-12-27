@@ -165,7 +165,8 @@ func TestPortsOfAContainerOnABaryonNetworkAreRelayedByTheDaemonNotPodman(t *test
 	if _, err := m.Stop(ctx(t), "c1", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dial(); err == nil {
+	// Not merely "the dial fails": the port was a temporary one, which anything on this machine may have taken since.
+	if got, _ := dial(); got == "hi from the container\n" {
 		t.Error("the port is still published after the container stopped")
 	}
 }
