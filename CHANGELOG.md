@@ -5,6 +5,12 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ## [Unreleased]
 
+### Fixed
+
+- Installing on an SELinux host into `/var/lib/baryon/bin` (quarkos, where `/usr/local/bin` cannot be written to) no longer
+  leaves a denial in the journal: `install.sh` labels the binary before it asks systemd to run it, and `--uninstall` removes
+  the labelling rule again.
+
 ### Added
 
 - End-to-end tests of every command and option of `bn` in a quarkos machine, run for both channels of quarkos (stable and

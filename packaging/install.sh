@@ -158,6 +158,9 @@ if [ "$uninstall" = 1 ]; then
 	fi
 	# The binary is where the unit says it is, or where a fresh install would have put it.
 	rm -f "$unit" "$profile" "$dest${installed_bindir:-$bindir}/bn"
+	if [ -z "$dest" ] && command -v semanage >/dev/null 2>&1; then
+		semanage fcontext -d "${installed_bindir:-$bindir}/bn" 2>/dev/null || true
+	fi
 	if [ "$was_user_mode" = 1 ]; then
 		rm -f "$netdunit" "$unitdir/baryon-netd.socket" "$userunitdir/baryon.socket" "$userunitdir/baryon.service" "$udevrule" "$modload"
 	fi
@@ -212,6 +215,22 @@ mv -f "$dest$bindir/bn.new" "$dest$bindir/bn"
 if [ -z "$dest" ] && command -v getenforce >/dev/null 2>&1 && [ "$(getenforce)" = Enforcing ]; then
 	# The label decides whether systemd may run it; a binary copied in from elsewhere can carry the wrong one.
 	restorecon -F "$bindir/bn" 2>/dev/null || true
+	# Outside the system's program directories it gets a label init may not run (var_lib_t under /var/lib). Label it now:
+	# finding out by asking systemd would leave a denial in the journal. The one file, not the directory.
+	case $(stat -c %C "$bindir/bn") in
+	*:bin_t:*) ;;
+	*)
+		echo "labelling $bindir/bn as bin_t, so that systemd may run it (SELinux)"
+		if command -v semanage >/dev/null 2>&1; then
+			semanage fcontext -a -t bin_t "$bindir/bn" 2>/dev/null || semanage fcontext -m -t bin_t "$bindir/bn" 2>/dev/null || true
+			restorecon -F "$bindir/bn" 2>/dev/null || true
+		fi
+		case $(stat -c %C "$bindir/bn") in
+		*:bin_t:*) ;;
+		*) chcon -t bin_t "$bindir/bn" 2>/dev/null || true ;;
+		esac
+		;;
+	esac
 fi
 
 # Before anything depends on it: some places (a noexec /var or /opt, an SELinux label) refuse to run programs.
@@ -222,18 +241,7 @@ fi
 # may let root run a file that init may not (a binary under /var/lib is var_lib_t, not bin_t). Ask systemd.
 if systemd && [ -d /run/systemd/system ]; then
 	runs_under_systemd() { systemd-run --quiet --wait --collect --pipe "$bindir/bn" version >/dev/null 2>&1; }
-	if ! runs_under_systemd; then
-		if command -v getenforce >/dev/null 2>&1 && [ "$(getenforce)" = Enforcing ]; then
-			echo "systemd may not run $bindir/bn (SELinux): labelling it as bin_t"
-			# the one file, not the directory: /usr/local/bin holds other people's programs
-			if command -v semanage >/dev/null 2>&1; then
-				semanage fcontext -a -t bin_t "$bindir/bn" 2>/dev/null || semanage fcontext -m -t bin_t "$bindir/bn" 2>/dev/null || true
-				restorecon -F "$bindir/bn" 2>/dev/null || true
-			fi
-			runs_under_systemd || chcon -t bin_t "$bindir/bn" 2>/dev/null || true
-		fi
-		runs_under_systemd || die "systemd cannot run $bindir/bn ($(findmnt -no OPTIONS -T "$bindir" 2>/dev/null | tr ',' '\n' | grep -x noexec >/dev/null && echo "$bindir is on a noexec mount" || echo "SELinux or another policy?")): pass --bindir DIR for a place programs may run from; the reason is in: journalctl -n 20"
-	fi
+	runs_under_systemd || die "systemd cannot run $bindir/bn ($(findmnt -no OPTIONS -T "$bindir" 2>/dev/null | tr ',' '\n' | grep -x noexec >/dev/null && echo "$bindir is on a noexec mount" || echo "SELinux or another policy?")): pass --bindir DIR for a place programs may run from; the reason is in: journalctl -n 20"
 fi
 
 # put_unit SOURCE TARGET: a unit with the place of the binary filled in, put there whole.
