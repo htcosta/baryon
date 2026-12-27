@@ -16,7 +16,6 @@ import (
 	"github.com/htcosta/baryon/internal/disk"
 	"github.com/htcosta/baryon/internal/image"
 	"github.com/htcosta/baryon/internal/instance"
-	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // These drive a real QEMU through the Manager. They need the same environment as the tests in
@@ -33,7 +32,7 @@ func realManager(t *testing.T) (*Manager, string) {
 	storage := t.TempDir()
 	cfg := Config{
 		StorageRoot: storage, RuntimeDir: shortDir(t), QEMUBin: bin,
-		QEMUImg: disk.QemuImg{Bin: os.Getenv("BARYON_QEMU_IMG")}, Accel: qemu.AccelTCG,
+		QEMUImg:   disk.QemuImg{Bin: os.Getenv("BARYON_QEMU_IMG")},
 		StopGrace: 3 * time.Minute, Logf: t.Logf,
 	}
 	if d := os.Getenv("BARYON_QEMU_DATADIR"); d != "" {
