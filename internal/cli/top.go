@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // topRow is one instance's use over the time between two readings.

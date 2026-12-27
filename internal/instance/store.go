@@ -10,7 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/fsutil"
+	"github.com/htcosta/baryon/internal/fsutil"
 )
 
 // Errors returned by Store.

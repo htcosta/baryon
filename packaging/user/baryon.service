@@ -1,6 +1,6 @@
 [Unit]
 Description=baryon daemon (your virtual machines and containers)
-Documentation=https://github.com/htcosta/bunk/blob/main/docs/user-mode.md
+Documentation=https://github.com/htcosta/baryon/blob/main/docs/user-mode.md
 Requires=baryon.socket
 Wants=podman.socket
 After=baryon.socket podman.socket

@@ -1,6 +1,6 @@
 [Unit]
 Description=baryon network helper socket
-Documentation=https://github.com/htcosta/bunk/blob/main/docs/user-mode.md
+Documentation=https://github.com/htcosta/baryon/blob/main/docs/user-mode.md
 
 [Socket]
 ListenStream=/run/baryon/netd.sock

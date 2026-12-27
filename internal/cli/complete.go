@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // completeInstances completes instance names for a shell, from the daemon: those keep(i) accepts (all when nil),

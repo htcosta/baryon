@@ -1,6 +1,6 @@
 [Unit]
 Description=baryon: VMs, microVMs and containers on this host
-Documentation=https://github.com/htcosta/bunk
+Documentation=https://github.com/htcosta/baryon
 After=network-online.target podman.socket
 Wants=network-online.target
 

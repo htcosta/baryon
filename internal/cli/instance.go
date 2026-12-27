@@ -14,10 +14,10 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/ui"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/ui"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 func (a *app) client() (*client.Client, error) {

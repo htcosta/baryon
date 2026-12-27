@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // Exit statuses beyond 0 (done) and 1 (failed): scripts can tell these apart.

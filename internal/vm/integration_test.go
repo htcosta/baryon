@@ -13,10 +13,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // These drive a real QEMU through the Manager. They need the same environment as the tests in

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // Stat is a reading of what one instance uses. The counters (CPU time, disk and network bytes) only ever

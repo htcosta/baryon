@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 func running(t *testing.T, c *Client, name string) {

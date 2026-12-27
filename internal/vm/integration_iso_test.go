@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // driveFile asks QEMU what is in the CD-ROM drive: the file, or "" for none.

@@ -1,4 +1,4 @@
-module github.com/htcosta/bunk
+module github.com/htcosta/baryon
 
 go 1.27.5
 

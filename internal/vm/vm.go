@@ -17,13 +17,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // Errors returned by Manager.

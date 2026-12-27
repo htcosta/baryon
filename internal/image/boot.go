@@ -13,10 +13,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/ext4"
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/xfs"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/ext4"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/xfs"
 )
 
 const (

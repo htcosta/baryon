@@ -9,7 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/htcosta/bunk/internal/agent"
+	"github.com/htcosta/baryon/internal/agent"
 )
 
 // Exec opens a connection to the guest agent of a running instance, through the daemon. What

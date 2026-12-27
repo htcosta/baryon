@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 const (

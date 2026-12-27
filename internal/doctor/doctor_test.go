@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 // host describes a machine for the checks.

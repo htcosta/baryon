@@ -19,14 +19,14 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/caller"
-	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/podman"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/caller"
+	"github.com/htcosta/baryon/internal/container"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 const (

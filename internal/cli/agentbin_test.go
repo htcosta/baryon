@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/fsutil"
+	"github.com/htcosta/baryon/internal/fsutil"
 )
 
 func TestPrepareAgentBinaryCopiesTheRunningExecutableOnce(t *testing.T) {

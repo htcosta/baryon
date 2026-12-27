@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/api/apitest"
-	"github.com/htcosta/bunk/internal/caller"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/api/apitest"
+	"github.com/htcosta/baryon/internal/caller"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 func shortSocket(t *testing.T) string { return filepath.Join(shortDir(t), "baryon.sock") }

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/netd"
+	"github.com/htcosta/baryon/internal/netd"
 )
 
 // fakeBaryon is a stand-in binary: the script only runs `config show --defaults` and `doctor` on it.

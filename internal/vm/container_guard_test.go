@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // Containers share the instance store with VMs but have their own manager; the VM manager must

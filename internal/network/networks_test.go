@@ -12,7 +12,7 @@ import (
 
 	"github.com/miekg/dns"
 
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 // fakeHost records what would be done to the host.

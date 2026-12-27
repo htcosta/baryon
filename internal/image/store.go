@@ -16,9 +16,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/fsutil"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/fsutil"
 )
 
 const (

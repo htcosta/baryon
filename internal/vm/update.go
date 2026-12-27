@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // UpdateResult says what an Update changed (or, for a dry run, would change).

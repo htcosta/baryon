@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // same is the spec of what e.add stores, as a user would write it in a manifest.

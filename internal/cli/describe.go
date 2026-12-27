@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/ui"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/ui"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // describe is the readable form of `bn info`: what the instance is, what it has and how to reach it. The raw record

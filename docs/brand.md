@@ -1,15 +1,31 @@
 # Brand
 
-A baryon is a particle made of three quarks, and the mark is those three: three circles of one size. baryon is built to sit
-beside [quarkos](https://github.com/htcosta/quarkos), and shares its colours and type.
+baryon is built to sit beside [quarkos](https://github.com/htcosta/quarkos), and shares its colours and type.
 
-![The baryon logo and mark, on cream and on graphite](assets/baryon-brand.svg)
+![The baryon wordmark, on cream and on graphite](assets/baryon-brand.svg)
+
+## Wordmark first
+
+**The wordmark is the logo.** Use it wherever baryon is shown by its logo: the site, the documentation, a README, printed and
+promotional material.
+
+The mark stands alone, and only where a word cannot be read or does not fit: a favicon, an application icon. **The wordmark and
+the mark are never shown together.**
 
 ## Name
 
 Write **baryon** in lower case, also at the start of a sentence. The command is `bn`.
 
+## Wordmark
+
+`baryon` in lower case, Inter SemiBold (600) with -0.025 em of letter spacing, ended by a circle in the accent colour, 0.17 em
+across, in the place of a full stop. In the logo files the letters are outlines, so no font is needed to show them.
+
 ## Mark
+
+A baryon is a particle made of three quarks, and the mark is those three: three circles of one size.
+
+![The baryon mark, on cream and on graphite](assets/baryon-mark.svg)
 
 In a square of 128 units, three circles of radius 17:
 
@@ -18,11 +34,6 @@ In a square of 128 units, three circles of radius 17:
 | Top | 64, 38 | accent |
 | Lower left | 38, 83 | second colour |
 | Lower right | 90, 83 | text |
-
-## Wordmark
-
-`baryon` in lower case, Inter SemiBold (600) with -0.025 em of letter spacing, ended by a circle in the accent colour, 0.17 em
-across, in the place of a full stop. In the logo files the letters are outlines, so no font is needed to show them.
 
 ## Colours
 
@@ -44,8 +55,8 @@ Inter for headings and text, JetBrains Mono for commands and code.
 
 | File | For |
 |---|---|
-| [`baryon-logo.svg`](assets/baryon-logo.svg) | Mark and wordmark on a light ground |
-| [`baryon-logo-dark.svg`](assets/baryon-logo-dark.svg) | Mark and wordmark on a dark ground |
+| [`baryon-logo.svg`](assets/baryon-logo.svg) | The wordmark, on a light ground |
+| [`baryon-logo-dark.svg`](assets/baryon-logo-dark.svg) | The wordmark, on a dark ground |
 | [`baryon-icon.svg`](assets/baryon-icon.svg) | The mark alone; it follows the reader's light or dark setting, and is also the site's favicon |
 
 Use the drawing made for the ground, and keep its colours and proportions as they are.

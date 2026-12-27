@@ -14,9 +14,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // maxClipboard is the most text that moves in one go. A clipboard is for a command, a URL, a few lines: more than this is a file.

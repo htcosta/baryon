@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 func TestAttachAndEjectISO(t *testing.T) {

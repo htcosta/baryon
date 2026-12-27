@@ -1,6 +1,6 @@
 [Unit]
 Description=baryon daemon socket
-Documentation=https://github.com/htcosta/bunk/blob/main/docs/user-mode.md
+Documentation=https://github.com/htcosta/baryon/blob/main/docs/user-mode.md
 # root's `bn` uses the system's daemon, if there is one; a user manager of root's gets no daemon of its own
 ConditionUser=!root
 

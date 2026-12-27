@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 func realQemuImg(t *testing.T, e *env) { t.Helper(); needQemuImg(t, e) }

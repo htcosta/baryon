@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // fakeSystem is the host: it remembers what the helper asked it to make, and answers for the namespaces it was given.

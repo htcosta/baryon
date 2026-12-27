@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // TestRealQEMUListensOnAPublishedPort starts a real guest on the user network with a published port and

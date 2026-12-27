@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/netd"
-	"github.com/htcosta/bunk/internal/podman/podmantest"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/netd"
+	"github.com/htcosta/baryon/internal/podman/podmantest"
 )
 
 // userDirs are the directories of a user for a test, short enough for a unix socket in the runtime one.

@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/caller"
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/caller"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // windowEnv is a manager whose "desktop sessions" are in a directory of the test, and whose way of running QEMU as the user is

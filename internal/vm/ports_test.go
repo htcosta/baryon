@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // noHost is a network.Host that does nothing: these tests are about what the daemon does with ports,

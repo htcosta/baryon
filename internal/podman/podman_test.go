@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/podman/podmantest"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/podman/podmantest"
 )
 
 const managed = "baryon.managed=true"

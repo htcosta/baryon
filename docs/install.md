@@ -20,7 +20,7 @@ a signed provenance attestation (which workflow built it, from which commit).
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS
-gh attestation verify baryon-*-linux-amd64.tar.gz --repo htcosta/bunk   # optional: the file was built by this repository's release workflow
+gh attestation verify baryon-*-linux-amd64.tar.gz --repo htcosta/baryon   # optional: the file was built by this repository's release workflow
 tar -xzf baryon-*-linux-amd64.tar.gz && cd baryon-*/ && sudo ./install.sh --add-user $USER
 ```
 

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/podman/podmantest"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/podman/podmantest"
 )
 
 // must runs a command that has to succeed and returns what it printed.

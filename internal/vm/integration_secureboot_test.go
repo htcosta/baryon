@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 const sbLoop = "#cloud-config\nruncmd:\n  - [ sh, -c, \"(while :; do echo BARYONSB sb=$(od -An -tx1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | tr -d ' ') tpm=$(cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null) BARYONSBEND; sleep 4; done) > /dev/console 2>&1 &\" ]\n"

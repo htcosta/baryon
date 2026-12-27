@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/podman/podmantest"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/podman/podmantest"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // fakeNets stands in for baryon's networking: it records what the Manager asks and hands out 127.0.0.1 as the

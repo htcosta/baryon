@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/htcosta/bunk/internal/api"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/api"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // Error is an error reply from the daemon.

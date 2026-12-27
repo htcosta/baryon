@@ -13,11 +13,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/ui"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/ui"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // waitEvery is how often `bn wait` and `bn launch` look at an instance that is coming up. Tests shorten it.

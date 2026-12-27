@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/manifest"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/manifest"
 )
 
 func (a *app) applyCmd() *cobra.Command {

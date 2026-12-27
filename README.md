@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/baryon-logo-dark.svg">
-    <img src="docs/assets/baryon-logo.svg" alt="baryon" height="56">
+    <img src="docs/assets/baryon-logo.svg" alt="baryon" height="48">
   </picture>
 </p>
 
@@ -45,7 +45,7 @@ bn ssh web1
 bn list
 ```
 
-Or take a release tarball (a static binary, the installer and the unit) from the [releases page](https://github.com/htcosta/bunk/releases). See [docs/install.md](docs/install.md) for releases, immutable operating systems and uninstalling.
+Or take a release tarball (a static binary, the installer and the unit) from the [releases page](https://github.com/htcosta/baryon/releases). See [docs/install.md](docs/install.md) for releases, immutable operating systems and uninstalling.
 
 ## Requirements
 

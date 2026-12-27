@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/qmp"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/qmp"
 )
 
 // Boots a real microVM through disk, qemu and qmp. It needs QEMU and a Debian cloud image

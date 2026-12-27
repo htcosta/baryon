@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/ui"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/ui"
 )
 
 // DefaultConfigPath is read when --config is not given and the file exists.

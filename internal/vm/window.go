@@ -13,9 +13,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/htcosta/bunk/internal/caller"
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/caller"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // A VM with a window (display: window) is QEMU drawing its own window in the desktop session of the user who made the VM, so its

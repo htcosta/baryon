@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // TestRealAgentInstall boots a real Debian guest with agent: true and checks that cloud-init

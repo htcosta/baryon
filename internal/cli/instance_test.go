@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/api"
-	"github.com/htcosta/bunk/internal/api/apitest"
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/api"
+	"github.com/htcosta/baryon/internal/api/apitest"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 func shortSock(t *testing.T) string {

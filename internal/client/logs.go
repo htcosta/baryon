@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/htcosta/bunk/internal/agent"
+	"github.com/htcosta/baryon/internal/agent"
 )
 
 // Logs copies a container's output to stdout and stderr (nil discards a stream). With follow it

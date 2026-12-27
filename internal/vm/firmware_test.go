@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // withFirmware gives the Manager a UEFI pair: stand-in files, so only the plumbing is tested.

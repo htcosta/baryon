@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/container"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 func runningContainer(t *testing.T, c *Client, name string) {

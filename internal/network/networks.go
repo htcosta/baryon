@@ -10,7 +10,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 // UserNetwork is the name of QEMU's built-in user-mode networking. It needs no privileges and

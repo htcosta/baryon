@@ -14,8 +14,8 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // Cred is who is at the other end of a connection, as the kernel says (SO_PEERCRED).

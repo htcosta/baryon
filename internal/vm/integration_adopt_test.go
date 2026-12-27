@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // TestRealQEMUIsTakenOverByTheNextDaemon starts a real guest, lets the first Manager go (the daemon

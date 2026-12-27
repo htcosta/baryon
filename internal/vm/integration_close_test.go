@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // TestRealCloseShutsTheGuestDownBeforeTheDaemonExits is what a host shutdown asks of the daemon: with the guest

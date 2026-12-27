@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/podman"
+	"github.com/htcosta/baryon/internal/podman"
 )
 
 // The claim the user-mode design stands on, against a real Podman 6.2: the helper (root) puts a container on a baryon network for the user

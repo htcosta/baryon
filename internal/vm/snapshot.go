@@ -13,10 +13,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
-	"github.com/htcosta/bunk/internal/qmp"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
+	"github.com/htcosta/baryon/internal/qmp"
 )
 
 // Snapshot is a point an instance can go back to. The data lives inside the instance's qcow2 disks (internal

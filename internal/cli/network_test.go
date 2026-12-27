@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 func TestLaunchOnANetwork(t *testing.T) {

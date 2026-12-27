@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/agent"
+	"github.com/htcosta/baryon/internal/agent"
 )
 
 // agentListen opens the agent's vsock listener; tests replace it, as vsock needs a guest.

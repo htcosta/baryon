@@ -7,8 +7,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/htcosta/bunk/internal/cli"
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/cli"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

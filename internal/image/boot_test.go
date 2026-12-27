@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/ext4/ext4test"
+	"github.com/htcosta/baryon/internal/ext4/ext4test"
 )
 
 // gptDisk lays file systems out as GPT partitions 1 MiB apart; a nil entry leaves that slot empty.

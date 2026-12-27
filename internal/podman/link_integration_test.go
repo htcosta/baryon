@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // initOwner is the real uid of a process, as the host sees it.

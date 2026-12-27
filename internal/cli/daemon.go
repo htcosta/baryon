@@ -12,18 +12,18 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/activation"
-	"github.com/htcosta/bunk/internal/api"
-	"github.com/htcosta/bunk/internal/backend"
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/firewall"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/netd"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/qemu"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/activation"
+	"github.com/htcosta/baryon/internal/api"
+	"github.com/htcosta/baryon/internal/backend"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/container"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/firewall"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/netd"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/qemu"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // shutdownMargin is what the daemon allows itself beyond a guest's stop timeout to finish stopping everything.

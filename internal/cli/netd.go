@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/activation"
-	"github.com/htcosta/bunk/internal/firewall"
-	"github.com/htcosta/bunk/internal/netd"
+	"github.com/htcosta/baryon/internal/activation"
+	"github.com/htcosta/baryon/internal/firewall"
+	"github.com/htcosta/baryon/internal/netd"
 )
 
 func (a *app) netdCmd() *cobra.Command {

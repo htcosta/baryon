@@ -19,14 +19,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/htcosta/bunk/internal/cloudinit"
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/iso9660"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/portfwd"
-	"github.com/htcosta/bunk/internal/qemu"
-	"github.com/htcosta/bunk/internal/qmp"
+	"github.com/htcosta/baryon/internal/cloudinit"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/iso9660"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/portfwd"
+	"github.com/htcosta/baryon/internal/qemu"
+	"github.com/htcosta/baryon/internal/qmp"
 )
 
 const (

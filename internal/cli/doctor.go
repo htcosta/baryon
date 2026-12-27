@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/doctor"
-	"github.com/htcosta/bunk/internal/netd"
-	"github.com/htcosta/bunk/internal/ui"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/doctor"
+	"github.com/htcosta/baryon/internal/netd"
+	"github.com/htcosta/baryon/internal/ui"
 )
 
 func (a *app) doctorCmd() *cobra.Command {

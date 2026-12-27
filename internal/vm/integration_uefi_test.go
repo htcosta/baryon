@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // TestRealUEFIBoot boots the Debian cloud image under QEMU's own OVMF through the Manager: the

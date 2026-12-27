@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/ext4/ext4test"
+	"github.com/htcosta/baryon/internal/ext4/ext4test"
 )
 
 func fixture(t *testing.T) (*FS, []byte) {

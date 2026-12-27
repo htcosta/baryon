@@ -10,10 +10,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/firewall"
-	"github.com/htcosta/bunk/internal/podman"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/firewall"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // Level is how much a result matters.
