@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/firewall"
 )
 
 // host describes a machine for the checks.
@@ -21,6 +22,7 @@ type host struct {
 	podman    string
 	daemon    string
 	vvfat     bool
+	rules     bool // baryon's file in the quarkos firewall is there
 }
 
 func (h host) deps() Deps {
@@ -48,6 +50,9 @@ func (h host) deps() Deps {
 			if p == "/sys/fs/selinux/enforce" && h.selinux != "" {
 				return []byte(h.selinux), nil
 			}
+			if p == firewall.File && h.rules {
+				return []byte(firewall.Render([]string{"baryon0"})), nil
+			}
 			return nil, errors.New("no such file")
 		},
 		Euid:     func() int { return map[bool]int{true: 0, false: 1000}[h.root] },
@@ -72,7 +77,7 @@ func healthy() host {
 	return host{
 		root: true, free: 100 << 30, podman: "/run/podman/podman.sock", daemon: "1.2.3", vvfat: true,
 		have: map[string]bool{"bin:qemu-system-x86_64": true, "bin:qemu-img": true, "bin:swtpm": true, "/dev/kvm": true, "/dev/vhost-vsock": true,
-			"/dev/net/tun": true, "/var/lib/baryon": true, "/run/baryon/baryon.sock": true},
+			"/dev/net/tun": true, "/var/lib/baryon": true, "/run/baryon/baryon.sock": true, firewall.Base: true},
 		cmds: map[string]string{
 			"/usr/bin/qemu-system-x86_64 --version":     "QEMU emulator version 9.1.0\nCopyright",
 			"/usr/bin/qemu-system-x86_64 -machine help": "microvm  MicroVM\nq35  Standard PC",
@@ -160,22 +165,21 @@ func TestQEMUWithoutVVFATOrMicrovmIsExplained(t *testing.T) {
 	}
 }
 
-func TestActiveFirewallsAreReportedAsHandledOrNot(t *testing.T) {
+func TestTheQuarkosFirewallIsReported(t *testing.T) {
 	h := healthy()
-	h.cmds["firewall-cmd --state"] = "running\n"
-	h.cmds["ufw status"] = "Status: active\n"
-	got := run(t, h, nil)
-	for _, b := range []string{"firewalld", "ufw"} {
-		if r := got["firewall "+b]; r.Level != OK || !strings.Contains(r.Detail, "trusts the baryon bridges") {
-			t.Errorf("%s: %+v", b, r)
-		}
+	if r := run(t, h, nil)["firewall"]; r.Level != Info || !strings.Contains(r.Detail, "no baryon rules yet") {
+		t.Errorf("before the rules are written: %+v", r)
 	}
-	got = run(t, h, func(c *config.Config) { c.Firewall = "off" })
-	for _, b := range []string{"firewalld", "ufw"} {
-		r := got["firewall "+b]
-		if r.Level != Warn || r.Fix == "" || !strings.Contains(r.Fix, "baryon0") {
-			t.Errorf("%s with firewall off: %+v", b, r)
-		}
+	h.rules = true
+	if r := run(t, h, nil)["firewall"]; r.Level != OK || !strings.Contains(r.Detail, "DHCP, DNS and ping") {
+		t.Errorf("with the rules: %+v", r)
+	}
+	if r := run(t, h, func(c *config.Config) { c.Firewall = "off" })["firewall"]; r.Level != Warn || !strings.Contains(r.Fix, "firewall: auto") {
+		t.Errorf("firewall off: %+v", r)
+	}
+	delete(h.have, firewall.Base)
+	if r := run(t, h, nil)["firewall"]; r.Level != Warn || !strings.Contains(r.Detail, "quarkos only") {
+		t.Errorf("not quarkos: %+v", r)
 	}
 }
 
@@ -209,12 +213,12 @@ func TestTheDaemonIsRunningNotRunningOrOutOfReach(t *testing.T) {
 	}
 }
 
-func TestNotBeingRootIsSaidAndFirewallsAreNotGuessedAt(t *testing.T) {
+func TestNotBeingRootIsSaid(t *testing.T) {
 	h := healthy()
 	h.root = false
 	got := run(t, h, nil)
-	if got["privileges"].Level != Info || got["firewall"].Level != Info {
-		t.Errorf("privileges %+v firewall %+v", got["privileges"], got["firewall"])
+	if got["privileges"].Level != Info {
+		t.Errorf("privileges %+v", got["privileges"])
 	}
 }
 
@@ -236,7 +240,6 @@ func userRun(t *testing.T, h host, nets []string, helperErr error) map[string]Re
 func TestAUserWithAWorkingSetupHasNothingToFix(t *testing.T) {
 	h := healthy()
 	h.have["/var/lib/systemd/linger/ana"] = true
-	h.cmds["firewall-cmd --state"] = "running\n" // answers for any user, unlike ufw
 	got := userRun(t, h, []string{"default", "lab"}, nil)
 	for name, r := range got {
 		if name != "uefi firmware" && (r.Level == Warn || r.Level == Fail) {

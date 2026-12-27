@@ -184,7 +184,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func writeError(w http.ResponseWriter, status int, err error) {
@@ -509,7 +509,7 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		select {
 		case <-s.stopping():
-			client.CloseWith(websocket.StatusGoingAway, "the daemon is shutting down")
+			_ = client.CloseWith(websocket.StatusGoingAway, "the daemon is shutting down")
 			guest.Close() // the agent hangs the command up
 		case <-stopped:
 		}
@@ -517,7 +517,7 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 
 	if err := agent.Relay(client, guest); err != nil {
 		s.logf("exec %s: %v", r.PathValue("name"), err)
-		client.CloseWith(websocket.StatusInternalError, closeReason(err))
+		_ = client.CloseWith(websocket.StatusInternalError, closeReason(err))
 		return
 	}
 	client.Close()

@@ -28,7 +28,7 @@ func listener(path string, getenv func(string) string, pid, fd int) (*net.UnixLi
 	}
 	n := getenv("LISTEN_FDS")
 	for _, v := range []string{"LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"} {
-		os.Unsetenv(v)
+		_ = os.Unsetenv(v)
 	}
 	if n != "1" {
 		return nil, fmt.Errorf("socket activation: want one socket, systemd passed %q", n)

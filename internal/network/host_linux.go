@@ -139,7 +139,7 @@ func (SysHost) EnsureContainerLink(l ContainerLink) (err error) {
 	}
 	defer func() {
 		if err != nil { // deleting one end deletes both
-			netlink.LinkDel(veth)
+			_ = netlink.LinkDel(veth)
 		}
 	}()
 	host, err := netlink.LinkByName(l.HostIf)
@@ -183,7 +183,7 @@ func (SysHost) EnsureContainerLink(l ContainerLink) (err error) {
 		return fmt.Errorf("bring the container's %s up: %w", l.IfName, err)
 	}
 	if lo, err := h.LinkByName("lo"); err == nil {
-		h.LinkSetUp(lo) // best effort: Podman normally has it up already
+		_ = h.LinkSetUp(lo) // best effort: Podman normally has it up already
 	}
 	route := &netlink.Route{LinkIndex: in.Attrs().Index, Gw: l.Gateway.AsSlice(), Scope: netlink.SCOPE_UNIVERSE}
 	if err := h.RouteAdd(route); err != nil {
@@ -211,7 +211,7 @@ func (SysHost) SetNAT(rules []NATRule) error {
 	if err != nil {
 		return fmt.Errorf("open nftables: %w", err)
 	}
-	defer c.CloseLasting()
+	defer func() { _ = c.CloseLasting() }()
 	table := &nftables.Table{Name: natTable, Family: nftables.TableFamilyIPv4}
 
 	if len(rules) == 0 {
@@ -236,8 +236,8 @@ func (SysHost) SetNAT(rules []NATRule) error {
 	for _, r := range rules {
 		c.AddRule(&nftables.Rule{Table: table, Chain: post, Exprs: masqueradeExprs(r)})
 	}
-	// Isolation is made of drops, which are final wherever they are: a firewall that trusts the bridge (firewalld's
-	// trusted zone, ufw's allow) cannot undo them, and they come before the others'.
+	// Isolation is made of drops, which are final wherever they are: an accept in another table
+	// (a rule of quarkos's firewall) cannot undo them, and they come before the others'.
 	if in, fwd := isolationRules(rules); len(in)+len(fwd) > 0 {
 		first := nftables.ChainPriorityRef(-10)
 		input := c.AddChain(&nftables.Chain{Name: "input", Table: table, Type: nftables.ChainTypeFilter, Hooknum: nftables.ChainHookInput, Priority: first})

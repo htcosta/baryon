@@ -9,7 +9,7 @@ command, its output, and the daemon's log (`journalctl -u baryon` or the stderr 
 
 | For | Need |
 |---|---|
-| everything | Linux x86-64, Go via `mise install`, `qemu-system-x86_64` and `qemu-img` |
+| everything | quarkos (x86-64), Go via `mise install`, `qemu-system-x86_64` and `qemu-img` |
 | speed | `/dev/kvm` readable by the daemon's user (otherwise guests run under TCG, slowly) |
 | UEFI VMs | OVMF (`edk2-ovmf` / `ovmf` package; baryon finds it next to QEMU or in the usual places) |
 | networks, tap, nftables | root (or `CAP_NET_ADMIN` + `CAP_SYS_ADMIN`), `/dev/net/tun`, kernel `nf_tables` |
@@ -25,17 +25,13 @@ sudo bin/bn doctor        # what this host has and lacks, with the command that 
 sudo packaging/install.sh   # optional: the systemd service (otherwise run the daemon by hand as below); on an immutable OS it picks /opt/baryon/bin by itself, or pass --bindir
 ```
 
-**Firewalls.** firewalld (AlmaLinux, Rocky, Fedora), and ufw (Ubuntu) drop what guests on a
-baryon network need (DHCP and DNS to the host, forwarding out). With `firewall: auto` (the default) the daemon asks
-whichever of them is active to trust the baryon bridge: firewalld gets it in the `trusted` zone at runtime and again after
-a reload, ufw gets `allow in on` and `route allow in on` rules commented "baryon". This
-has only been tested against fake command runners: if guests get no address, check
-`firewall-cmd --get-zone-of-interface=baryon0`, `ufw status`, and
-`tcpdump -ni baryon0 port 67` (requests and no replies is the symptom). `bn doctor` lists what is active. SELinux: the
-volumes example below uses `:Z` for that reason.
+**Firewall.** quarkos drops what comes in unless a rule accepts it; with `firewall: auto` (the default) baryon keeps
+`/etc/nftables/user.d/baryon.nft` for DHCP, DNS and ping from its bridges (see [install.md](install.md#the-firewall)). If
+guests get no address, check `nft list chain inet quarkos input` (the rules commented "baryon", and their counters) and
+`tcpdump -ni baryon0 port 67` (requests and no replies is the symptom). SELinux: the volumes example below uses `:Z`.
 
 **Isolated networks.** `networks.NAME.isolated: true` (nat networks only) adds drop rules to baryon's own nftables table, so no
-firewall that trusts the bridge can undo them: from the guests the host accepts only replies to what it started, DHCP, DNS
+rule that accepts from the bridge can undo them: from the guests the host accepts only replies to what it started, DHCP, DNS
 and ping, and nothing passes between the bridge and any other baryon bridge. Not tested against a real kernel except by
 `TestSysHostIsolation` (below), which only reads the rules back. On a real host, with two networks `a` (isolated) and `b`:
 a guest of `a` must get its address and resolve names, reach the internet, **not** reach `ssh` or any port on the host (also

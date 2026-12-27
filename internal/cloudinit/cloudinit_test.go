@@ -96,7 +96,7 @@ func TestRewriteReplacesAndDropsWhatIsNoLongerSet(t *testing.T) {
 }
 
 func TestInstanceIDIsStableAndNotReusedByAReplacement(t *testing.T) {
-	if InstanceID("web1", created) != InstanceID("web1", created) {
+	if InstanceID("web1", created) != InstanceID("web1", created) { //nolint:staticcheck // the same call twice is the test
 		t.Error("not stable")
 	}
 	if InstanceID("web1", created) == InstanceID("web1", created.Add(time.Hour)) {

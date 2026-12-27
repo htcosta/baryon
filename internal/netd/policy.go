@@ -45,7 +45,7 @@ type Limits struct {
 
 // Policy is /etc/baryon/networks.yaml.
 type Policy struct {
-	Firewall string                   `yaml:"firewall"` // auto (let the bridges through firewalld and ufw) or off
+	Firewall string                   `yaml:"firewall"` // auto (open DHCP, DNS and ping of the bridges in the quarkos firewall) or off
 	Networks map[string]PolicyNetwork `yaml:"networks"`
 	Limits   Limits                   `yaml:"limits"`
 }

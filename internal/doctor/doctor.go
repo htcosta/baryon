@@ -185,23 +185,15 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	}
 
 	// Firewall.
-	f := &firewall.Firewall{Run: d.Run}
-	if active := f.Active(ctx); len(active) > 0 {
-		for _, a := range active {
-			if userMode {
-				add("firewall "+a, Info, a+" is active: the network helper lets its bridges through, unless /etc/baryon/networks.yaml says firewall: off", "")
-			} else if cfg.Firewall == "off" {
-				add("firewall "+a, Warn, a+" is active and firewall is off in the configuration: baryon's bridges will be filtered (no DHCP, DNS or forwarding for guests)", fixFor(a))
-			} else {
-				add("firewall "+a, OK, a+" is active: the daemon trusts the baryon bridges in it while it runs (firewall: auto)", "")
-			}
-		}
-	} else if userMode {
-		add("firewall", Info, "the network helper looks after the firewall for its bridges", "")
-	} else if !root {
-		add("firewall", Info, "firewalls cannot be queried without root", "")
-	} else {
-		add("firewall", OK, "no firewalld or ufw in the way", "")
+	switch _, err := d.ReadFile(firewall.File); {
+	case !d.Exists(firewall.Base):
+		add("firewall", Warn, "no quarkos firewall ("+firewall.Base+"): baryon supports quarkos only and manages no other firewall", "let DHCP (udp 67) and DNS (port 53) in from baryon's bridges yourself")
+	case !userMode && cfg.Firewall == "off":
+		add("firewall", Warn, "firewall is off in the configuration: the quarkos firewall drops the DHCP and DNS requests of guests unless a rule of yours lets them in", "set firewall: auto")
+	case err == nil:
+		add("firewall", OK, "guests of baryon's networks can reach DHCP, DNS and ping ("+firewall.File+")", "")
+	default:
+		add("firewall", Info, "no baryon rules yet ("+firewall.File+"): they are written when the daemon, or the network helper, starts with firewall: auto", "")
 	}
 
 	// Containers.
@@ -268,16 +260,6 @@ func checkHelper(ctx context.Context, cfg *config.Config, d Deps, add func(strin
 	default:
 		add("network helper", OK, "answers; you may use: "+strings.Join(nets, ", "), "")
 	}
-}
-
-func fixFor(backend string) string {
-	switch backend {
-	case firewall.Firewalld:
-		return "firewall-cmd --zone=trusted --change-interface=baryon0 (and again after a reload), or set firewall: auto"
-	case firewall.UFW:
-		return "ufw allow in on baryon0 && ufw route allow in on baryon0, or set firewall: auto"
-	}
-	return "set firewall: auto"
 }
 
 func firstLine(s, fallback string) string {

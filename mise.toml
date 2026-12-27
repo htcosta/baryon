@@ -3,6 +3,19 @@
 [tools]
 go = "1.27.5"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"   # Go team; reachability-aware vulnerability scan
+# The linters and scanners of `mise run lint` and `mise run scan`, each from its upstream's own release page. mise.lock
+# holds their checksums: change a version here, run `mise lock`, commit both files.
+"github:golangci/golangci-lint" = "2.16.0"           # Go, with gosec
+"github:koalaman/shellcheck" = "0.12.0"              # shell scripts
+"github:rhysd/actionlint" = "1.7.12"                 # workflow files
+"github:zizmorcore/zizmor" = "1.33.1"                # security problems in workflow files
+"github:crate-ci/typos" = "1.53.0"                   # spelling
+"github:betterleaks/betterleaks" = "2.0.3"           # secrets, in the files and the history
+# known vulnerabilities in go.mod and site/pnpm-lock.yaml; mise verifies the SLSA proof of the release
+"github:google/osv-scanner" = { version = "2.8.0", slsa_signer_identity = "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0", slsa_signer_issuer = "https://token.actions.githubusercontent.com" }
+# What a release is made with: the SBOM of each tarball and the keyless signature over the checksums.
+"github:anchore/syft" = "1.58.0"
+"github:sigstore/cosign" = "3.1.7"
 
 [tasks.build]
 description = "Build the baryon binary into ./bin"
@@ -11,6 +24,10 @@ run = 'CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(git describe
 [tasks.package]
 description = "Build the release tarballs into ./dist (amd64 and arm64; VERSION=1.2.3 mise run package, default dev)"
 run = 'packaging/package.sh "${VERSION:-dev}"'
+
+[tasks.sbom]
+description = "A CycloneDX SBOM for each tarball in ./dist, added to its SHA256SUMS (after mise run package)"
+run = "packaging/sbom.sh dist"
 
 [tasks.test]
 description = "Run unit tests"
@@ -36,11 +53,42 @@ description = "Run the host networking tests (bridges, taps, nftables) in throwa
 run = "go test -tags privileged -count=1 -v -run TestSysHost ./internal/network"
 
 [tasks.lint]
-description = "Formatting and vet"
-depends = ["fmt", "vet"]
+description = "Formatting, vet and the linters: Go, shell, the workflows and spelling"
+depends = ["fmt", "vet", "lint-go", "lint-shell", "lint-workflows", "lint-spelling"]
+
+[tasks.lint-go]
+description = "golangci-lint with gosec (.golangci.yml)"
+run = "golangci-lint run ./..."
+
+[tasks.lint-shell]
+description = "shellcheck over every shell script"
+run = "git ls-files -z '*.sh' | xargs -0 shellcheck"
+
+[tasks.lint-workflows]
+description = "actionlint and zizmor over the workflows"
+run = ["actionlint", "zizmor --offline --no-progress .github"]
+
+[tasks.lint-spelling]
+description = "typos (_typos.toml)"
+run = "typos"
+
+[tasks.secrets]
+description = "betterleaks over the whole history and over the files as they are now (.betterleaks.toml)"
+run = [
+  "betterleaks git --no-banner --redact --confidence=medium -c .betterleaks.toml .",
+  "git ls-files -z | xargs -0 betterleaks fs --no-banner --redact --confidence=medium -c .betterleaks.toml",
+]
+
+[tasks.osv]
+description = "osv-scanner over go.mod and the site's lockfile (needs network)"
+run = "osv-scanner scan source -r ."
+
+[tasks.scan]
+description = "Secrets and dependency advisories"
+depends = ["secrets", "osv"]
 
 [tasks.check]
-description = "Formatting, vet, unit tests and the build (CI also runs test-race and security)"
+description = "The linters, unit tests and the build (CI also runs test-race and security)"
 depends = ["lint", "test", "build"]
 
 [tasks.vulncheck]
@@ -60,5 +108,5 @@ description = "Serve the site on this machine, rebuilding as the files change"
 run = "cd site && mise run dev"
 
 [tasks.security]
-description = "Everything that needs network: vulncheck and depcheck"
-depends = ["vulncheck", "depcheck"]
+description = "vulncheck, depcheck and the scans (needs network)"
+depends = ["vulncheck", "depcheck", "scan"]

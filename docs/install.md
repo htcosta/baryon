@@ -1,5 +1,7 @@
 # Install
 
+baryon supports [quarkos](https://github.com/htcosta/quarkos) hosts, and only those.
+
 There are two ways to run baryon, and a host has one of them:
 
 - **The system daemon**, for a server: one daemon that is root's, used by the members of the `baryon` group.
@@ -15,14 +17,44 @@ bn doctor                                 # what this host is missing
 ```
 
 Or from a release, with nothing to build: each tag `vX.Y.Z` publishes `baryon-X.Y.Z-linux-amd64.tar.gz` and `-arm64` (the static
-binary, the install script and unit, the docs) with a `SHA256SUMS` file, on the repository's *Releases* page. Each file also has
-a signed provenance attestation (which workflow built it, from which commit).
+binary, the install script and unit, the docs), on the repository's *Releases* page. Download the tarball, `SHA256SUMS` and, to
+verify more than the checksum, the files named below, into one directory.
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS
-gh attestation verify baryon-*-linux-amd64.tar.gz --repo htcosta/baryon   # optional: the file was built by this repository's release workflow
 tar -xzf baryon-*-linux-amd64.tar.gz && cd baryon-*/ && sudo ./install.sh --add-user $USER
 ```
+
+### Verifying a release
+
+A release is signed without a key: the certificate names the release workflow of this repository at the tag, and the signature is
+recorded in the public Sigstore log. Set `V` to the version you downloaded.
+
+**The signature** over `SHA256SUMS`, which lists every tarball and SBOM (needs [cosign](https://docs.sigstore.dev/) 3):
+
+```sh
+V=1.2.3
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/htcosta/baryon/.github/workflows/release.yml@refs/tags/v$V \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+**Provenance** (which workflow built the file, from which commit), with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify baryon-$V-linux-amd64.tar.gz --repo htcosta/baryon --bundle baryon-$V.provenance.sigstore.json
+```
+
+**The SBOM** (`baryon-$V-linux-amd64.cdx.json`, CycloneDX: every Go module in the binary and the Go version), and that it is
+the one made for this tarball:
+
+```sh
+gh attestation verify baryon-$V-linux-amd64.tar.gz --repo htcosta/baryon \
+  --bundle baryon-$V-linux-amd64.sbom.sigstore.json --predicate-type https://cyclonedx.org/bom
+```
+
+Without `--bundle`, `gh` asks GitHub for the attestation instead of reading the published file. For arm64, replace `amd64`.
 
 `mise run package` builds the same tarballs into `dist/` (`VERSION=1.2.3 mise run package`). Before there is a release, the
 `usermode` workflow of the repository builds the tarball of each change and keeps it as the artifact `baryon-package` of the run
@@ -31,8 +63,7 @@ tar -xzf baryon-*-linux-amd64.tar.gz && cd baryon-*/ && sudo ./install.sh --add-
 On an **immutable OS** (read-only `/usr`: Fedora Atomic/CoreOS, bootc images, Flatcar, MicroOS ...) the script puts the binary in
 `/opt/baryon/bin` (or `/var/lib/baryon/bin`) when `/usr/local/bin` cannot be written, and writes `/etc/profile.d/baryon.sh` so
 `bn` is on the PATH at the next login; `--bindir DIR` chooses the place, which must allow running programs (not `noexec`).
-Only `/etc`, `/var` and that directory are written. An upgrade stays where the first install went. On NixOS, where `/etc` is
-generated, install the unit through the system configuration instead.
+Only `/etc`, `/var` and that directory are written. An upgrade stays where the first install went.
 
 `packaging/install.sh` is safe to run again to upgrade (it never overwrites your configuration) and has `--uninstall`
 (and `--purge` to delete configuration, instances and images too). The unit sets `KillMode=process` and
@@ -79,6 +110,18 @@ bn exec --wait 5m vm1 uname -a
   `systemctl --user try-restart baryon`.
 - **Remove:** `sudo ./install.sh --uninstall` (`--purge` also removes `/etc/baryon`). Your images and instances in
   `~/.local/share/baryon` stay; the bridges stay until the next boot.
-- A host with a forward policy of DROP that is neither firewalld's nor ufw's (Docker sets one) needs the bridge allowed by hand:
-  `iptables -I FORWARD -i baryon0 -j ACCEPT` and `-o baryon0`.
+
+## The firewall
+
+quarkos drops everything that comes in unless a rule accepts it. With `firewall: auto` (the default, in the daemon's
+configuration and in the helper's policy) baryon keeps one file, `/etc/nftables/user.d/baryon.nft`, which the ruleset of
+quarkos reads: it lets the guests of baryon's nat networks reach **DHCP, DNS and ping** on the host, and nothing else. The
+file is read again whenever the firewall is loaded. What follows from that:
+
+- A guest cannot reach ssh or any other service of the host unless a rule of yours lets it: add one in quarkos Control
+  (Firewall) or in a file of your own in `/etc/nftables/user.d/`, then `sudo systemctl reload nftables`.
+- A published port of a guest on a baryon network is reachable from the host itself. Other machines need a rule that accepts
+  the port, because a program of the host serves it.
+- A firewall that you stopped is not started.
+- `firewall: off` leaves the rules to you. `--uninstall` removes the file.
 

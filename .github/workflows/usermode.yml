@@ -127,8 +127,7 @@ jobs:
           ls -l /run/baryon/netd.sock
           ip -br addr show baryon0
       - name: Let the bridge through the runner's firewall
-        # Docker, which the runner has, sets the forward policy to DROP; on a desktop firewalld or ufw is told to trust the bridge
-        # (firewall: auto in the policy does that). Here it is done by hand, after showing what is there.
+        # Docker, which the runner has and quarkos has not, sets the forward policy to DROP. Show it, then let the bridge through.
         run: |
           sudo iptables -S FORWARD | head -5 || true
           sudo iptables -I FORWARD -i baryon0 -j ACCEPT
@@ -189,7 +188,8 @@ jobs:
           sudo nft list table ip baryon || true
 
   # The tarball, installed as a user would: on the runner's own systemd, with /usr/local read-only (as on an immutable OS, so the
-  # binary goes to /opt) and ufw active. The daemons are started by their sockets, nothing by hand.
+  # binary goes to /opt) and the firewall of quarkos loaded, which drops what guests ask the host unless baryon's rules let it in.
+  # The daemons are started by their sockets, nothing by hand.
   package:
     name: the tarball installed on a real systemd
     runs-on: ubuntu-24.04
@@ -218,9 +218,13 @@ jobs:
           if sudo touch /usr/local/bin/probe 2>/dev/null; then echo "/usr/local is still writable"; exit 1; fi
           sudo groupadd -f wheel
           sudo usermod -aG wheel "$USER"
-          sudo ufw allow 22/tcp
-          sudo ufw --force enable
-          sudo ufw status verbose
+          sudo install -D -m 644 packaging/testdata/quarkos.nft /etc/nftables/quarkos.nft
+          echo 'include "/etc/nftables/quarkos.nft"' | sudo install -D -m 644 /dev/stdin /etc/sysconfig/nftables.conf
+          sudo nft -f /etc/sysconfig/nftables.conf
+          sudo nft list table inet quarkos
+          # Docker, which the runner has and quarkos has not, drops what is forwarded
+          sudo iptables -I FORWARD -i baryon0 -j ACCEPT
+          sudo iptables -I FORWARD -o baryon0 -j ACCEPT
           ls -l /dev/kvm /dev/vhost-vsock 2>/dev/null || true
       - name: install.sh of the unpacked tarball
         run: |
@@ -264,7 +268,8 @@ jobs:
           [ "$(systemctl --user is-active baryon.service)" = active ]
           [ "$(systemctl is-active baryon-netd.service)" = active ]
           bn network list
-          sudo ufw status | grep baryon0 # the sandboxed helper ran ufw
+          grep baryon0 /etc/nftables/user.d/baryon.nft # the sandboxed helper wrote its rules
+          sudo nft list chain inet quarkos input | grep 'baryon: DHCP' # and loaded them
       - name: bn doctor, with the groups of a new login
         run: |
           systemd-run --user --quiet --wait --pipe --collect /opt/baryon/bin/bn doctor | tee "$RUNNER_TEMP/doctor.txt"
@@ -273,7 +278,7 @@ jobs:
           grep -E '^ok +vsock ' "$RUNNER_TEMP/doctor.txt"
           grep -E '^ok +lingering ' "$RUNNER_TEMP/doctor.txt"
           grep -E '^ok +daemon ' "$RUNNER_TEMP/doctor.txt"
-      - name: Two VMs on the network reach each other and the internet, through ufw
+      - name: Two VMs on the network reach each other and the internet, through the quarkos firewall
         run: |
           bn image pull debian-13
           bn launch vm1 --image debian-13 --agent --memory 1GiB --cpus 2
@@ -284,6 +289,9 @@ jobs:
           bn exec vm1 getent hosts vm2.baryon.internal | grep '^10\.88\.0\.'
           bn exec vm1 timeout 10 bash -c 'echo > /dev/tcp/vm2.baryon.internal/22'
           bn exec vm1 timeout 30 bash -c 'ip=$(getent ahostsv4 example.com | awk "NR==1{print \$1}"); exec 3<>/dev/tcp/$ip/80; printf "HEAD / HTTP/1.0\r\nHost: example.com\r\n\r\n" >&3; head -1 <&3' | grep '^HTTP/1'
+          # the rules are part of quarkos's ruleset: loading the firewall again keeps them
+          sudo nft -f /etc/sysconfig/nftables.conf
+          sudo nft list chain inet quarkos input | grep 'baryon: DHCP'
       - name: The helper restarts under a running daemon
         run: |
           sudo systemctl restart baryon-netd
@@ -370,16 +378,17 @@ jobs:
           sudo "$INSTALL" --uninstall
           for f in /opt/baryon/bin/bn /etc/profile.d/baryon.sh /etc/systemd/system/baryon-netd.socket /etc/systemd/system/baryon-netd.service \
             /etc/systemd/user/baryon.socket /etc/systemd/user/baryon.service /etc/udev/rules.d/60-baryon.rules /etc/modules-load.d/baryon.conf \
-            /run/baryon/netd.sock; do
+            /run/baryon/netd.sock /etc/nftables/user.d/baryon.nft; do
             [ ! -e "$f" ] || { echo "left behind: $f"; exit 1; }
           done
           [ -e /etc/baryon/networks.yaml ]
+          if sudo nft list chain inet quarkos input | grep baryon; then echo "rules are left in the firewall"; exit 1; fi
       - name: What was said
         if: always()
         run: |
           sudo journalctl -u baryon-netd --no-pager | tail -60 || true
           sudo journalctl _SYSTEMD_USER_UNIT=baryon.service --no-pager | tail -60 || true
-          sudo ufw status || true
+          sudo nft list table inet quarkos || true
           systemd-analyze security baryon-netd.service --no-pager 2>/dev/null | tail -3 || true
       - name: Keep the tarballs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

@@ -512,7 +512,7 @@ func (a *app) eventsCmd() *cobra.Command {
 			u := a.ui(a.Stdout)
 			for e := range s.C {
 				if output == "json" {
-					enc.Encode(e)
+					_ = enc.Encode(e)
 					continue
 				}
 				line := fmt.Sprintf("%s %s %s", u.Dim(e.Time.Local().Format(time.TimeOnly)), u.Cyan(e.Instance), eventType(u, e.Type))

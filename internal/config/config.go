@@ -32,7 +32,7 @@ type Config struct {
 	Podman   Podman             `yaml:"podman"`
 	Networks map[string]Network `yaml:"networks"`
 	Images   Images             `yaml:"images"`
-	// Firewall says whether the daemon lets its network bridges through the host's firewall (firewalld, ufw):
+	// Firewall says whether the daemon opens the quarkos firewall for the DHCP, DNS and ping of its networks' guests:
 	// "auto" (the default) does, "off" leaves that to the administrator.
 	Firewall string `yaml:"firewall"`
 

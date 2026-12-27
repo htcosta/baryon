@@ -171,7 +171,7 @@ func (n *Networks) bringUp(st *netState) error {
 	// A bridge baryon made stays baryon's across a daemon that left it in place (Leave): a marker says so.
 	marker := filepath.Join(dir, createdMarker)
 	if created && err == nil {
-		os.WriteFile(marker, nil, 0o640)
+		_ = os.WriteFile(marker, nil, 0o640)
 	} else if _, serr := os.Stat(marker); serr == nil {
 		created = true
 	}

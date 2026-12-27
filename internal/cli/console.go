@@ -60,7 +60,7 @@ func (a *app) consoleCmd() *cobra.Command {
 					}
 					return nil
 				}
-				a.Stdout.Write(b)
+				_, _ = a.Stdout.Write(b)
 			}
 		},
 	}
@@ -77,7 +77,7 @@ func pumpInput(ctx context.Context, detach context.CancelFunc, in io.Reader, con
 			chunk := buf[:n]
 			if i := bytes.IndexByte(chunk, detachKey); i >= 0 {
 				if i > 0 {
-					conn.Write(ctx, chunk[:i])
+					_ = conn.Write(ctx, chunk[:i])
 				}
 				detach()
 				return
@@ -114,5 +114,5 @@ func makeRaw(in io.Reader) (restore func()) {
 	if unix.IoctlSetTermios(int(f.Fd()), unix.TCSETS, &raw) != nil {
 		return func() {}
 	}
-	return func() { unix.IoctlSetTermios(int(f.Fd()), unix.TCSETS, old) }
+	return func() { _ = unix.IoctlSetTermios(int(f.Fd()), unix.TCSETS, old) }
 }
