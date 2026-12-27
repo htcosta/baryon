@@ -123,6 +123,13 @@ jobs:
           for _ in $(seq 30); do [ -S /run/bunk/netd.sock ] && break; sleep 1; done
           ls -l /run/bunk/netd.sock
           ip -br addr show bunk0
+      - name: Let the bridge through the runner's firewall
+        # Docker, which the runner has, sets the forward policy to DROP; on a desktop firewalld or ufw is told to trust the bridge
+        # (firewall: auto in the policy does that). Here it is done by hand, after showing what is there.
+        run: |
+          sudo iptables -S FORWARD | head -5 || true
+          sudo iptables -I FORWARD -i bunk0 -j ACCEPT
+          sudo iptables -I FORWARD -o bunk0 -j ACCEPT
       - name: The daemon, as this user
         run: |
           for d in run data config; do mkdir -m 700 "$RUNNER_TEMP/xdg-$d"; done
@@ -171,6 +178,8 @@ jobs:
       - name: What was said
         if: always()
         run: |
+          sudo iptables -S FORWARD | head -8 || true
+          sudo nft list ruleset 2>/dev/null | head -40 || true
           echo "--- helper"; tail -40 "$RUNNER_TEMP/netd.log" || true
           echo "--- daemon"; tail -60 "$RUNNER_TEMP/bunkd.log" || true
           bin/bunk logs vm1 2>&1 | tail -30 || true
