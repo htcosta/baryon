@@ -31,6 +31,7 @@ The daemon, the CLI and the guest agent are the same binary.
 - **Made to be read.** The terminal output follows one contract ([docs/cli-design.md](docs/cli-design.md)): colour and glyphs
   for people, plain text for scripts and pipes.
 - **Supply chain.** Every Go dependency passes a health and vulnerability gate (`mise run security`) before it is compiled in.
+  A release is signed, with build provenance and an SBOM for each tarball ([how to verify](docs/install.md#verifying-a-release)).
 
 ## Quick start
 

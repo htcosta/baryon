@@ -146,7 +146,7 @@ func (f *Forwarder) relayTCP(client net.Conn, target string) {
 	var wg sync.WaitGroup
 	half := func(dst, src net.Conn) {
 		defer wg.Done()
-		io.Copy(dst, src)
+		_, _ = io.Copy(dst, src)
 		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
 			cw.CloseWrite()
 		}
@@ -219,14 +219,14 @@ func (f *Forwarder) startUDP(m Mapping) error {
 							}
 							return
 						}
-						pc.WriteTo(rb[:n], peer)
+						_, _ = pc.WriteTo(rb[:n], peer)
 					}
 				}()
 			}
 			s.last = time.Now()
 			up := s.up
 			mu.Unlock()
-			up.Write(buf[:n])
+			_, _ = up.Write(buf[:n])
 		}
 	}()
 	return nil

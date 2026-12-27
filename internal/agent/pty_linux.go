@@ -36,7 +36,7 @@ func openPTY(rows, cols uint16) (master, slave *os.File, err error) {
 		return nil, nil, fmt.Errorf("open pty slave: %w", err)
 	}
 	if rows > 0 && cols > 0 {
-		setWinsize(master, rows, cols)
+		_ = setWinsize(master, rows, cols)
 	}
 	return master, slave, nil
 }

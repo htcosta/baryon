@@ -119,7 +119,7 @@ func (f *Firewall) Close(ctx context.Context, bridge string) {
 	for backend := range backends {
 		switch backend {
 		case Firewalld:
-			f.run(ctx, "firewall-cmd", "--zone=trusted", "--remove-interface="+bridge)
+			_, _ = f.run(ctx, "firewall-cmd", "--zone=trusted", "--remove-interface="+bridge)
 		}
 	}
 }

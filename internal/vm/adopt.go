@@ -41,7 +41,7 @@ func writeRunState(runDir string, st runState) error {
 func readRunState(runDir string) runState {
 	var st runState
 	if b, err := os.ReadFile(filepath.Join(runDir, runStateFile)); err == nil {
-		json.Unmarshal(b, &st) // a missing or damaged file means defaults: the instance is still adopted
+		_ = json.Unmarshal(b, &st) // a missing or damaged file means defaults: the instance is still adopted
 	}
 	return st
 }

@@ -77,7 +77,7 @@ func (c *Client) StartExec(ctx context.Context, container string, o ExecOptions)
 	}
 	e := &Exec{c: c, id: created.ID, tty: o.TTY, conn: conn, r: br}
 	if o.TTY && o.Rows > 0 && o.Cols > 0 {
-		e.Resize(ctx, o.Rows, o.Cols)
+		_ = e.Resize(ctx, o.Rows, o.Cols)
 	}
 	return e, nil
 }

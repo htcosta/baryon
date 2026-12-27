@@ -112,7 +112,7 @@ func (d *DNS) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	src, ok := sourceOf(w.RemoteAddr())
 	if !ok || !d.allowed(src) {
 		d.logf("dns: refusing a query from %s: not an address of this network", w.RemoteAddr())
-		w.WriteMsg(new(dns.Msg).SetRcode(req, dns.RcodeRefused))
+		_ = w.WriteMsg(new(dns.Msg).SetRcode(req, dns.RcodeRefused))
 		return
 	}
 	resp := d.answer(req, src.String())
@@ -281,7 +281,7 @@ func (s *DNSServer) Close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	for _, srv := range s.servers {
-		srv.ShutdownContext(ctx)
+		_ = srv.ShutdownContext(ctx)
 	}
 }
 
