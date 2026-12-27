@@ -156,8 +156,9 @@ func (SysSystem) OpenNetns(pid int) (*Netns, error) {
 		return nil, err
 	}
 	// Had the process ended and the pid been reused between pidfd_open and the open, the signal that tests for it would have failed:
-	// a pidfd is of the process it was made for.
-	if err := unix.PidfdSendSignal(pidfd, 0, nil, 0); err != nil {
+	// a pidfd is of the process it was made for. "Not permitted" is said of a process that is there (the helper's unit gives it no
+	// CAP_KILL), "no such process" of one that is gone.
+	if err := unix.PidfdSendSignal(pidfd, 0, nil, 0); err != nil && !errors.Is(err, unix.EPERM) {
 		f.Close()
 		return nil, fmt.Errorf("the process is gone: %w", err)
 	}
