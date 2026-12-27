@@ -84,6 +84,15 @@ as_tester() {
 		systemd-run --user --wait --pipe --quiet --working-directory="$home" -E PATH="$PATH" "$@"
 }
 
+# quarkos refuses every image it has no rule for. This allows the tests' registry, as docs/install.md tells an admin or a user to.
+image_policy() {
+	python3 -I -c 'import json, sys
+p = json.load(open("/etc/containers/policy.json"))
+p["transports"]["docker"]["quay.io/libpod"] = [{"type": "insecureAcceptAnything"}]
+json.dump(p, sys.stdout, indent=4)'
+}
+policy=$(image_policy)
+
 daemon_config() {
 	cat <<-EOF
 		daemon:
@@ -132,6 +141,8 @@ if [ "$mode" = user ]; then
 	as_tester systemctl --user daemon-reload
 	as_tester systemctl --user start baryon.socket
 	as_tester systemctl --user enable --now podman.socket
+	runuser -u tester -- mkdir -p "$home/.config/containers"
+	printf '%s\n' "$policy" | runuser -u tester -- tee "$home/.config/containers/policy.json" >/dev/null
 else
 	install -d -m 0755 /etc/baryon
 	{
@@ -145,6 +156,7 @@ else
 	} >/etc/baryon/config.yaml
 	"$install_sh"
 	systemctl start podman.socket
+	printf '%s\n' "$policy" >/etc/containers/policy.json
 fi
 
 # /usr/local/bin cannot be written to on quarkos: install.sh puts bn elsewhere and adds that to the PATH of a login
@@ -170,7 +182,8 @@ fi
 step "the host after the tests"
 avc_free() {
 	local denied
-	denied=$(journalctl -b -o cat --grep='avc: +denied' || true)
+	# permissive=1 is a permissive domain (quarkos's bootupd) saying what it would have refused: nothing was
+	denied=$(journalctl -b -o cat --grep='avc: +denied' | grep -v 'permissive=1' || true)
 	[ -z "$denied" ] || { echo "$denied"; return 1; }
 }
 firewall_in_place() {
@@ -259,7 +272,7 @@ else
 	podman_env=(BARYON_PODMAN_SOCKET=unix:///run/podman/podman.sock BARYON_ITEST_SHARED_PIDNS=1)
 fi
 run_tests podman env "${podman_env[@]}" ./podman.test -test.v -test.timeout=20m -test.run '^TestRealPodman'
-run_tests netd-podman env "${podman_env[@]}" ./netd.test -test.v -test.timeout=10m -test.run '^TestRealPodman'
+run_tests netd-podman env "${podman_env[@]}" "$payload/tests/netd.test" -test.v -test.timeout=10m -test.run '^TestRealPodman'
 
 if [ "$mode" = user ]; then
 	# VMs, QEMU and images: once is enough, they do not depend on how baryon was installed
@@ -280,7 +293,7 @@ if [ "$mode" = user ]; then
 	run_tests vm env "${vm_env[@]}" ./vm.test -test.v -test.timeout=100m -test.run '^TestReal'
 else
 	run_tests network ./network.test -test.v -test.timeout=10m -test.run '^TestSysHost'
-	run_tests netd ./netd.test -test.v -test.timeout=10m -test.run '^TestHelper'
+	run_tests netd "$payload/tests/netd.test" -test.v -test.timeout=10m -test.run '^TestHelper'
 fi
 
 step "after all tests"

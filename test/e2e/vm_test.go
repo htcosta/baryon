@@ -19,7 +19,10 @@ import (
 // sshKey makes a key pair and returns the private key's path.
 func sshKey(t testing.TB) string {
 	t.Helper()
-	key := filepath.Join(scratch(t), "id_ed25519")
+	dir := scratch(t)
+	// SELinux confines ssh-keygen: it may not write into just any directory of root's.
+	sh(t, "chcon", "-t", "ssh_home_t", dir)
+	key := filepath.Join(dir, "id_ed25519")
 	sh(t, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key)
 	return key
 }

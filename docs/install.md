@@ -111,6 +111,26 @@ bn exec --wait 5m vm1 uname -a
 - **Remove:** `sudo ./install.sh --uninstall` (`--purge` also removes `/etc/baryon`). Your images and instances in
   `~/.local/share/baryon` stay; the bridges stay until the next boot.
 
+## Container images
+
+quarkos refuses every container image it has no rule for (`/etc/containers/policy.json` rejects by default), so
+`bn launch --container` fails with `... is rejected by policy` until you allow where your images come from. Add the registry, or
+better only the part of it you use, under `transports.docker`, for example:
+
+```json
+"docker.io/library": [{ "type": "insecureAcceptAnything" }]
+```
+
+`insecureAcceptAnything` takes whatever that place serves; where a publisher signs its images, require the signature instead
+(`sigstoreSigned`, see `man containers-policy.json`). Where the rule goes:
+
+- **User mode:** copy `/etc/containers/policy.json` to `~/.config/containers/policy.json` and add the rule to the copy, which
+  Podman then reads for you instead of the system's.
+- **The system daemon:** add the rule to `/etc/containers/policy.json`. `quarkos audit` reports it.
+
+Either way your file no longer follows the one of quarkos. An update keeps your edited file, so when quarkos changes its signing
+key, take the new rules over by hand, or the machine refuses the new images.
+
 ## The firewall
 
 quarkos drops everything that comes in unless a rule accepts it. With `firewall: auto` (the default, in the daemon's

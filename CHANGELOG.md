@@ -13,6 +13,8 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Added
 
+- `docs/install.md` says how to allow container images on quarkos, which refuses every image it has no rule for.
+
 - End-to-end tests of every command and option of `bn` in a quarkos machine, run for both channels of quarkos (stable and
   testing) with baryon installed in user mode and in root mode, together with the integration and privileged tests
   (`test/quarkos`, `.github/workflows/quarkos.yml`). Each image's signature is checked first, and a skipped test is a failure.

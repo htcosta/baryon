@@ -34,9 +34,15 @@ state: stopped
 	if s := info(t, "app-web").State; s != vm.StateStopped {
 		t.Errorf("after apply --no-start app-web is %s", s)
 	}
+	// without a state in the manifest an instance keeps the one it has
 	bn(t, "apply", "-f", all)
+	if s := info(t, "app-web").State; s != vm.StateStopped {
+		t.Errorf("app-web has no state in the manifest, yet apply left it %s", s)
+	}
+	running := write(t, filepath.Join(dir, "running.yaml"), web+"state: running\n---\n"+db)
+	bn(t, "apply", "-f", running)
 	if s := info(t, "app-web").State; s != vm.StateRunning {
-		t.Errorf("after apply app-web is %s", s)
+		t.Errorf("after apply with state: running app-web is %s", s)
 	}
 	if s := info(t, "app-db").State; s != vm.StateStopped {
 		t.Errorf("state: stopped was not kept: app-db is %s", s)
