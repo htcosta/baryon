@@ -15,14 +15,44 @@ bn doctor                                 # what this host is missing
 ```
 
 Or from a release, with nothing to build: each tag `vX.Y.Z` publishes `baryon-X.Y.Z-linux-amd64.tar.gz` and `-arm64` (the static
-binary, the install script and unit, the docs) with a `SHA256SUMS` file, on the repository's *Releases* page. Each file also has
-a signed provenance attestation (which workflow built it, from which commit).
+binary, the install script and unit, the docs), on the repository's *Releases* page. Download the tarball, `SHA256SUMS` and, to
+verify more than the checksum, the files named below, into one directory.
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS
-gh attestation verify baryon-*-linux-amd64.tar.gz --repo htcosta/baryon   # optional: the file was built by this repository's release workflow
 tar -xzf baryon-*-linux-amd64.tar.gz && cd baryon-*/ && sudo ./install.sh --add-user $USER
 ```
+
+### Verifying a release
+
+A release is signed without a key: the certificate names the release workflow of this repository at the tag, and the signature is
+recorded in the public Sigstore log. Set `V` to the version you downloaded.
+
+**The signature** over `SHA256SUMS`, which lists every tarball and SBOM (needs [cosign](https://docs.sigstore.dev/) 3):
+
+```sh
+V=1.2.3
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/htcosta/baryon/.github/workflows/release.yml@refs/tags/v$V \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+**Provenance** (which workflow built the file, from which commit), with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify baryon-$V-linux-amd64.tar.gz --repo htcosta/baryon --bundle baryon-$V.provenance.sigstore.json
+```
+
+**The SBOM** (`baryon-$V-linux-amd64.cdx.json`, CycloneDX: every Go module in the binary and the Go version), and that it is
+the one made for this tarball:
+
+```sh
+gh attestation verify baryon-$V-linux-amd64.tar.gz --repo htcosta/baryon \
+  --bundle baryon-$V-linux-amd64.sbom.sigstore.json --predicate-type https://cyclonedx.org/bom
+```
+
+Without `--bundle`, `gh` asks GitHub for the attestation instead of reading the published file. For arm64, replace `amd64`.
 
 `mise run package` builds the same tarballs into `dist/` (`VERSION=1.2.3 mise run package`). Before there is a release, the
 `usermode` workflow of the repository builds the tarball of each change and keeps it as the artifact `baryon-package` of the run

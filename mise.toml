@@ -13,6 +13,9 @@ go = "1.27.5"
 "github:betterleaks/betterleaks" = "2.0.3"           # secrets, in the files and the history
 # known vulnerabilities in go.mod and site/pnpm-lock.yaml; mise verifies the SLSA proof of the release
 "github:google/osv-scanner" = { version = "2.8.0", slsa_signer_identity = "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0", slsa_signer_issuer = "https://token.actions.githubusercontent.com" }
+# What a release is made with: the SBOM of each tarball and the keyless signature over the checksums.
+"github:anchore/syft" = "1.58.0"
+"github:sigstore/cosign" = "3.1.7"
 
 [tasks.build]
 description = "Build the baryon binary into ./bin"
@@ -21,6 +24,10 @@ run = 'CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(git describe
 [tasks.package]
 description = "Build the release tarballs into ./dist (amd64 and arm64; VERSION=1.2.3 mise run package, default dev)"
 run = 'packaging/package.sh "${VERSION:-dev}"'
+
+[tasks.sbom]
+description = "A CycloneDX SBOM for each tarball in ./dist, added to its SHA256SUMS (after mise run package)"
+run = "packaging/sbom.sh dist"
 
 [tasks.test]
 description = "Run unit tests"

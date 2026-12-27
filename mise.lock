@@ -2,6 +2,29 @@
 
 lockfile_version = 3
 
+[[tools."github:anchore/syft"]]
+version = "1.58.0"
+backend = "github:anchore/syft"
+specifiers = ["1.58.0"]
+
+[tools."github:anchore/syft"."platforms.linux-arm64"]
+checksum = "sha256:3d9c44f7ce58599d3bd81461dfec1db79d0df5590485376831b079896448b1e2"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125873"
+provenance = "github-attestations"
+
+[tools."github:anchore/syft"."platforms.linux-x64"]
+checksum = "sha256:8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125890"
+provenance = "github-attestations"
+
+[tools."github:anchore/syft"."platforms.macos-arm64"]
+checksum = "sha256:24818be31c9473ad791e80802412e0942da8a2747facb53432b0c3053a699053"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125861"
+provenance = "github-attestations"
+
 [[tools."github:betterleaks/betterleaks"]]
 version = "2.0.3"
 backend = "github:betterleaks/betterleaks"
@@ -141,6 +164,29 @@ provenance = "github-attestations"
 checksum = "sha256:aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f"
 url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz"
 url_api = "https://api.github.com/repos/rhysd/actionlint/releases/assets/384924893"
+provenance = "github-attestations"
+
+[[tools."github:sigstore/cosign"]]
+version = "3.1.7"
+backend = "github:sigstore/cosign"
+specifiers = ["3.1.7"]
+
+[tools."github:sigstore/cosign"."platforms.linux-arm64"]
+checksum = "sha256:c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977"
+url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-arm64"
+url_api = "https://api.github.com/repos/sigstore/cosign/releases/assets/896919532"
+provenance = "github-attestations"
+
+[tools."github:sigstore/cosign"."platforms.linux-x64"]
+checksum = "sha256:51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe"
+url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64"
+url_api = "https://api.github.com/repos/sigstore/cosign/releases/assets/896918533"
+provenance = "github-attestations"
+
+[tools."github:sigstore/cosign"."platforms.macos-arm64"]
+checksum = "sha256:b631fe3891235e5359c0564b789b958862b36cb16ef476954caac7e57c150522"
+url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-darwin-arm64"
+url_api = "https://api.github.com/repos/sigstore/cosign/releases/assets/896921367"
 provenance = "github-attestations"
 
 [[tools."github:zizmorcore/zizmor"]]
