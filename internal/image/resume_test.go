@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 func bigQcow2() []byte {

@@ -8,23 +8,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/engine"
-	"github.com/htcosta/bunk/internal/engine/enginetest"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/container"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/podman/podmantest"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
-func setup(t *testing.T) (*Router, *enginetest.Engine) {
+func setup(t *testing.T) (*Router, *podmantest.Server) {
 	t.Helper()
-	e := enginetest.Start(t)
+	e := podmantest.Start(t)
 	root := t.TempDir()
 	run := t.TempDir()
 	r := &Router{
 		VMs:        vm.New(vm.Config{StorageRoot: root, RuntimeDir: run, Accel: "tcg", Logf: t.Logf}),
-		Containers: container.New(container.Config{StorageRoot: root, Engines: []string{"unix://" + e.Socket}, StopGrace: time.Second, Logf: t.Logf}),
+		Containers: container.New(container.Config{StorageRoot: root, Socket: "unix://" + e.Socket, StopGrace: time.Second, Logf: t.Logf}),
 		Store:      &instance.Store{Root: root},
 		Nets:       network.New(network.Config{Dir: root}),
 	}
@@ -64,8 +64,8 @@ func TestEachKindGoesToItsOwnManager(t *testing.T) {
 	if err := r.Start(ctx(t), "db1"); err != nil {
 		t.Fatal(err)
 	}
-	if c, ok := e.Get("bunk-db1"); !ok || c.Status != "running" {
-		t.Fatalf("the container was not started in the engine: %+v", c)
+	if c, ok := e.Get("baryon-db1"); !ok || c.Status != "running" {
+		t.Fatalf("the container was not started in Podman: %+v", c)
 	}
 	if i, err := r.Get("db1"); err != nil || i.State != vm.StateRunning || i.Kind != instance.KindContainer {
 		t.Fatalf("get container: %+v %v", i, err)
@@ -88,8 +88,8 @@ func TestEachKindGoesToItsOwnManager(t *testing.T) {
 	if err := r.Delete("vm1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := e.Get("bunk-db1"); ok {
-		t.Error("the container is still in the engine")
+	if _, ok := e.Get("baryon-db1"); ok {
+		t.Error("the container is still in Podman")
 	}
 }
 
@@ -136,7 +136,7 @@ func TestUnknownNamesAreNotFoundEverywhere(t *testing.T) {
 	_, checks["update"] = r.Update(c, "nope", instance.Spec{Name: "nope"}, false)
 	_, checks["console"] = r.Console("nope", false)
 	_, checks["dial"] = r.DialAgent(c, "nope", 0)
-	checks["logs"] = r.Logs(c, "nope", engine.LogsOptions{}, nil, nil)
+	checks["logs"] = r.Logs(c, "nope", podman.LogsOptions{}, nil, nil)
 	for op, err := range checks {
 		if !errors.Is(err, instance.ErrNotFound) {
 			t.Errorf("%s: %v", op, err)
@@ -148,12 +148,12 @@ func TestOperationsThatDoNotApplyToTheKindSayWhatToUseInstead(t *testing.T) {
 	r, _ := setup(t)
 	addVM(t, r, "vm1")
 	r.Create(ctx(t), instance.Spec{Name: "db1", Kind: instance.KindContainer, Image: "alpine:3"})
-	if _, err := r.Console("db1", true); !errors.Is(err, vm.ErrInvalid) || !strings.Contains(err.Error(), "bunk logs") {
+	if _, err := r.Console("db1", true); !errors.Is(err, vm.ErrInvalid) || !strings.Contains(err.Error(), "bn logs") {
 		t.Errorf("console of a container: %v", err)
 	}
 	// A VM's logs are its serial console log: an instance that never ran has none, which is not an error.
 	var vmLog bytes.Buffer
-	if err := r.Logs(ctx(t), "vm1", engine.LogsOptions{Tail: -1}, &vmLog, nil); err != nil || vmLog.Len() != 0 {
+	if err := r.Logs(ctx(t), "vm1", podman.LogsOptions{Tail: -1}, &vmLog, nil); err != nil || vmLog.Len() != 0 {
 		t.Errorf("logs of a VM: %q, %v", vmLog.String(), err)
 	}
 	if _, err := r.DialAgent(ctx(t), "vm1", 0); !errors.Is(err, vm.ErrNotRunning) {
@@ -178,7 +178,7 @@ func TestExecAndLogsOfAContainer(t *testing.T) {
 		t.Fatalf("exec: %q %+v %v", out.String(), exit, err)
 	}
 	var so, se bytes.Buffer
-	if err := r.Logs(ctx(t), "db1", engine.LogsOptions{Tail: -1}, &so, &se); err != nil || !strings.Contains(so.String(), "hello from bunk-db1") {
+	if err := r.Logs(ctx(t), "db1", podman.LogsOptions{Tail: -1}, &so, &se); err != nil || !strings.Contains(so.String(), "hello from baryon-db1") {
 		t.Fatalf("logs: %q %v", so.String(), err)
 	}
 }
@@ -217,7 +217,7 @@ func TestAutostartStartsContainers(t *testing.T) {
 	r.StartAutostart(ctx(t))
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if c, ok := e.Get("bunk-db1"); ok && c.Status == "running" {
+		if c, ok := e.Get("baryon-db1"); ok && c.Status == "running" {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -236,7 +236,7 @@ func TestClosingStopsContainersAsWellAsVMsUnlessInstancesAreKept(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Close(ctx(t))
-		c, _ := e.Get("bunk-db1")
+		c, _ := e.Get("baryon-db1")
 		if running := c.Status == "running"; running != keep {
 			t.Errorf("keep_instances=%v: the container is %q after the daemon closed", keep, c.Status)
 		}

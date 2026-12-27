@@ -16,15 +16,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/qmp"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/qmp"
 )
 
 // Boots a real microVM through disk, qemu and qmp. It needs QEMU and a Debian cloud image
 // whose kernel and initrd were extracted from it, so it only runs on request:
 //
-//	BUNK_QEMU=... BUNK_QEMU_IMG=... BUNK_QEMU_DATADIR=... \
-//	BUNK_GOLDEN=debian-13.qcow2 BUNK_KERNEL=vmlinuz BUNK_INITRD=initrd.img \
+//	BARYON_QEMU=... BARYON_QEMU_IMG=... BARYON_QEMU_DATADIR=... \
+//	BARYON_GOLDEN=debian-13.qcow2 BARYON_KERNEL=vmlinuz BARYON_INITRD=initrd.img \
 //	go test -tags integration -timeout 20m -run TestBootMicroVM ./internal/qemu/
 //
 // Without /dev/kvm the guest runs under TCG and boots in a few minutes.
@@ -36,9 +36,9 @@ func TestBootMicroVM(t *testing.T) {
 		}
 		return v
 	}
-	qemuBin, golden, kernel, initrd := env("BUNK_QEMU"), env("BUNK_GOLDEN"), env("BUNK_KERNEL"), env("BUNK_INITRD")
+	qemuBin, golden, kernel, initrd := env("BARYON_QEMU"), env("BARYON_GOLDEN"), env("BARYON_KERNEL"), env("BARYON_INITRD")
 	accel := AccelTCG
-	if _, err := os.Stat("/dev/kvm"); err == nil && os.Getenv("BUNK_FORCE_TCG") == "" {
+	if _, err := os.Stat("/dev/kvm"); err == nil && os.Getenv("BARYON_FORCE_TCG") == "" {
 		accel = AccelKVM
 	}
 
@@ -47,14 +47,14 @@ func TestBootMicroVM(t *testing.T) {
 	sockDir := dir
 	if len(filepath.Join(dir, "serial.sock")) > 100 {
 		var err error
-		if sockDir, err = os.MkdirTemp("/dev/shm", "bk"); err != nil {
+		if sockDir, err = os.MkdirTemp("/dev/shm", "bn"); err != nil {
 			t.Skipf("temp dir path too long for unix sockets and /dev/shm unusable: %v", err)
 		}
 		t.Cleanup(func() { os.RemoveAll(sockDir) })
 	}
 	ctx := context.Background()
 
-	img := disk.QemuImg{Bin: os.Getenv("BUNK_QEMU_IMG")}
+	img := disk.QemuImg{Bin: os.Getenv("BARYON_QEMU_IMG")}
 	diskPath := filepath.Join(dir, "disk.qcow2")
 	if err := img.CloneLinked(ctx, golden, diskPath, 0); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestBootMicroVM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := os.Getenv("BUNK_QEMU_DATADIR"); d != "" {
+	if d := os.Getenv("BARYON_QEMU_DATADIR"); d != "" {
 		args = append([]string{"-L", d}, args...)
 	}
 	var stderr bytes.Buffer
@@ -218,25 +218,25 @@ func waitFor(t *testing.T, d time.Duration, what string, cond func() bool, stder
 // ejected over QMP. The disk is a bootable Debian image and the ISO is Alpine, so the banner
 // tells which one booted; an empty disk would not do, because firmware falls back to the CD.
 //
-//	BUNK_QEMU=... BUNK_QEMU_IMG=... BUNK_QEMU_DATADIR=... BUNK_ISO=alpine-virt.iso BUNK_GOLDEN=debian.qcow2 \
+//	BARYON_QEMU=... BARYON_QEMU_IMG=... BARYON_QEMU_DATADIR=... BARYON_ISO=alpine-virt.iso BARYON_GOLDEN=debian.qcow2 \
 //	go test -tags integration -timeout 20m -run TestISOBootsOnce ./internal/qemu/
 func TestISOBootsOnce(t *testing.T) {
-	qemuBin, iso, golden := os.Getenv("BUNK_QEMU"), os.Getenv("BUNK_ISO"), os.Getenv("BUNK_GOLDEN")
+	qemuBin, iso, golden := os.Getenv("BARYON_QEMU"), os.Getenv("BARYON_ISO"), os.Getenv("BARYON_GOLDEN")
 	if qemuBin == "" || iso == "" || golden == "" {
-		t.Skip("BUNK_QEMU, BUNK_ISO and BUNK_GOLDEN not set")
+		t.Skip("BARYON_QEMU, BARYON_ISO and BARYON_GOLDEN not set")
 	}
 	dir := t.TempDir()
 	sockDir := dir
 	if len(filepath.Join(dir, "serial.sock")) > 100 {
 		var err error
-		if sockDir, err = os.MkdirTemp("/dev/shm", "bk"); err != nil {
+		if sockDir, err = os.MkdirTemp("/dev/shm", "bn"); err != nil {
 			t.Skipf("no short socket dir: %v", err)
 		}
 		t.Cleanup(func() { os.RemoveAll(sockDir) })
 	}
 	ctx := context.Background()
 	diskPath := filepath.Join(dir, "disk.qcow2")
-	if err := (disk.QemuImg{Bin: os.Getenv("BUNK_QEMU_IMG")}).CloneLinked(ctx, golden, diskPath, 0); err != nil {
+	if err := (disk.QemuImg{Bin: os.Getenv("BARYON_QEMU_IMG")}).CloneLinked(ctx, golden, diskPath, 0); err != nil {
 		t.Fatal(err)
 	}
 	spec := Spec{
@@ -248,7 +248,7 @@ func TestISOBootsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := os.Getenv("BUNK_QEMU_DATADIR"); d != "" {
+	if d := os.Getenv("BARYON_QEMU_DATADIR"); d != "" {
 		args = append([]string{"-L", d}, args...)
 	}
 	var stderr bytes.Buffer

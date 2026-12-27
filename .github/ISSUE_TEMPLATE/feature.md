@@ -1,12 +1,12 @@
 ---
 name: Feature
-about: Something bunk does not let you do well today
+about: Something baryon does not let you do well today
 labels: feature
 ---
 
 ## The problem
 
-<!-- What are you trying to do that bunk does not let you do well today? -->
+<!-- What are you trying to do that baryon does not let you do well today? -->
 
 ## A solution you would like
 

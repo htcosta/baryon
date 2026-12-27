@@ -1,4 +1,4 @@
-// Package doctor checks whether a host can run what bunk offers, and says what to install or change for what it
+// Package doctor checks whether a host can run what baryon offers, and says what to install or change for what it
 // cannot. Every check is a question about the host; none changes anything.
 package doctor
 
@@ -10,10 +10,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/htcosta/bunk/internal/config"
-	"github.com/htcosta/bunk/internal/engine"
-	"github.com/htcosta/bunk/internal/firewall"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/firewall"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // Level is how much a result matters.
@@ -23,7 +23,7 @@ const (
 	OK   Level = "ok"   // works
 	Info Level = "info" // worth knowing
 	Warn Level = "warn" // something will not work, or not well
-	Fail Level = "FAIL" // bunk cannot work as configured
+	Fail Level = "FAIL" // baryon cannot work as configured
 )
 
 // Result is the answer to one check.
@@ -43,9 +43,13 @@ type Deps struct {
 	ReadFile func(path string) ([]byte, error)
 	Euid     func() int
 	FreeDisk func(path string) (uint64, error)
-	Engine   func(ctx context.Context, endpoints []string) (string, error) // the socket that answered
+	Podman   func(ctx context.Context, socket string) (string, error) // the socket that answered
 	Daemon   func(ctx context.Context, socket string) (version string, err error)
 	HasVVFAT func(ctx context.Context, bin string, extra ...string) (bool, error)
+	// User is set when the daemon being checked is this user's own (docs/user-mode.md), to their name.
+	User string
+	// Helper asks the network helper which networks this user may use; only called when User is set.
+	Helper func(ctx context.Context, socket string) (networks []string, err error)
 }
 
 // SysDeps looks at the real host.
@@ -70,8 +74,8 @@ func SysDeps() Deps {
 			}
 			return st.Bavail * uint64(st.Bsize), nil
 		},
-		Engine: func(ctx context.Context, eps []string) (string, error) {
-			c, err := engine.Detect(ctx, eps)
+		Podman: func(ctx context.Context, socket string) (string, error) {
+			c, err := podman.Connect(ctx, socket)
 			if err != nil {
 				return "", err
 			}
@@ -101,10 +105,13 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	var out []Result
 	add := func(name string, l Level, detail, fix string) { out = append(out, Result{name, l, detail, fix}) }
 	root := d.Euid() == 0
+	userMode := d.User != ""
 	if root {
 		add("privileges", OK, "running as root", "")
+	} else if userMode {
+		add("privileges", OK, "user mode: baryon runs as "+d.User+", and these checks see what your daemon sees", "")
 	} else {
-		add("privileges", Info, "not root: checks of firewalls, bridges and devices only say what this user can see", "run bunk doctor as root (sudo) for the picture the daemon has")
+		add("privileges", Info, "not root: checks of firewalls, bridges and devices only say what this user can see", "run bn doctor as root (sudo) for the picture the daemon has")
 	}
 
 	// QEMU.
@@ -131,6 +138,8 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	switch {
 	case !d.Exists("/dev/kvm"):
 		add("kvm", Warn, "/dev/kvm is missing: guests run under software emulation, many times slower", "enable virtualization in the firmware setup; modprobe kvm_intel or kvm_amd; inside a VM, enable nested virtualization")
+	case d.OpenRW("/dev/kvm") != nil && userMode:
+		add("kvm", Warn, "/dev/kvm exists but you cannot open it: guests run under software emulation", "sudo usermod -aG kvm "+d.User+", then log out and in again")
 	case d.OpenRW("/dev/kvm") != nil:
 		add("kvm", Warn, "/dev/kvm exists but this user cannot open it (the daemon as root can)", "add the daemon's user to the kvm group, or run it as root")
 	default:
@@ -162,38 +171,48 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	} else {
 		add("tpm", Info, cfg.QEMU.Swtpm+" not found: VMs with tpm: true will not start (Windows 11 needs one)", "install swtpm (Debian, Ubuntu, AlmaLinux and Fedora call it swtpm)")
 	}
-	if d.Exists("/dev/vhost-vsock") {
-		add("vsock", OK, "/dev/vhost-vsock exists: bunk exec works in VMs", "")
+	if userMode && d.Exists("/dev/vhost-vsock") && d.OpenRW("/dev/vhost-vsock") != nil {
+		add("vsock", Warn, "you cannot open /dev/vhost-vsock: bn exec will not reach VMs", "log in at the machine (install.sh --user-mode gives that seat the device), or sudo usermod -aG kvm "+d.User+" and log in again")
+	} else if d.Exists("/dev/vhost-vsock") {
+		add("vsock", OK, "/dev/vhost-vsock exists: bn exec works in VMs", "")
 	} else {
-		add("vsock", Info, "no /dev/vhost-vsock: bunk exec will not reach VMs (containers are unaffected)", "modprobe vhost_vsock (and add it to /etc/modules-load.d/ to keep it)")
+		add("vsock", Info, "no /dev/vhost-vsock: bn exec will not reach VMs (containers are unaffected)", "modprobe vhost_vsock (and add it to /etc/modules-load.d/ to keep it)")
 	}
 	if d.Exists("/dev/net/tun") {
 		add("tun", OK, "/dev/net/tun exists", "")
 	} else {
-		add("tun", Warn, "no /dev/net/tun: VMs cannot join bunk networks (the 'user' network still works)", "modprobe tun")
+		add("tun", Warn, "no /dev/net/tun: VMs cannot join baryon networks (the 'user' network still works)", "modprobe tun")
 	}
 
 	// Firewall.
 	f := &firewall.Firewall{Run: d.Run}
 	if active := f.Active(ctx); len(active) > 0 {
 		for _, a := range active {
-			if cfg.Firewall == "off" {
-				add("firewall "+a, Warn, a+" is active and firewall is off in the configuration: bunk's bridges will be filtered (no DHCP, DNS or forwarding for guests)", fixFor(a))
+			if userMode {
+				add("firewall "+a, Info, a+" is active: the network helper lets its bridges through, unless /etc/baryon/networks.yaml says firewall: off", "")
+			} else if cfg.Firewall == "off" {
+				add("firewall "+a, Warn, a+" is active and firewall is off in the configuration: baryon's bridges will be filtered (no DHCP, DNS or forwarding for guests)", fixFor(a))
 			} else {
-				add("firewall "+a, OK, a+" is active: the daemon trusts the bunk bridges in it while it runs (firewall: auto)", "")
+				add("firewall "+a, OK, a+" is active: the daemon trusts the baryon bridges in it while it runs (firewall: auto)", "")
 			}
 		}
+	} else if userMode {
+		add("firewall", Info, "the network helper looks after the firewall for its bridges", "")
 	} else if !root {
 		add("firewall", Info, "firewalls cannot be queried without root", "")
 	} else {
-		add("firewall", OK, "no firewalld, ufw or Docker forwarding rules in the way", "")
+		add("firewall", OK, "no firewalld or ufw in the way", "")
 	}
 
 	// Containers.
-	if sock, err := d.Engine(ctx, cfg.ContainerEngines); err != nil {
-		add("container engine", Info, "none answered: containers are unavailable ("+shorten(err.Error())+")", "install podman and systemctl enable --now podman.socket (or Docker)")
+	if sock, err := d.Podman(ctx, cfg.Podman.Socket); err != nil {
+		fix := "install podman and systemctl enable --now podman.socket"
+		if userMode {
+			fix = "install podman and systemctl --user enable --now podman.socket, then systemctl --user try-restart baryon"
+		}
+		add("Podman", Info, "none answered: containers are unavailable ("+shorten(err.Error())+")", fix)
 	} else {
-		add("container engine", OK, sock, "")
+		add("Podman", OK, sock, "")
 	}
 	if b, err := d.ReadFile("/sys/fs/selinux/enforce"); err == nil && strings.TrimSpace(string(b)) == "1" {
 		add("selinux", Info, "SELinux is enforcing: container volumes need the :Z (private) or :z (shared) option, e.g. -v /srv/site:/site:ro,Z", "")
@@ -211,26 +230,54 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	} else if !d.Exists(cfg.Storage.Path) {
 		add("storage", Info, cfg.Storage.Path+" does not exist yet (the daemon creates it)", "")
 	}
+	if userMode {
+		checkHelper(ctx, cfg, d, add)
+		if d.Exists("/var/lib/systemd/linger/" + d.User) {
+			add("lingering", OK, "on: your daemon and guests keep running when you log out", "")
+		} else {
+			add("lingering", Info, "off: logging out stops your daemon and its guests (locking the screen does not)", "loginctl enable-linger")
+		}
+	}
 	if d.Daemon != nil {
 		if v, err := d.Daemon(ctx, cfg.Daemon.Socket); err == nil {
 			add("daemon", OK, "running, version "+v, "")
+		} else if userMode && d.Exists(cfg.Daemon.Socket) {
+			add("daemon", Warn, "its socket exists but it does not answer ("+shorten(err.Error())+")", "journalctl --user -u baryon")
+		} else if userMode {
+			add("daemon", Info, "not running", "systemctl --user start baryon.socket (after install.sh --user-mode), or bn daemon")
 		} else if d.Exists(cfg.Daemon.Socket) {
 			add("daemon", Warn, "its socket exists but cannot be used by this user ("+shorten(err.Error())+")", fmt.Sprintf("add yourself to the %q group and log in again, or use sudo", cfg.Daemon.Group))
 		} else {
-			add("daemon", Info, "not running", "systemctl enable --now bunk (after packaging/install.sh), or bunk daemon")
+			add("daemon", Info, "not running", "systemctl enable --now baryon (after packaging/install.sh), or bn daemon")
 		}
 	}
 	return out
 }
 
+// checkHelper asks the network helper, as this user, what it lets them use.
+func checkHelper(ctx context.Context, cfg *config.Config, d Deps, add func(string, Level, string, string)) {
+	const restart = "systemctl --user try-restart baryon (the daemon asks for its networks when it starts)"
+	nets, err := d.Helper(ctx, cfg.Daemon.Helper)
+	switch {
+	case err != nil && !d.Exists(cfg.Daemon.Helper):
+		add("network helper", Warn, "not there ("+cfg.Daemon.Helper+"): no baryon networks, no published container links", "sudo ./install.sh --user-mode, then "+restart)
+	case err != nil:
+		add("network helper", Warn, "does not answer ("+shorten(err.Error())+")", "journalctl -u baryon-netd (often a mistake in /etc/baryon/networks.yaml), then sudo systemctl reset-failed baryon-netd.service baryon-netd.socket; sudo systemctl restart baryon-netd.socket")
+	case len(nets) == 0:
+		add("network helper", Warn, "answers, but no network allows "+d.User, "add "+d.User+" to a network's users in /etc/baryon/networks.yaml, sudo systemctl try-restart baryon-netd, then "+restart)
+	default:
+		add("network helper", OK, "answers; you may use: "+strings.Join(nets, ", "), "")
+	}
+}
+
 func fixFor(backend string) string {
 	switch backend {
 	case firewall.Firewalld:
-		return "firewall-cmd --zone=trusted --change-interface=bunk0 (and again after a reload), or set firewall: auto"
+		return "firewall-cmd --zone=trusted --change-interface=baryon0 (and again after a reload), or set firewall: auto"
 	case firewall.UFW:
-		return "ufw allow in on bunk0 && ufw route allow in on bunk0, or set firewall: auto"
+		return "ufw allow in on baryon0 && ufw route allow in on baryon0, or set firewall: auto"
 	}
-	return "iptables -I DOCKER-USER -i bunk0 -j ACCEPT, plus -o bunk0 for RELATED,ESTABLISHED, or set firewall: auto"
+	return "set firewall: auto"
 }
 
 func firstLine(s, fallback string) string {

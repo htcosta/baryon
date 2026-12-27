@@ -12,11 +12,11 @@ import (
 	"testing"
 )
 
-// TestRealImageKernelExtraction reads a real cloud image: BUNK_GOLDEN is its qcow2, BUNK_QEMU_IMG qemu-img.
+// TestRealImageKernelExtraction reads a real cloud image: BARYON_GOLDEN is its qcow2, BARYON_QEMU_IMG qemu-img.
 func TestRealImageKernelExtraction(t *testing.T) {
-	golden, qimg := os.Getenv("BUNK_GOLDEN"), os.Getenv("BUNK_QEMU_IMG")
+	golden, qimg := os.Getenv("BARYON_GOLDEN"), os.Getenv("BARYON_QEMU_IMG")
 	if golden == "" || qimg == "" {
-		t.Skip("set BUNK_GOLDEN and BUNK_QEMU_IMG")
+		t.Skip("set BARYON_GOLDEN and BARYON_QEMU_IMG")
 	}
 	dir := t.TempDir()
 	b, err := extractBoot(context.Background(), qimg, golden, dir, t.TempDir())
@@ -42,7 +42,7 @@ func TestRealImageKernelExtraction(t *testing.T) {
 		}
 	}
 	// The same files taken out by other means must be identical, byte for byte.
-	for env, got := range map[string]string{"BUNK_KERNEL": b.Kernel, "BUNK_INITRD": b.Initrd} {
+	for env, got := range map[string]string{"BARYON_KERNEL": b.Kernel, "BARYON_INITRD": b.Initrd} {
 		ref := os.Getenv(env)
 		if ref == "" {
 			continue
@@ -61,12 +61,12 @@ func TestRealImageKernelExtraction(t *testing.T) {
 	}
 }
 
-// TestRealAlmaKernelExtraction reads AlmaLinux's image, whose /boot and root file systems are XFS. BUNK_ALMA is its
+// TestRealAlmaKernelExtraction reads AlmaLinux's image, whose /boot and root file systems are XFS. BARYON_ALMA is its
 // qcow2.
 func TestRealAlmaKernelExtraction(t *testing.T) {
-	alma, qimg := os.Getenv("BUNK_ALMA"), os.Getenv("BUNK_QEMU_IMG")
+	alma, qimg := os.Getenv("BARYON_ALMA"), os.Getenv("BARYON_QEMU_IMG")
 	if alma == "" || qimg == "" {
-		t.Skip("set BUNK_ALMA and BUNK_QEMU_IMG")
+		t.Skip("set BARYON_ALMA and BARYON_QEMU_IMG")
 	}
 	dir := t.TempDir()
 	b, err := extractBoot(context.Background(), qimg, alma, dir, t.TempDir())

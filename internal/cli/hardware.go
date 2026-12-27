@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // change reads an instance's spec, lets edit change it, sends it back as an update and says what happened.
@@ -76,7 +76,7 @@ func (a *app) diskCmd() *cobra.Command {
 			}
 			return a.change(cmd.Context(), args[0], func(s *instance.Spec) error {
 				if _, had := s.DiskByName(d.Name); had {
-					return fmt.Errorf("%s already has a disk called %q (to make it bigger: bunk disk grow)", args[0], d.Name)
+					return fmt.Errorf("%s already has a disk called %q (to make it bigger: bn disk grow)", args[0], d.Name)
 				}
 				s.Disks = append(s.Disks, d)
 				return nil
@@ -84,7 +84,7 @@ func (a *app) diskCmd() *cobra.Command {
 		},
 	}
 	add.Flags().StringVar(&size, "size", "", "make a new empty disk of this size, e.g. 50GiB")
-	add.Flags().StringVar(&path, "path", "", "attach this existing image or block device instead (never deleted by bunk)")
+	add.Flags().StringVar(&path, "path", "", "attach this existing image or block device instead (never deleted by baryon)")
 	add.Flags().StringVar(&format, "format", "", "format of the --path file: raw (the default) or qcow2; a qcow2 image must not have a backing file")
 	add.Flags().BoolVar(&readOnly, "read-only", false, "present the disk read-only (with --path)")
 
@@ -143,7 +143,7 @@ func (a *app) diskCmd() *cobra.Command {
 			u := a.ui(a.Stdout)
 			var rows [][]string
 			for _, d := range info.Disks {
-				src, size, mode := "bunk", d.Size.String(), "rw"
+				src, size, mode := "baryon", d.Size.String(), "rw"
 				if d.Path != "" {
 					src, size = d.Path, "-"
 				}

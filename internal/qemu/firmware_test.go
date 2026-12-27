@@ -67,13 +67,13 @@ func TestTheSMMBuildIsPreferredAndEnrollmentIsOptional(t *testing.T) {
 
 func TestTPMArguments(t *testing.T) {
 	s := vm()
-	s.TPMSocket = "/run/bunk/instances/web1/swtpm.sock"
+	s.TPMSocket = "/run/baryon/instances/web1/swtpm.sock"
 	a, err := s.Args()
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := join(a)
-	for _, want := range []string{"-chardev socket,id=chrtpm,path=/run/bunk/instances/web1/swtpm.sock", "-tpmdev emulator,id=tpm0,chardev=chrtpm", "-device tpm-crb,tpmdev=tpm0"} {
+	for _, want := range []string{"-chardev socket,id=chrtpm,path=/run/baryon/instances/web1/swtpm.sock", "-tpmdev emulator,id=tpm0,chardev=chrtpm", "-device tpm-crb,tpmdev=tpm0"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lacks %q:\n%s", want, got)
 		}

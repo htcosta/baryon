@@ -15,7 +15,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 func fakeQcow2() []byte {
@@ -193,7 +193,7 @@ func TestListNewestFirstAndSkipsJunk(t *testing.T) {
 	if all, err := st.List(); err != nil || all != nil {
 		t.Fatalf("empty store: %v, %v", all, err)
 	}
-	if _, _, err := st.Disk("nope"); err == nil || !strings.Contains(err.Error(), "bunk image pull nope") {
+	if _, _, err := st.Disk("nope"); err == nil || !strings.Contains(err.Error(), "bn image pull nope") {
 		t.Errorf("Disk(missing) err = %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(st.Root, "images", "junk", "half"), 0o755); err != nil {
@@ -219,7 +219,7 @@ func qemuImgDouble(t *testing.T, json string) string {
 func TestPullRefusesAQcow2ThatNamesAFileOfTheHost(t *testing.T) {
 	for name, json := range map[string]string{
 		"backing file":       `{"format":"qcow2","full-backing-filename":"/etc/shadow","backing-filename":"/etc/shadow"}`,
-		"external data file": `{"format":"qcow2","format-specific":{"type":"qcow2","data":{"data-file":"/var/lib/bunk/x"}}}`,
+		"external data file": `{"format":"qcow2","format-specific":{"type":"qcow2","data":{"data-file":"/var/lib/baryon/x"}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			up := newUpstream(t, fakeQcow2(), gnuSHA512)

@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 // topRow is one instance's use over the time between two readings.
@@ -180,7 +180,7 @@ func (a *app) runTop(ctx context.Context, c *client.Client, interval time.Durati
 		}
 		if live {
 			fmt.Fprint(a.Stdout, "\x1b[H\x1b[2J") // home, clear
-			fmt.Fprintf(a.Stdout, "bunk top - every %s - Ctrl-C to quit\n\n", interval)
+			fmt.Fprintf(a.Stdout, "bn top - every %s - Ctrl-C to quit\n\n", interval)
 		}
 		if err := renderTop(a.Stdout, rows); err != nil {
 			return err

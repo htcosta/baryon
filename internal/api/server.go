@@ -19,14 +19,14 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/caller"
-	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/engine"
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/caller"
+	"github.com/htcosta/baryon/internal/container"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 const (
@@ -48,7 +48,7 @@ type Backend interface {
 	Networks() []network.Status
 	Console(name string, history bool) (vm.ConsoleViewer, error)
 	DialAgent(ctx context.Context, name string, wait time.Duration) (net.Conn, error)
-	Logs(ctx context.Context, name string, o engine.LogsOptions, stdout, stderr io.Writer) error
+	Logs(ctx context.Context, name string, o podman.LogsOptions, stdout, stderr io.Writer) error
 	Snapshots(ctx context.Context, name string) ([]vm.Snapshot, error)
 	SnapshotCreate(ctx context.Context, name, snap, comment string) (*vm.Snapshot, error)
 	SnapshotRestore(ctx context.Context, name, snap string, diskOnly bool) error
@@ -199,7 +199,7 @@ func fail(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case errors.Is(err, instance.ErrExists), errors.Is(err, vm.ErrRunning), errors.Is(err, vm.ErrNotRunning), errors.Is(err, vm.ErrNoAgent):
 		status = http.StatusConflict
-	case errors.Is(err, vm.ErrAgentUnreachable), errors.Is(err, container.ErrNoEngine):
+	case errors.Is(err, vm.ErrAgentUnreachable), errors.Is(err, container.ErrNoPodman):
 		status = http.StatusServiceUnavailable
 	case errors.Is(err, vm.ErrInvalid):
 		status = http.StatusBadRequest
@@ -395,7 +395,7 @@ func (s *Server) ejectISO(w http.ResponseWriter, r *http.Request) {
 // a stream of frames needs no upgrade, and an error before the first byte is an ordinary HTTP
 // error. With follow=true it runs until the container stops or the client leaves.
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
-	o := engine.LogsOptions{Tail: -1}
+	o := podman.LogsOptions{Tail: -1}
 	q := r.URL.Query()
 	if v := q.Get("follow"); v != "" {
 		b, err := strconv.ParseBool(v)
@@ -452,7 +452,7 @@ func (fw frameWriter) Write(p []byte) (int, error) {
 	fw.s.mu.Lock()
 	defer fw.s.mu.Unlock()
 	if !fw.s.wrote {
-		fw.s.w.Header().Set("Content-Type", "application/x-bunk-frames")
+		fw.s.w.Header().Set("Content-Type", "application/x-baryon-frames")
 		fw.s.wrote = true
 	}
 	n := 0
@@ -688,21 +688,26 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 }
 
 // Listen creates the API socket with mode 0660 and, when group is given and exists, owned by
-// that group. It refuses to take over a socket that another daemon is serving.
+// that group. With no group the socket is for its owner alone: mode 0600, in a directory of mode 0700 if Listen makes it (a daemon
+// run by a user). It refuses to take over a socket that another daemon is serving.
 func Listen(path, group string) (net.Listener, error) {
 	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
 		c.Close()
 		return nil, fmt.Errorf("another daemon is already listening on %s", path)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	dirMode, sockUmask := os.FileMode(0o755), 0o117
+	if group == "" {
+		dirMode, sockUmask = 0o700, 0o177
+	}
+	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
 		return nil, err
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	// The socket is created with the mode it keeps (0660): with the process's own umask it exists for a moment as 0666 &^
-	// umask, which is open to everyone when the umask is 0. The umask is process-wide, so it is restored at once.
-	old := syscall.Umask(0o117)
+	// The socket is created with the mode it keeps (0660, or 0600 with no group): with the process's own umask it exists for a moment
+	// as 0666 &^ umask, which is open to everyone when the umask is 0. The umask is process-wide, so it is restored at once.
+	old := syscall.Umask(sockUmask)
 	l, err := net.Listen("unix", path)
 	syscall.Umask(old)
 	if err != nil {

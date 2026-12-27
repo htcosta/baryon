@@ -125,7 +125,7 @@ func TestBothTreesHoldTheSameFiles(t *testing.T) {
 		"meta-data":      []byte("instance-id: web1-1\nlocal-hostname: web1\n"),
 		"network-config": []byte("version: 2\n"),
 		"vendor-data":    []byte("#!/bin/sh\necho hi\n"),
-		"bunk-agent":     bytes.Repeat([]byte{0xAB}, 3*sector+17), // not a whole number of sectors
+		"baryon-agent":   bytes.Repeat([]byte{0xAB}, 3*sector+17), // not a whole number of sectors
 		"empty":          nil,
 	}
 	var files []File
@@ -150,7 +150,7 @@ func TestBothTreesHoldTheSameFiles(t *testing.T) {
 	if len(jol) != len(data) || len(prim) != len(data) {
 		t.Errorf("joliet has %d files, primary %d, want %d", len(jol), len(prim), len(data))
 	}
-	if !bytes.Equal(prim["USER_DAT."], data["user-data"]) || !bytes.Equal(prim["BUNK_AGE."], data["bunk-agent"]) {
+	if !bytes.Equal(prim["USER_DAT."], data["user-data"]) || !bytes.Equal(prim["BARYON_A."], data["baryon-agent"]) {
 		t.Errorf("primary names: %v", keys(prim))
 	}
 }
@@ -241,13 +241,13 @@ func TestFromDirFollowsLinksAndRefusesSubdirectories(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "binary")
 	os.WriteFile(target, []byte("payload"), 0o755)
 	os.WriteFile(filepath.Join(dir, "meta-data"), []byte("m"), 0o600)
-	os.Symlink(target, filepath.Join(dir, "bunk-agent"))
+	os.Symlink(target, filepath.Join(dir, "baryon-agent"))
 	files, err := FromDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, got := read(t, build(t, "cidata", files...), true)
-	if string(got["bunk-agent"]) != "payload" || string(got["meta-data"]) != "m" {
+	if string(got["baryon-agent"]) != "payload" || string(got["meta-data"]) != "m" {
 		t.Errorf("got %v", got)
 	}
 	os.Mkdir(filepath.Join(dir, "sub"), 0o755)

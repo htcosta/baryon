@@ -1,14 +1,14 @@
 #!/bin/sh
-# Build the release tarballs: dist/bunk-VERSION-linux-ARCH.tar.gz for each ARCH (amd64 and arm64 unless given), and
+# Build the release tarballs: dist/baryon-VERSION-linux-ARCH.tar.gz for each ARCH (amd64 and arm64 unless given), and
 # dist/SHA256SUMS over them.
 #
 #   packaging/package.sh VERSION [ARCH...]
 #
-# Each tarball unpacks into bunk-VERSION-linux-ARCH/ with the static binary (bin/bunk), the install script and the
-# unit it installs (packaging/), a top-level install.sh that runs it, and the README, licence, docs and third-party notices. So
-# on the target host: tar -xzf bunk-*.tar.gz && cd bunk-*/ && sudo ./install.sh --add-user $USER
+# Each tarball unpacks into baryon-VERSION-linux-ARCH/ with the static binary (bin/bn), the install script and the
+# units it installs (packaging/), a top-level install.sh that runs it, and the README, licence, docs and third-party notices. So
+# on the target host: tar -xzf baryon-*.tar.gz && cd baryon-*/ && sudo ./install.sh --user-mode (or without it, for a server)
 # The tarball is reproducible: the same commit and VERSION give the same bytes. That needs GNU tar, and the script refuses
-# to build without it rather than make a release whose checksum differs from build to build; BUNK_ALLOW_NONREPRODUCIBLE=1
+# to build without it rather than make a release whose checksum differs from build to build; BARYON_ALLOW_NONREPRODUCIBLE=1
 # (for a local build on a host with another tar, never for a release) builds anyway.
 set -eu
 umask 022 # the modes in the tarball do not depend on whoever builds it
@@ -32,21 +32,24 @@ mkdir -p "$out"
 epoch=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 0)}
 gnutar=0
 tar --version 2>/dev/null | grep -q GNU && gnutar=1
-[ "$gnutar" = 1 ] || [ "${BUNK_ALLOW_NONREPRODUCIBLE:-}" = 1 ] ||
-	die "GNU tar is needed for a reproducible tarball (macOS: brew install gnu-tar); BUNK_ALLOW_NONREPRODUCIBLE=1 builds without, for local use"
+[ "$gnutar" = 1 ] || [ "${BARYON_ALLOW_NONREPRODUCIBLE:-}" = 1 ] ||
+	die "GNU tar is needed for a reproducible tarball (macOS: brew install gnu-tar); BARYON_ALLOW_NONREPRODUCIBLE=1 builds without, for local use"
 built=
 
 for arch in "$@"; do
 	case $arch in amd64 | arm64) ;; *) die "unsupported ARCH '$arch' (amd64 or arm64)" ;; esac
-	name=bunk-$version-linux-$arch
+	name=baryon-$version-linux-$arch
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
 	d=$work/$name
 	mkdir -p "$d/bin" "$d/packaging" "$d/docs"
 
-	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$d/bin/bunk" ./cmd/bunk
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$d/bin/bn" ./cmd/bn
 	install -m 0755 packaging/install.sh "$d/packaging/install.sh"
-	install -m 0644 packaging/bunk.service "$d/packaging/bunk.service"
+	mkdir -p "$d/packaging/user"
+	for u in baryon.service baryon-netd.service baryon-netd.socket user/baryon.service user/baryon.socket; do
+		install -m 0644 "packaging/$u" "$d/packaging/$u"
+	done
 	cp README.md LICENSE NOTICE CHANGELOG.md THIRD_PARTY_NOTICES "$d/"
 	cp docs/*.md "$d/docs/"
 	cp -R docs/assets docs/spikes "$d/docs/"

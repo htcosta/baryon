@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/fsutil"
+	"github.com/htcosta/baryon/internal/fsutil"
 )
 
 func TestPrepareAgentBinaryCopiesTheRunningExecutableOnce(t *testing.T) {
@@ -15,7 +15,7 @@ func TestPrepareAgentBinaryCopiesTheRunningExecutableOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(storage, "agent", "bunk"); got != want {
+	if want := filepath.Join(storage, "agent", "baryon"); got != want {
 		t.Fatalf("path = %q, want %q", got, want)
 	}
 	self, _ := os.Executable()
@@ -36,8 +36,8 @@ func TestPrepareAgentBinaryCopiesTheRunningExecutableOnce(t *testing.T) {
 		t.Error("an identical copy was rewritten")
 	}
 
-	// A stale copy (an older bunk) is replaced.
-	os.WriteFile(got, []byte("old bunk"), 0o755)
+	// A stale copy (an older baryon) is replaced.
+	os.WriteFile(got, []byte("old baryon"), 0o755)
 	if _, err := prepareAgentBinary(storage); err != nil {
 		t.Fatal(err)
 	}

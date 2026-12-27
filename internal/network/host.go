@@ -24,16 +24,19 @@ type Host interface {
 	// a link that exists (after a daemon restart, which may have made the bridge anew) it only reconnects it.
 	EnsureContainerLink(l ContainerLink) error
 	// SetNAT makes exactly these networks masqueraded and enables IPv4 forwarding. No rules
-	// removes bunk's NAT table.
+	// removes baryon's NAT table.
 	SetNAT(rules []NATRule) error
 }
 
 // ContainerLink describes the veth pair that joins a container to a bridge: one end on the bridge, the
 // other inside the container's network namespace, configured there.
 type ContainerLink struct {
-	HostIf  string // name of the end on the host, which is enslaved to Bridge; removed with the container's namespace
-	Bridge  string
-	PID     int    // a process of the container: its network namespace is /proc/PID/ns/net
+	HostIf string // name of the end on the host, which is enslaved to Bridge; removed with the container's namespace
+	Bridge string
+	PID    int // a process of the container: its network namespace is /proc/PID/ns/net
+	// NetnsFd is a descriptor of that namespace, already opened (and, for a helper acting for somebody else, checked): when it is not
+	// zero it is used and PID is not looked at again. The caller keeps ownership of it.
+	NetnsFd int
 	IfName  string // name of the interface inside the container, e.g. eth0
 	MAC     string
 	Addr    netip.Prefix // the container's address with the network's prefix length
@@ -44,7 +47,14 @@ type ContainerLink struct {
 type NATRule struct {
 	Subnet   netip.Prefix
 	Bridge   string
-	Isolated bool // also drop what its guests send to the host (except DHCP, DNS, ping) and to other bunk bridges
+	Isolated bool // also drop what its guests send to the host (except DHCP, DNS, ping) and to other baryon bridges
+}
+
+// TapNamer is implemented by a Host whose real device names are not the ones baryon asks for: the helper of docs/user-mode.md names the
+// devices of each user itself, so that one user cannot take the names of another. Networks asks for the name QEMU is to open.
+type TapNamer interface {
+	// ActualTap is the name of the device that EnsureTap makes for the logical name.
+	ActualTap(logical string) string
 }
 
 // TapName returns the host interface name of an instance's NIC. Interface names are limited to
@@ -52,5 +62,5 @@ type NATRule struct {
 // so a restarted daemon finds the tap of a running instance.
 func TapName(network, instance string) string {
 	sum := sha256.Sum256([]byte(network + "/" + instance))
-	return "bk" + hex.EncodeToString(sum[:])[:10]
+	return "bn" + hex.EncodeToString(sum[:])[:10]
 }

@@ -38,10 +38,10 @@ func BuildInfoFromRuntime() BuildInfo {
 	return b
 }
 
-// long renders the lines of `bunk version --long`: the version, then only the facts that are known.
+// long renders the lines of `bn version --long`: the version, then only the facts that are known.
 func (b BuildInfo) long(version string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "bunk %s\n", version)
+	fmt.Fprintf(&sb, "baryon %s\n", version)
 	if b.Commit != "" {
 		c := b.Commit
 		if len(c) > 12 {
@@ -65,8 +65,8 @@ func (a *app) versionCmd() *cobra.Command {
 	var long bool
 	cmd := &cobra.Command{
 		Use:   "version",
-		Short: "Print the bunk version",
-		Long:  "Print the bunk version on one line, which scripts can rely on. --long adds the commit, the build time and the toolchain.",
+		Short: "Print the baryon version",
+		Long:  "Print the baryon version on one line, which scripts can rely on. --long adds the commit, the build time and the toolchain.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if long {

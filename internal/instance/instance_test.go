@@ -216,7 +216,7 @@ func TestStoreNotFoundAndDelete(t *testing.T) {
 
 func TestStoreRefusesHostileNames(t *testing.T) {
 	root := t.TempDir()
-	st := &Store{Root: filepath.Join(root, "bunk")}
+	st := &Store{Root: filepath.Join(root, "baryon")}
 	victim := filepath.Join(root, "victim")
 	os.MkdirAll(victim, 0o755)
 	os.WriteFile(filepath.Join(victim, "instance.yaml"), []byte("x"), 0o644)
@@ -322,7 +322,7 @@ func validContainer() Spec {
 
 func TestContainerDefaultsDoNotGiveItAVMsLimits(t *testing.T) {
 	s := validContainer().WithDefaults()
-	if s.CPUs != 0 || s.Memory != 0 || s.Network != NetworkEngine || s.Clone != "" {
+	if s.CPUs != 0 || s.Memory != 0 || s.Network != NetworkPodman || s.Clone != "" {
 		t.Fatalf("got %+v", s)
 	}
 	if err := s.Validate(); err != nil {
@@ -347,8 +347,8 @@ func TestContainerValidationRefusesWhatIsNotAContainersBusiness(t *testing.T) {
 		"kernel":         {func(s *Spec) { s.Kernel = "/k" }, "kernel is not for containers"},
 		"cloud-init":     {func(s *Spec) { s.CloudInit = &CloudInit{} }, "cloud_init is not for containers"},
 		"agent":          {func(s *Spec) { s.Agent = true }, "agent is not for containers"},
-		"user network":   {func(s *Spec) { s.Network = "user" }, "bunk nat network by name"},
-		"bad network":    {func(s *Spec) { s.Network = "Not A Name" }, "bunk nat network by name"},
+		"user network":   {func(s *Spec) { s.Network = "user" }, "baryon nat network by name"},
+		"bad network":    {func(s *Spec) { s.Network = "Not A Name" }, "baryon nat network by name"},
 		"negative cpus":  {func(s *Spec) { s.CPUs = -1 }, "cpus must be"},
 		"too many cpus":  {func(s *Spec) { s.CPUs = 513 }, "cpus must be"},
 		"tiny memory":    {func(s *Spec) { s.Memory = MiB }, "memory must be at least 6MiB"},
@@ -365,11 +365,11 @@ func TestContainerValidationRefusesWhatIsNotAContainersBusiness(t *testing.T) {
 	}
 }
 
-func TestAContainerMayJoinABunkNetworkByName(t *testing.T) {
+func TestAContainerMayJoinABaryonNetworkByName(t *testing.T) {
 	s := validContainer().WithDefaults()
 	s.Network = "default"
 	if err := s.Validate(); err != nil {
-		t.Fatalf("a container on a bunk network: %v", err)
+		t.Fatalf("a container on a baryon network: %v", err)
 	}
 }
 

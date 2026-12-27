@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/baryon/internal/config"
 )
 
 const (

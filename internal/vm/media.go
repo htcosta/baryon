@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // cdromVM returns the instance if it has a CD-ROM drive: VMs do, microVMs (no IDE bus) and

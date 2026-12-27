@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // same is the spec of what e.add stores, as a user would write it in a manifest.
@@ -376,7 +376,7 @@ func TestTheDiskOfARunningInstanceGrowsThroughTheMonitor(t *testing.T) {
 	if !strings.Contains(e.fakeLogText(), "cmd: block_resize") {
 		t.Errorf("the running QEMU was not told:\n%s", e.fakeLogText())
 	}
-	// The file itself is the running QEMU's to resize: bunk must not touch it behind its back.
+	// The file itself is the running QEMU's to resize: baryon must not touch it behind its back.
 	if got := virtualSize(t, e, path); got != 1<<30 {
 		t.Errorf("the file was resized under a running QEMU: %d", got)
 	}

@@ -13,10 +13,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
-	"github.com/htcosta/bunk/internal/qmp"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
+	"github.com/htcosta/baryon/internal/qmp"
 )
 
 // Snapshot is a point an instance can go back to. The data lives inside the instance's qcow2 disks (internal
@@ -96,7 +96,7 @@ func (m *Manager) snapshotDisks(ctx context.Context, inst *instance.Instance, di
 			return nil, nil, nil, derr
 		}
 		if dr.Format != "qcow2" {
-			return nil, nil, nil, fmt.Errorf("%w: the disk %q is a raw image or device, which cannot hold a snapshot: detach it first (bunk disk rm)", ErrInvalid, d.Name)
+			return nil, nil, nil, fmt.Errorf("%w: the disk %q is a raw image or device, which cannot hold a snapshot: detach it first (bn disk rm)", ErrInvalid, d.Name)
 		}
 		names, files, nodes = append(names, d.Name), append(files, dr.File), append(nodes, qemu.NodeID(d.Name))
 	}
@@ -224,7 +224,7 @@ func (m *Manager) SnapshotRestore(ctx context.Context, name, snap string, diskOn
 }
 
 // snapshotFile finds the file of a disk named in a snapshot: the system disk, an extra disk the instance has now, or
-// one it had that bunk kept the file of.
+// one it had that baryon kept the file of.
 func (m *Manager) snapshotFile(dir string, inst *instance.Instance, name string) (string, bool) {
 	f := filepath.Join(dir, "disk.qcow2")
 	if name != systemDiskName {
@@ -304,7 +304,7 @@ func (m *Manager) SnapshotDelete(ctx context.Context, name, snap string) error {
 // runJob starts one of QEMU's block-job style commands (snapshot-save, -load and -delete are jobs) and waits for it
 // to finish, returning the error it concluded with.
 func runJob(ctx context.Context, mon qmpClient, cmd string, args map[string]any) error {
-	id := fmt.Sprintf("bunk-%s-%d", cmd, time.Now().UnixNano())
+	id := fmt.Sprintf("baryon-%s-%d", cmd, time.Now().UnixNano())
 	a := map[string]any{"job-id": id}
 	for k, v := range args {
 		a[k] = v

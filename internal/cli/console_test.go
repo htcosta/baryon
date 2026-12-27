@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// attach runs `bunk console` with a pipe for stdin and returns the pipe, the output so far, and the result.
+// attach runs `bn console` with a pipe for stdin and returns the pipe, the output so far, and the result.
 func attach(t *testing.T, sock string, args ...string) (stdin *io.PipeWriter, out func() string, errOut func() string, done <-chan error) {
 	t.Helper()
 	pr, pw := io.Pipe()

@@ -1,4 +1,4 @@
-# Contributing to bunk
+# Contributing to baryon
 
 Thank you for helping. This page is the short version of how the project works.
 
@@ -8,7 +8,7 @@ Tooling is pinned with [mise](https://mise.jdx.dev/):
 
 ```sh
 mise install
-mise run check       # gofmt, go vet, unit tests, build -> bin/bunk
+mise run check       # gofmt, go vet, unit tests, build -> bin/bn
 mise run test-race   # the same tests with the race detector (needs a C compiler)
 mise run security    # govulncheck + the dependency health gate (needs network; GitHub's answers are cached for 12 hours and
                      # the requests spaced out; set GITHUB_TOKEN to avoid the anonymous rate limit altogether)
@@ -27,13 +27,14 @@ environment variables they need.
 - A command that prints goes through `internal/ui` and follows [docs/cli-design.md](docs/cli-design.md). A new command is in
   a help group (a test checks).
 - Say in the description what you verified and what you could not (for example "needs a KVM host"). Parts that need root,
-  KVM or a real container engine are marked as unverified in [docs/host-testing.md](docs/host-testing.md) until someone runs them.
+  KVM or a real Podman are marked as unverified in [docs/host-testing.md](docs/host-testing.md) until someone runs them.
 - Update [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
 
 ## The site
 
-`site/` is the landing page and the documentation (Astro and Starlight), built from the markdown in `docs/` and the tokens of the
-bunk design system (`site/design/tokens.json`; `site/src/styles/bunk-tokens.css` is generated from it, `pnpm run tokens`).
+`site/` is the landing page and the documentation (Astro and Starlight), built from the markdown in `docs/` and the tokens in
+`site/design/tokens.json` (`site/src/styles/baryon-tokens.css` is generated from it, `pnpm run tokens`). The colours are quarkos's
+iris theme, and the token build fails if text falls below 4.5:1 on any ground it is used on.
 `mise run site` builds it into `site/dist` and checks that every address inside it resolves; `mise run site-dev` serves it.
 Where it is published and where the code lives are in `site/site.config.mjs`. The documentation pages are built but the
 landing page does not link to them yet, on purpose.

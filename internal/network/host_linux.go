@@ -15,8 +15,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// natTable is the nftables table bunk owns; nothing else is ever touched.
-const natTable = "bunk"
+// natTable is the nftables table baryon owns; nothing else is ever touched.
+const natTable = "baryon"
 
 // SysHost configures the real host through netlink and nftables.
 type SysHost struct{}
@@ -122,11 +122,15 @@ func (SysHost) EnsureContainerLink(l ContainerLink) (err error) {
 	if err != nil {
 		return fmt.Errorf("mac %q: %w", l.MAC, err)
 	}
-	ns, err := netns.GetFromPath(fmt.Sprintf("/proc/%d/ns/net", l.PID))
-	if err != nil {
-		return fmt.Errorf("open the network namespace of process %d: %w", l.PID, err)
+	var ns netns.NsHandle
+	if l.NetnsFd > 0 {
+		ns = netns.NsHandle(l.NetnsFd) // the caller's, and the caller closes it
+	} else {
+		if ns, err = netns.GetFromPath(fmt.Sprintf("/proc/%d/ns/net", l.PID)); err != nil {
+			return fmt.Errorf("open the network namespace of process %d: %w", l.PID, err)
+		}
+		defer ns.Close()
 	}
-	defer ns.Close()
 
 	peer := "bp" + l.HostIf[2:] // a temporary name in the host's namespace: the final one may already be taken here
 	veth := &netlink.Veth{LinkAttrs: netlink.LinkAttrs{Name: l.HostIf}, PeerName: peer, PeerHardwareAddr: mac}
@@ -179,7 +183,7 @@ func (SysHost) EnsureContainerLink(l ContainerLink) (err error) {
 		return fmt.Errorf("bring the container's %s up: %w", l.IfName, err)
 	}
 	if lo, err := h.LinkByName("lo"); err == nil {
-		h.LinkSetUp(lo) // best effort: the engine normally has it up already
+		h.LinkSetUp(lo) // best effort: Podman normally has it up already
 	}
 	route := &netlink.Route{LinkIndex: in.Attrs().Index, Gw: l.Gateway.AsSlice(), Scope: netlink.SCOPE_UNIVERSE}
 	if err := h.RouteAdd(route); err != nil {
@@ -273,7 +277,7 @@ func ifnameBytes(name string) []byte { return append([]byte(name), 0) }
 // bridges) that keep the guests of the isolated networks in their place. Per isolated bridge B, in the input chain:
 // replies to what the host started, DHCP, DNS and ping are accepted, everything else coming in from B is dropped (that
 // includes the host's other addresses: it is the host that is being protected, not one address). In the forward chain
-// whatever goes between B and any other bunk bridge, either way, is dropped; forwarding to the internet is not touched.
+// whatever goes between B and any other baryon bridge, either way, is dropped; forwarding to the internet is not touched.
 func isolationRules(rules []NATRule) (input, forward [][]expr.Any) {
 	seen := map[[2]string]bool{}
 	for _, r := range rules {

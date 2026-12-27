@@ -1,0 +1,444 @@
+# The real binary as a user who is not root (docs/user-mode.md, step 1): the daemon in the user's own directories, its socket private to
+# them, a VM that boots and answers through the guest agent, and a container made on a rootless Podman 6.2, all through that daemon.
+# The job `package` installs the built tarball on the runner's systemd and keeps it as the artifact `baryon-package`.
+name: usermode
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'packaging/**'
+      - '.github/workflows/usermode.yml'
+  pull_request:
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'packaging/**'
+      - '.github/workflows/usermode.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: usermode-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # quay.io/podman/stable:v6.2.1, by digest (see podman.yml)
+  PODMAN_IMAGE: quay.io/podman/stable@sha256:63b1833c58a13432c8950e2a5802c1f85ffe176be808a88e5bdc2f82c784bc2b
+
+jobs:
+  vm:
+    name: a VM through a user's daemon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: QEMU, and /dev/kvm and /dev/vhost-vsock for this user
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          # what a desktop's udev rules do for the user at the seat; the runner's user is not at one
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo modprobe vhost_vsock
+          sudo chmod 666 /dev/vhost-vsock
+          ls -l /dev/kvm /dev/vhost-vsock
+      - name: Build
+        run: mise run build
+      - name: Start the daemon as a user
+        run: |
+          [ "$(id -u)" != 0 ] || { echo "this job must not be root"; exit 1; }
+          for d in run data config; do mkdir -m 700 "$RUNNER_TEMP/xdg-$d"; done
+          {
+            echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg-run"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg-data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config"
+          } >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-run" XDG_DATA_HOME="$RUNNER_TEMP/xdg-data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-config"
+          nohup bin/bn daemon > "$RUNNER_TEMP/baryond.log" 2>&1 &
+          for _ in $(seq 30); do bin/bn status >/dev/null 2>&1 && break; sleep 1; done
+          bin/bn status
+      - name: The daemon is the user's alone
+        run: |
+          sock="$XDG_RUNTIME_DIR/baryon/baryon.sock"
+          [ "$(stat -c %a "$sock")" = 600 ] || { stat "$sock"; exit 1; }
+          [ "$(stat -c %a "$XDG_RUNTIME_DIR/baryon")" = 700 ]
+          [ "$(stat -c %a "$XDG_DATA_HOME/baryon")" = 700 ]
+          bin/bn config show | grep -F "socket: $sock"
+          # somebody else cannot reach it: a copy of the binary they can run, and the answer must be the refusal, not a failure to run
+          sudo install -m 755 bin/bn /usr/local/bin/baryon-other
+          # (a home and configuration of their own, or the failure would be reading this user's configuration, not the socket)
+          if out=$(sudo -u nobody env -i HOME=/nonexistent PATH=/usr/bin:/bin /usr/local/bin/baryon-other --socket "$sock" status 2>&1); then echo "another user reached the daemon: $out"; exit 1; fi
+          echo "$out"
+          grep -qi 'connect: permission denied' <<< "$out"
+      - name: A VM boots and the agent answers
+        run: |
+          bin/bn image pull debian-13
+          bin/bn launch vm1 --image debian-13 --agent --network user --memory 1GiB --cpus 2
+          bin/bn exec --wait 8m vm1 uname -a | tee "$RUNNER_TEMP/uname.txt"
+          grep -q '^Linux ' "$RUNNER_TEMP/uname.txt"
+          bin/bn exec vm1 sh -c 'echo from-the-guest; exit 3' || [ $? = 3 ]
+          bin/bn list
+          bin/bn stop vm1
+      - name: What the daemon said
+        if: always()
+        run: |
+          tail -60 "$RUNNER_TEMP/baryond.log" || true
+          bin/bn logs vm1 2>&1 | tail -40 || true
+
+  network:
+    name: VMs on a baryon network, as a user
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: QEMU, and /dev/kvm and /dev/vhost-vsock for this user
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo modprobe vhost_vsock
+          sudo chmod 666 /dev/vhost-vsock
+          sudo modprobe nf_tables || true
+      - name: Build
+        run: mise run build
+      - name: The helper, as root, for this user
+        run: |
+          me=$(id -u)
+          [ "$me" != 0 ] || { echo "this job must not be root"; exit 1; }
+          sudo install -d -m 755 /etc/baryon
+          printf 'networks:\n  default:\n    mode: nat\n    bridge: baryon0\n    subnet: 10.88.0.0/24\n    users: ["%s"]\nfirewall: off\n' "$me" | sudo tee /etc/baryon/networks.yaml
+          sudo chmod 644 /etc/baryon/networks.yaml
+          sudo -b sh -c "exec '$PWD/bin/bn' netd > '$RUNNER_TEMP/netd.log' 2>&1"
+          for _ in $(seq 30); do [ -S /run/baryon/netd.sock ] && break; sleep 1; done
+          ls -l /run/baryon/netd.sock
+          ip -br addr show baryon0
+      - name: Let the bridge through the runner's firewall
+        # Docker, which the runner has, sets the forward policy to DROP; on a desktop firewalld or ufw is told to trust the bridge
+        # (firewall: auto in the policy does that). Here it is done by hand, after showing what is there.
+        run: |
+          sudo iptables -S FORWARD | head -5 || true
+          sudo iptables -I FORWARD -i baryon0 -j ACCEPT
+          sudo iptables -I FORWARD -o baryon0 -j ACCEPT
+      - name: The daemon, as this user
+        run: |
+          for d in run data config; do mkdir -m 700 "$RUNNER_TEMP/xdg-$d"; done
+          {
+            echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg-run"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg-data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config"
+          } >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-run" XDG_DATA_HOME="$RUNNER_TEMP/xdg-data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-config"
+          nohup bin/bn daemon > "$RUNNER_TEMP/baryond.log" 2>&1 &
+          for _ in $(seq 30); do bin/bn status >/dev/null 2>&1 && break; sleep 1; done
+          bin/bn status
+          bin/bn network list
+      - name: Two VMs on the network reach each other and the internet
+        run: |
+          bin/bn image pull debian-13
+          bin/bn launch vm1 --image debian-13 --agent --memory 1GiB --cpus 2
+          bin/bn launch vm2 --image debian-13 --agent --memory 1GiB --cpus 2
+          bin/bn exec --wait 8m vm1 hostname
+          bin/bn exec --wait 8m vm2 hostname
+          bin/bn list
+          bin/bn network list
+          # the taps are this user's: QEMU, which is this user, opened them
+          for t in /sys/class/net/bn*; do
+            [ -e "$t/tun_flags" ] || continue
+            echo "$t owner $(cat "$t/owner")"
+            [ "$(cat "$t/owner")" = "$(id -u)" ]
+          done
+          # name resolution is the daemon's, served on the helper's socket; reaching the other VM is the bridge
+          bin/bn exec vm1 getent hosts vm2.baryon.internal | tee "$RUNNER_TEMP/dns.txt"
+          grep -q '^10\.88\.0\.' "$RUNNER_TEMP/dns.txt"
+          bin/bn exec vm1 timeout 10 bash -c 'echo > /dev/tcp/vm2.baryon.internal/22' && echo "vm1 reaches vm2 on port 22"
+          bin/bn exec vm2 timeout 10 bash -c 'echo > /dev/tcp/vm1.baryon.internal/22' && echo "vm2 reaches vm1 on port 22"
+          # out through the helper's NAT, and DNS forwarded to the host's resolvers
+          # (IPv4: the networks are IPv4 only, and a name that answers IPv6 first would be tried there)
+          bin/bn exec vm1 getent ahostsv4 example.com
+          bin/bn exec vm1 timeout 30 bash -c 'ip=$(getent ahostsv4 example.com | awk "NR==1{print \$1}"); exec 3<>/dev/tcp/$ip/80; printf "HEAD / HTTP/1.0\r\nHost: example.com\r\n\r\n" >&3; head -1 <&3' | tee "$RUNNER_TEMP/http.txt"
+          grep -q '^HTTP/1' "$RUNNER_TEMP/http.txt"
+          bin/bn stop vm1
+          bin/bn stop vm2
+          # a VM that stops gives its tap back (through the helper: the daemon cannot remove a device)
+          sleep 5
+          for t in /sys/class/net/bn*; do
+            if [ -e "$t/tun_flags" ]; then echo "a tap is left: $t"; exit 1; fi
+          done
+      - name: What was said
+        if: always()
+        run: |
+          sudo iptables -S FORWARD | head -8 || true
+          sudo nft list ruleset 2>/dev/null | head -40 || true
+          echo "--- helper"; tail -40 "$RUNNER_TEMP/netd.log" || true
+          echo "--- daemon"; tail -60 "$RUNNER_TEMP/baryond.log" || true
+          bin/bn logs vm1 2>&1 | tail -30 || true
+          sudo nft list table ip baryon || true
+
+  # The tarball, installed as a user would: on the runner's own systemd, with /usr/local read-only (as on an immutable OS, so the
+  # binary goes to /opt) and ufw active. The daemons are started by their sockets, nothing by hand.
+  package:
+    name: the tarball installed on a real systemd
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build the tarballs
+        run: |
+          version="dev-$(git rev-parse --short HEAD)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          VERSION="$version" mise run package
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: A host to install on
+        run: |
+          [ "$(id -u)" != 0 ] || { echo "this job must not be root"; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          sudo mount --bind /usr/local /usr/local
+          sudo mount -o remount,bind,ro /usr/local
+          if sudo touch /usr/local/bin/probe 2>/dev/null; then echo "/usr/local is still writable"; exit 1; fi
+          sudo groupadd -f wheel
+          sudo usermod -aG wheel "$USER"
+          sudo ufw allow 22/tcp
+          sudo ufw --force enable
+          sudo ufw status verbose
+          ls -l /dev/kvm /dev/vhost-vsock 2>/dev/null || true
+      - name: install.sh of the unpacked tarball
+        run: |
+          mkdir "$RUNNER_TEMP/unpack"
+          tar -xzf "dist/baryon-$VERSION-linux-amd64.tar.gz" -C "$RUNNER_TEMP/unpack"
+          echo "INSTALL=$RUNNER_TEMP/unpack/baryon-$VERSION-linux-amd64/install.sh" >> "$GITHUB_ENV"
+          sudo "$RUNNER_TEMP/unpack/baryon-$VERSION-linux-amd64/install.sh" --user-mode --add-user "$USER"
+          echo /opt/baryon/bin >> "$GITHUB_PATH"
+      - name: What was installed
+        run: |
+          /opt/baryon/bin/bn version | grep -F "$VERSION"
+          env -i PATH=/usr/bin:/bin sh -c '. /etc/profile.d/baryon.sh; command -v bn'
+          cat /etc/baryon/networks.yaml
+          [ "$(stat -c '%U %a' /etc/baryon/networks.yaml)" = "root 644" ]
+          grep -x vhost_vsock /etc/modules-load.d/baryon.conf
+          sudo udevadm settle
+          ls -l /dev/kvm /dev/vhost-vsock
+          if [ -e /etc/udev/rules.d/60-baryon.rules ]; then [ "$(stat -c '%G %a' /dev/vhost-vsock)" = "kvm 660" ]; fi
+          id -nG "$USER" | tr ' ' '\n' | grep -x kvm
+          [ "$(systemctl is-enabled baryon-netd.socket)" = enabled ]
+          [ "$(systemctl is-active baryon-netd.socket)" = active ]
+          [ "$(systemctl is-active baryon-netd.service)" = inactive ]
+          [ "$(sudo systemctl --global is-enabled baryon.socket)" = enabled ]
+          [ "$(stat -c %a /run/baryon/netd.sock)" = 666 ]
+      - name: A login, and the first command starts both daemons
+        run: |
+          uid=$(id -u)
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl restart "user@$uid.service" # a login of now: with the groups and units just installed
+          export XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"
+          {
+            echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"
+            echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
+          } >> "$GITHUB_ENV"
+          for _ in $(seq 30); do systemctl --user is-active baryon.socket >/dev/null 2>&1 && break; sleep 1; done
+          [ "$(systemctl --user is-active baryon.socket)" = active ]
+          [ "$(systemctl --user is-active baryon.service)" = inactive ]
+          [ "$(systemctl is-active baryon-netd.service)" = inactive ]
+          [ "$(stat -c %a "$XDG_RUNTIME_DIR/baryon/baryon.sock")" = 600 ]
+          bn status
+          [ "$(systemctl --user is-active baryon.service)" = active ]
+          [ "$(systemctl is-active baryon-netd.service)" = active ]
+          bn network list
+          sudo ufw status | grep baryon0 # the sandboxed helper ran ufw
+      - name: bn doctor, with the groups of a new login
+        run: |
+          systemd-run --user --quiet --wait --pipe --collect /opt/baryon/bin/bn doctor | tee "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +network helper +answers; you may use: default$' "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +kvm ' "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +vsock ' "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +lingering ' "$RUNNER_TEMP/doctor.txt"
+          grep -E '^ok +daemon ' "$RUNNER_TEMP/doctor.txt"
+      - name: Two VMs on the network reach each other and the internet, through ufw
+        run: |
+          bn image pull debian-13
+          bn launch vm1 --image debian-13 --agent --memory 1GiB --cpus 2
+          bn launch vm2 --image debian-13 --agent --memory 1GiB --cpus 2
+          bn exec --wait 8m vm1 hostname
+          bn exec --wait 8m vm2 hostname
+          bn list
+          bn exec vm1 getent hosts vm2.baryon.internal | grep '^10\.88\.0\.'
+          bn exec vm1 timeout 10 bash -c 'echo > /dev/tcp/vm2.baryon.internal/22'
+          bn exec vm1 timeout 30 bash -c 'ip=$(getent ahostsv4 example.com | awk "NR==1{print \$1}"); exec 3<>/dev/tcp/$ip/80; printf "HEAD / HTTP/1.0\r\nHost: example.com\r\n\r\n" >&3; head -1 <&3' | grep '^HTTP/1'
+      - name: The helper restarts under a running daemon
+        run: |
+          sudo systemctl restart baryon-netd
+          bn exec vm1 getent hosts vm2.baryon.internal
+          bn stop vm2
+          bn start vm2 # its tap needs the lease, which the new helper gives for the DHCP socket the daemon still holds
+          bn exec --wait 8m vm2 hostname
+          bn exec vm2 timeout 30 bash -c 'echo > /dev/tcp/vm1.baryon.internal/22'
+          sudo journalctl -u baryon-netd --no-pager | grep 'holds "default" again'
+      - name: The daemon is killed, the guests stay and the next one takes them over
+        run: |
+          guests() { pgrep -u "$USER" -l "^baryon-vm" | sort; } # QEMU names its process baryon-NAME
+          before=$(guests)
+          echo "$before"
+          [ "$(wc -l <<< "$before")" = 2 ]
+          systemctl --user kill --kill-who=main --signal=KILL baryon.service
+          sleep 3
+          [ "$(guests)" = "$before" ]
+          bn list # the socket starts a new daemon
+          bn exec --wait 2m vm1 getent hosts vm2.baryon.internal
+          [ "$(guests)" = "$before" ]
+      - name: A stop shuts the guests down and gives the taps back
+        run: |
+          systemctl --user stop baryon.service
+          if pgrep -u "$USER" -l '^baryon-vm'; then echo "a guest is left"; exit 1; fi
+          for t in /sys/class/net/bn*; do
+            if [ -e "$t/tun_flags" ]; then echo "a tap is left: $t"; exit 1; fi
+          done
+      - name: The sandboxed helper links a container's namespace, and refuses root's
+        # Asked of the helper directly: the runner's Podman is too old, and one in Docker is in another process namespace.
+        run: |
+          printf '  extra:\n    mode: nat\n    subnet: 10.89.0.0/24\n    bridge: baryon1\n    users: ["@wheel"]\n' | sudo tee -a /etc/baryon/networks.yaml
+          sudo systemctl restart baryon-netd
+          # Ubuntu 24.04 lets AppArmor refuse the user namespace this test (and a rootless Podman) starts in
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          rootpid=$(sudo sh -c 'unshare --net sleep 60 >/dev/null 2>&1 & echo $!')
+          python3 -I - "$rootpid" <<'EOF'
+          import json, socket, struct, subprocess, sys, time
+
+          def call(s, req):
+              body = json.dumps(req).encode()
+              s.sendall(struct.pack(">I", len(body)) + body)
+              data, fds, _, _ = socket.recv_fds(s, 65536, 4)
+              while len(data) < 4 or len(data) < 4 + struct.unpack(">I", data[:4])[0]:
+                  more = s.recv(65536)
+                  if not more:
+                      sys.exit("the helper hung up")
+                  data += more
+              return json.loads(data[4:]), fds
+
+          s = socket.socket(socket.AF_UNIX)
+          s.settimeout(60)
+          s.connect("/run/baryon/netd.sock")
+          resp, fds = call(s, {"op": "open", "network": "extra"})
+          print("open:", resp)
+          assert resp["ok"] and len(fds) == 3
+          own = subprocess.Popen(["unshare", "--user", "--map-root-user", "--net", "sleep", "60"])
+          time.sleep(1)
+          link = {"op": "link", "network": "extra", "name": "bn0123456789", "ifname": "eth0", "mac": "02:00:00:00:00:02",
+                  "addr": "10.89.0.50/24", "gateway": "10.89.0.1", "pid": own.pid}
+          resp, _ = call(s, link)
+          print("link:", resp)
+          assert resp["ok"]
+          inside = ["nsenter", "--preserve-credentials", "-U", "-n", "-t", str(own.pid)]
+          out = subprocess.check_output(inside + ["ip", "-br", "addr"], text=True)
+          print(out)
+          assert "10.89.0.50/24" in out
+          subprocess.check_call(inside + ["ping", "-c", "1", "-W", "5", "10.89.0.1"])
+          resp, _ = call(s, dict(link, name="bn9876543210", addr="10.89.0.51/24", mac="02:00:00:00:00:03", pid=int(sys.argv[1])))
+          print("link into root's namespace:", resp)
+          assert not resp["ok"]
+          own.kill()
+          EOF
+      - name: Run again to upgrade, then remove
+        run: |
+          before=$(sha256sum /etc/baryon/networks.yaml)
+          sudo "$INSTALL" | tee "$RUNNER_TEMP/upgrade.txt"
+          grep -F 'upgrading the user mode' "$RUNNER_TEMP/upgrade.txt"
+          [ "$(sha256sum /etc/baryon/networks.yaml)" = "$before" ]
+          grep -x 'ExecStart=/opt/baryon/bin/bn netd' /etc/systemd/system/baryon-netd.service
+          systemctl --user daemon-reload
+          bn list # the upgraded daemon, with the guests made before
+          systemctl --user stop baryon.socket baryon.service
+          sudo "$INSTALL" --uninstall
+          for f in /opt/baryon/bin/bn /etc/profile.d/baryon.sh /etc/systemd/system/baryon-netd.socket /etc/systemd/system/baryon-netd.service \
+            /etc/systemd/user/baryon.socket /etc/systemd/user/baryon.service /etc/udev/rules.d/60-baryon.rules /etc/modules-load.d/baryon.conf \
+            /run/baryon/netd.sock; do
+            [ ! -e "$f" ] || { echo "left behind: $f"; exit 1; }
+          done
+          [ -e /etc/baryon/networks.yaml ]
+      - name: What was said
+        if: always()
+        run: |
+          sudo journalctl -u baryon-netd --no-pager | tail -60 || true
+          sudo journalctl _SYSTEMD_USER_UNIT=baryon.service --no-pager | tail -60 || true
+          sudo ufw status || true
+          systemd-analyze security baryon-netd.service --no-pager 2>/dev/null | tail -3 || true
+      - name: Keep the tarballs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: baryon-package
+          path: dist/
+          if-no-files-found: error
+
+  podman:
+    name: a container on rootless Podman 6.2 through a user's daemon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Rootless Podman's API service
+        run: |
+          # Ubuntu 24.04 lets AppArmor refuse the user namespace a rootless Podman starts in; only this runner is changed
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p "$RUNNER_TEMP/psock"
+          chmod 777 "$RUNNER_TEMP/psock"
+          docker run -d --name podman --privileged --user podman \
+            -v "$RUNNER_TEMP/psock:/run/psock" \
+            "$PODMAN_IMAGE" podman system service --time=0 unix:///run/psock/podman.sock
+          for _ in $(seq 60); do [ -S "$RUNNER_TEMP/psock/podman.sock" ] && break; sleep 1; done
+          docker exec --user root podman chmod 666 /run/psock/podman.sock
+          docker exec podman podman version
+      - name: Build
+        run: mise run build
+      - name: Start the daemon as a user, pointed at that Podman
+        run: |
+          [ "$(id -u)" != 0 ] || { echo "this job must not be root"; exit 1; }
+          for d in run data config; do mkdir -m 700 "$RUNNER_TEMP/xdg-$d"; done
+          mkdir -p "$RUNNER_TEMP/xdg-config/baryon"
+          printf 'podman:\n  socket: unix://%s/psock/podman.sock\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/xdg-config/baryon/config.yaml"
+          {
+            echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg-run"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg-data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config"
+          } >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-run" XDG_DATA_HOME="$RUNNER_TEMP/xdg-data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-config"
+          nohup bin/bn daemon > "$RUNNER_TEMP/baryond.log" 2>&1 &
+          for _ in $(seq 30); do bin/bn status >/dev/null 2>&1 && break; sleep 1; done
+          bin/bn status
+      - name: A container is made, run, read and stopped
+        run: |
+          bin/bn launch c1 --container --image quay.io/libpod/alpine:latest -e GREETING=hi -- sh -c 'echo started; sleep 300'
+          bin/bn list
+          bin/bn exec c1 sh -c 'echo "$GREETING from the container"' | tee "$RUNNER_TEMP/exec.txt"
+          grep -q '^hi from the container$' "$RUNNER_TEMP/exec.txt"
+          logs=$(bin/bn logs c1)
+          grep -q '^started$' <<< "$logs"
+          bin/bn exec c1 sh -c 'exit 3' || [ $? = 3 ]
+          bin/bn stop --force c1 # a shell as pid 1 ignores SIGTERM, and stop would wait the minute out
+          bin/bn delete -y c1
+      - name: What the daemon said
+        if: always()
+        run: |
+          tail -60 "$RUNNER_TEMP/baryond.log" || true
+          docker logs podman 2>&1 | tail -40 || true

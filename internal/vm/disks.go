@@ -9,19 +9,19 @@ import (
 	"slices"
 	"time"
 
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
-// diskPath is where the file of a disk bunk made lives.
+// diskPath is where the file of a disk baryon made lives.
 func (m *Manager) diskPath(instDir, name string) string {
 	return filepath.Join(instDir, "disks", name+".qcow2")
 }
 
 // ensureDisk makes sure the file behind an extra disk exists and returns what QEMU is given for it. A disk that
-// has a size is a qcow2 file bunk keeps in the instance's directory: made if missing (a disk detached earlier keeps
+// has a size is a qcow2 file baryon keeps in the instance's directory: made if missing (a disk detached earlier keeps
 // its data and is found again), and grown if the spec now asks for more. One with a path is attached as it is.
 func (m *Manager) ensureDisk(ctx context.Context, instDir string, d instance.Disk) (qemu.Drive, error) {
 	if d.Path != "" {
@@ -62,7 +62,7 @@ func (m *Manager) attachedFormat(ctx context.Context, d instance.Disk) (string, 
 			return "", fmt.Errorf("disk %q: %w", d.Name, err)
 		}
 		if ext := info.External(); ext != "" {
-			return "", fmt.Errorf("disk %q: %s has a %s: bunk does not follow files that an attached image names; "+
+			return "", fmt.Errorf("disk %q: %s has a %s: baryon does not follow files that an attached image names; "+
 				"make it self-contained with: qemu-img convert -O qcow2 %s NEWFILE", d.Name, d.Path, ext, d.Path)
 		}
 		return "qcow2", nil
@@ -72,7 +72,7 @@ func (m *Manager) attachedFormat(ctx context.Context, d instance.Disk) (string, 
 				return "", fmt.Errorf("disk %q: %w", d.Name, err)
 			} else if q {
 				return "", fmt.Errorf("disk %q: %s starts like a qcow2 image: say so with format: qcow2 "+
-					"(bunk disk add --format qcow2), or format: raw if it really is a raw disk", d.Name, d.Path)
+					"(bn disk add --format qcow2), or format: raw if it really is a raw disk", d.Name, d.Path)
 			}
 		}
 		return "raw", nil

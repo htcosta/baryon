@@ -6,13 +6,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/htcosta/bunk/internal/fsutil"
+	"github.com/htcosta/baryon/internal/fsutil"
 )
 
 // Names in the seed that belong to the agent install.
 const (
 	VendorData = "vendor-data"
-	AgentFile  = "bunk-agent"
+	AgentFile  = "baryon-agent"
 )
 
 // agentScript installs the agent from the seed volume and runs it as a service. It is
@@ -23,7 +23,7 @@ const (
 // cloud-init runs vendor scripts once per instance. A guest therefore keeps the agent it was
 // first given; the protocol version in the request tells a stale one apart.
 const agentScript = `#!/bin/sh
-# Written by the bunk daemon: installs the bunk guest agent from the cloud-init volume.
+# Written by the baryon daemon: installs the baryon guest agent from the cloud-init volume.
 set -eu
 dev=$(blkid -L cidata 2>/dev/null || true)
 [ -n "$dev" ] || dev=/dev/disk/by-label/cidata
@@ -31,16 +31,16 @@ mnt=$(mktemp -d)
 trap 'umount "$mnt" 2>/dev/null || true; rmdir "$mnt" 2>/dev/null || true' EXIT
 mount -o ro "$dev" "$mnt"
 mkdir -p /usr/local/bin
-install -m 0755 "$mnt/` + AgentFile + `" /usr/local/bin/bunk.new
-mv /usr/local/bin/bunk.new /usr/local/bin/bunk
-if command -v restorecon >/dev/null 2>&1; then restorecon /usr/local/bin/bunk || true; fi
-cat > /etc/systemd/system/bunk-agent.service <<'UNIT'
+install -m 0755 "$mnt/` + AgentFile + `" /usr/local/bin/bn.new
+mv /usr/local/bin/bn.new /usr/local/bin/bn
+if command -v restorecon >/dev/null 2>&1; then restorecon /usr/local/bin/bn || true; fi
+cat > /etc/systemd/system/baryon-agent.service <<'UNIT'
 [Unit]
-Description=bunk guest agent
+Description=baryon guest agent
 After=local-fs.target
 
 [Service]
-ExecStart=/usr/local/bin/bunk agent
+ExecStart=/usr/local/bin/bn agent
 Restart=always
 RestartSec=1
 
@@ -48,12 +48,12 @@ RestartSec=1
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now bunk-agent.service
+systemctl enable --now baryon-agent.service
 `
 
 // InstallAgent adds the agent to the seed in dir: the install script as vendor-data and a link
 // to binary, which QEMU's vvfat follows when it presents the directory as a volume. binary must
-// be an absolute path to a regular file, the bunk executable the guest runs as `bunk agent`.
+// be an absolute path to a regular file, the baryon executable the guest runs as `bn agent`.
 func InstallAgent(dir, binary string) error {
 	if !filepath.IsAbs(binary) {
 		return fmt.Errorf("agent binary %q must be an absolute path", binary)

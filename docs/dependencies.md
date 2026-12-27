@@ -40,7 +40,7 @@ has an exception; only the Go project's own `golang.org/x/` modules are let thro
 | Module | Reason |
 |---|---|
 | `github.com/insomniacslk/dhcp` | healthy itself (BSD-3-Clause, push 2026-10-14, no tagged release) but it pulls in `github.com/u-root/uio` (last push 2024-02, 1020 days: fails the 12-month rule) and `github.com/pierrec/lz4/v4` (origin not on GitHub). Found by `mise run depcheck` on 2026-12-10. Instead `internal/network/dhcpmsg.go` implements the small part of RFC 2131/2132 a server needs (about 150 lines, fuzzed), which also removes three modules from the supply chain. |
-| `github.com/moby/moby/client` | healthy itself (Apache-2.0, push 2026-12-09, v0.6.4), but its tree fails the gate (checked 2026-12-10): `go.opentelemetry.io/otel` and `otel/trace` v1.35.0 have known vulnerabilities (GO-2026-6974, GO-2026-6975, GHSA-q7gw-24fr-5p69) and `otel/auto/sdk` was reported archived; upgrading the OpenTelemetry modules fixes the vulnerabilities but pulls in more, and `github.com/cespare/xxhash/v2` (no commit in 889 days) then fails the 12-month rule. Instead `internal/engine` is a small standard-library client for the part of the Docker-compatible API bunk uses (about 500 lines, tested against an in-process fake engine). Revisit if the tree gets healthy. |
+| `github.com/moby/moby/client` | healthy itself (Apache-2.0, push 2026-12-09, v0.6.4), but its tree fails the gate (checked 2026-12-10): `go.opentelemetry.io/otel` and `otel/trace` v1.35.0 have known vulnerabilities (GO-2026-6974, GO-2026-6975, GHSA-q7gw-24fr-5p69) and `otel/auto/sdk` was reported archived; upgrading the OpenTelemetry modules fixes the vulnerabilities but pulls in more, and `github.com/cespare/xxhash/v2` (no commit in 889 days) then fails the 12-month rule. Instead `internal/podman` is a small standard-library client for the part of the Docker-compatible API baryon uses (about 500 lines, tested against an in-process fake Podman). Revisit if the tree gets healthy. |
 | `github.com/gorilla/websocket` | OSV lists GO-2026-6278 against its latest release (v1.5.3); last push 2025-03. Advisory details not reviewed. |
 | `gopkg.in/yaml.v3` | archived. CI should also flag it if it shows up transitively. |
 | `github.com/digitalocean/go-qemu` | no release since 2025-02, last push 2025-05 (over 12 months); license shown as NOASSERTION. QMP is line-delimited JSON on a unix socket, so we write a small internal client (stdlib only). |
@@ -50,5 +50,5 @@ has an exception; only the Go project's own `golang.org/x/` modules are let thro
 
 ## Not Go dependencies (host requirements)
 
-`qemu-system-*`, `qemu-img`, OVMF firmware, `vhost_vsock` kernel module, Podman or Docker
+`qemu-system-*`, `qemu-img`, OVMF firmware, `vhost_vsock` kernel module, Podman
 (for containers only).

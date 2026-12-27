@@ -1,4 +1,4 @@
-// Package config loads and validates the bunk daemon configuration.
+// Package config loads and validates the baryon daemon configuration.
 package config
 
 import (
@@ -26,26 +26,40 @@ func DefaultYAML() []byte { return bytes.Clone(defaultYAML) }
 
 // Config is the root of the daemon configuration file.
 type Config struct {
-	Daemon           Daemon             `yaml:"daemon"`
-	Storage          Storage            `yaml:"storage"`
-	QEMU             QEMU               `yaml:"qemu"`
-	ContainerEngines []string           `yaml:"container_engines"`
-	Networks         map[string]Network `yaml:"networks"`
-	Images           Images             `yaml:"images"`
-	// Firewall says whether the daemon lets its network bridges through the host's firewall (firewalld, ufw,
-	// Docker's forwarding rules): "auto" (the default) does, "off" leaves that to the administrator.
+	Daemon   Daemon             `yaml:"daemon"`
+	Storage  Storage            `yaml:"storage"`
+	QEMU     QEMU               `yaml:"qemu"`
+	Podman   Podman             `yaml:"podman"`
+	Networks map[string]Network `yaml:"networks"`
+	Images   Images             `yaml:"images"`
+	// Firewall says whether the daemon lets its network bridges through the host's firewall (firewalld, ufw):
+	// "auto" (the default) does, "off" leaves that to the administrator.
 	Firewall string `yaml:"firewall"`
+
+	userMode bool // loaded for a daemon that is not root: networks come from the helper
+}
+
+// Podman says where Podman's API is. baryon runs containers on Podman and on nothing else.
+type Podman struct {
+	// Socket is Podman's API socket, unix:///absolute/path. Empty: /run/podman/podman.sock for root, the user's own
+	// ($XDG_RUNTIME_DIR/podman/podman.sock, rootless Podman) for anybody else.
+	Socket string `yaml:"socket"`
 }
 
 // Daemon configures the API socket.
 type Daemon struct {
 	Socket string `yaml:"socket"`
-	Group  string `yaml:"group"`
+	// Group may use the daemon, and the socket is mode 0660 with it. Empty: the socket is mode 0600, for its owner alone, which is
+	// what a daemon run by a user (not root) has.
+	Group string `yaml:"group"`
+	// Helper is the socket of the network helper (bn netd), which a daemon that is not root asks for its networks, taps and container
+	// links (docs/user-mode.md). Where there is none, a user's daemon has the user network only. Not used by a daemon that is root.
+	Helper string `yaml:"helper"`
 	// KeepInstances leaves running VMs running when the daemon exits, for the next daemon to take over,
 	// instead of shutting them down. The daemon must then not be what stops them: under systemd that means
 	// KillMode=process.
 	KeepInstances bool `yaml:"keep_instances"`
-	// StopTimeout is how long a guest or container gets to shut itself down when it is stopped, by `bunk stop` or
+	// StopTimeout is how long a guest or container gets to shut itself down when it is stopped, by `bn stop` or
 	// because the daemon (and so the host) is going down, before it is killed. At most MaxStopTimeout: a workstation
 	// that is shutting down does not wait longer for any one guest.
 	StopTimeout time.Duration `yaml:"stop_timeout"`
@@ -72,7 +86,7 @@ type QEMU struct {
 	Swtpm     string   `yaml:"swtpm"` // the software TPM for VMs with tpm: true
 }
 
-// Firmware names the UEFI (OVMF) files. Both empty means bunk looks for them: in QEMU's own data
+// Firmware names the UEFI (OVMF) files. Both empty means baryon looks for them: in QEMU's own data
 // directories and where distributions put them.
 type Firmware struct {
 	Code string `yaml:"code"` // read-only firmware code, e.g. /usr/share/OVMF/OVMF_CODE_4M.fd
@@ -88,19 +102,19 @@ const (
 	ModeBridged = "bridged"
 )
 
-// Network describes one bunk network.
+// Network describes one baryon network.
 type Network struct {
 	Mode   string `yaml:"mode"`
 	Subnet string `yaml:"subnet,omitempty"`
 	Bridge string `yaml:"bridge"`
 
-	// Isolated keeps the guests of a nat network away from the host and from the other bunk networks: from the host they may
-	// reach only DHCP, DNS and ping (and get replies to what the host started), and none of the other bunk bridges can be
+	// Isolated keeps the guests of a nat network away from the host and from the other baryon networks: from the host they may
+	// reach only DHCP, DNS and ping (and get replies to what the host started), and none of the other baryon bridges can be
 	// reached from them or reach them. Guests of the same network still see each other, and still reach the internet.
 	Isolated bool `yaml:"isolated,omitempty"`
 
-	// Only for nat networks, where bunk itself serves DHCP and DNS.
-	Domain string   `yaml:"domain,omitempty"` // search domain; instances resolve as <name>.<domain> (default bunk.internal)
+	// Only for nat networks, where baryon itself serves DHCP and DNS.
+	Domain string   `yaml:"domain,omitempty"` // search domain; instances resolve as <name>.<domain> (default baryon.internal)
 	DNS    []string `yaml:"dns,omitempty"`    // resolvers other names are forwarded to (default: the host's from /etc/resolv.conf)
 }
 
@@ -137,17 +151,65 @@ func Default() *Config {
 	return c
 }
 
+// UserDirs are the directories of a daemon that does not run as root: the user's own configuration, data and runtime directories
+// (the XDG ones). See docs/user-mode.md.
+type UserDirs struct {
+	Config  string // $XDG_CONFIG_HOME, else ~/.config
+	Data    string // $XDG_DATA_HOME, else ~/.local/share
+	Runtime string // $XDG_RUNTIME_DIR, else /run/user/UID
+}
+
+// UserDirsFor finds the XDG directories of the user uid, whose home directory is home. A variable that is set must be an absolute path
+// (the XDG specification says to ignore one that is not).
+func UserDirsFor(getenv func(string) string, uid int, home string) (UserDirs, error) {
+	abs := func(name, fallback string) string {
+		if v := getenv(name); path.IsAbs(v) {
+			return v
+		}
+		return fallback
+	}
+	if !path.IsAbs(home) && getenv("XDG_CONFIG_HOME") == "" {
+		return UserDirs{}, fmt.Errorf("the home directory of uid %d is %q, not an absolute path, and XDG_CONFIG_HOME is not set", uid, home)
+	}
+	return UserDirs{
+		Config:  abs("XDG_CONFIG_HOME", path.Join(home, ".config")),
+		Data:    abs("XDG_DATA_HOME", path.Join(home, ".local", "share")),
+		Runtime: abs("XDG_RUNTIME_DIR", fmt.Sprintf("/run/user/%d", uid)),
+	}, nil
+}
+
+// ConfigFile is the user's own configuration file, read if it exists.
+func (d UserDirs) ConfigFile() string { return path.Join(d.Config, "baryon", "config.yaml") }
+
+// Socket is the daemon's API socket: in a directory of its own, so that its runtime files (the sockets of the guests) are there too.
+func (d UserDirs) Socket() string { return path.Join(d.Runtime, "baryon", "baryon.sock") }
+
+// Storage is where images and instances are kept.
+func (d UserDirs) Storage() string { return path.Join(d.Data, "baryon") }
+
 // Load reads a configuration file on top of the defaults and validates the result.
 // An empty path returns the defaults.
-func Load(file string) (*Config, error) {
+func Load(file string) (*Config, error) { return LoadFor(file, nil) }
+
+// LoadFor is Load for a daemon that is not root when user is not nil: the defaults are the user's directories, no group, and no
+// networks (the networks need the helper of docs/user-mode.md), and the file the user writes goes on top of those.
+func LoadFor(file string, user *UserDirs) (*Config, error) {
+	c := Default()
+	if user != nil {
+		c.Daemon.Socket = user.Socket()
+		c.Daemon.Group = ""
+		c.Storage.Path = user.Storage()
+		c.Networks = map[string]Network{}
+		c.Firewall = "off"
+		c.userMode = true
+	}
 	if file == "" {
-		return Default(), nil
+		return c, c.Validate()
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-	c := Default()
 	if err := decode(data, c); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -190,9 +252,6 @@ func (c *Config) Validate() error {
 	if !path.IsAbs(c.Daemon.Socket) {
 		add("daemon.socket must be an absolute path, got %q", c.Daemon.Socket)
 	}
-	if c.Daemon.Group == "" {
-		add("daemon.group must not be empty")
-	}
 	if t := c.Daemon.StopTimeout; t < MinStopTimeout || t > MaxStopTimeout {
 		add("daemon.stop_timeout must be between %s and %s, got %s", MinStopTimeout, MaxStopTimeout, t)
 	}
@@ -222,13 +281,20 @@ func (c *Config) Validate() error {
 	if !path.IsAbs(c.Storage.Path) {
 		add("storage.path must be an absolute path, got %q", c.Storage.Path)
 	}
-	for _, e := range c.ContainerEngines {
-		if p, ok := strings.CutPrefix(e, "unix://"); !ok || !path.IsAbs(p) {
-			add("container_engines: %q must be unix:///absolute/path", e)
+	if s := c.Podman.Socket; s != "" {
+		if p, ok := strings.CutPrefix(s, "unix://"); !ok || !path.IsAbs(p) {
+			add("podman.socket %q must be unix:///absolute/path", s)
 		}
 	}
 	for name, n := range c.Networks {
-		c.validateNetwork(name, n, add)
+		if c.userMode {
+			c.validateUserNetwork(name, n, add)
+		} else {
+			c.validateNetwork(name, n, add)
+		}
+	}
+	if c.Daemon.Helper != "" && !path.IsAbs(c.Daemon.Helper) {
+		add("daemon.helper must be an absolute path, got %q", c.Daemon.Helper)
 	}
 
 	seen := map[string]bool{}
@@ -249,6 +315,37 @@ func (c *Config) Validate() error {
 		if !checksum[s.ChecksumType] {
 			add("%s: checksum_type must be sha256 or sha512, got %q", where, s.ChecksumType)
 		}
+	}
+	return errors.Join(errs...)
+}
+
+// validateUserNetwork checks a network of a user's own configuration: which networks there are, where, and what they are is the
+// administrator's (the helper's policy); the user may name the domain and the resolvers of the ones they use.
+func (c *Config) validateUserNetwork(name string, n Network, add func(string, ...any)) {
+	where := "networks." + name
+	if !nameRe.MatchString(name) {
+		add("%s: name must match %s", where, nameRe)
+	}
+	if n.Mode != "" || n.Subnet != "" || n.Bridge != "" || n.Isolated {
+		add("%s: mode, subnet, bridge and isolated come from the administrator's /etc/baryon/networks.yaml, not from your configuration; only domain and dns are yours", where)
+	}
+	if n.Domain != "" && (len(n.Domain) > 253 || !domainRe.MatchString(n.Domain)) {
+		add("%s: domain %q is not a valid lower-case DNS name", where, n.Domain)
+	}
+	for _, a := range n.DNS {
+		if _, err := netip.ParseAddr(a); err != nil {
+			add("%s: dns entry %q is not an IP address", where, a)
+		}
+	}
+}
+
+// ValidateNetworks checks networks as the daemon's own configuration would, for a file that lists them elsewhere (the helper's).
+func ValidateNetworks(networks map[string]Network) error {
+	var errs []error
+	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	c := &Config{}
+	for name, n := range networks {
+		c.validateNetwork(name, n, add)
 	}
 	return errors.Join(errs...)
 }

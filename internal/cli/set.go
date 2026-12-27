@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 func (a *app) setCmd() *cobra.Command {
@@ -29,7 +29,7 @@ func (a *app) setCmd() *cobra.Command {
 			"shrink. Memory is added in blocks of 128 MiB. How far a VM can grow without a restart is --max-memory (default\n" +
 			"four times the memory); --max-cpus lets a guest whose kernel takes hot-added CPUs have them live (Debian 13's\n" +
 			"does not). Both apply at the next start.\n" +
-			"The same changes can be made declaratively with bunk apply.",
+			"The same changes can be made declaratively with bn apply.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f := cmd.Flags()

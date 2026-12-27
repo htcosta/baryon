@@ -1,6 +1,6 @@
-// Package container runs bunk's container instances on the host's Podman or Docker. The engine
-// owns the containers: bunk keeps only the instance record (the desired spec) and asks the
-// engine for the state, so containers and their state survive a daemon restart.
+// Package container runs baryon's container instances on the host's Podman. Podman
+// owns the containers: baryon keeps only the instance record (the desired spec) and asks it
+// for the state, so containers and their state survive a daemon restart.
 package container
 
 import (
@@ -21,27 +21,27 @@ import (
 	"sync"
 	"time"
 
-	"github.com/htcosta/bunk/internal/agent"
-	"github.com/htcosta/bunk/internal/engine"
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/portfwd"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/agent"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/podman"
+	"github.com/htcosta/baryon/internal/portfwd"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
-// Labels bunk puts on the containers it makes. The managed label is how bunk finds them; the spec
+// Labels baryon puts on the containers it makes. The managed label is how baryon finds them; the spec
 // label records what the container was made from, so a changed spec is noticed at the next start.
 const (
-	LabelManaged  = "bunk.managed"
-	LabelInstance = "bunk.instance"
-	LabelSpec     = "bunk.spec"
+	LabelManaged  = "baryon.managed"
+	LabelInstance = "baryon.instance"
+	LabelSpec     = "baryon.spec"
 )
 
-// ErrNoEngine means no container engine answered, so no container operation can proceed.
-var ErrNoEngine = errors.New("no container engine available")
+// ErrNoPodman means no Podman answered, so no container operation can proceed.
+var ErrNoPodman = errors.New("no Podman available")
 
-// Networks is the part of bunk's networking a container needs when it joins a bunk network.
+// Networks is the part of baryon's networking a container needs when it joins a baryon network.
 type Networks interface {
 	Has(name string) bool
 	Resolver(network string) (gateway netip.Addr, domain string, err error)
@@ -52,13 +52,13 @@ type Networks interface {
 
 // Config configures a Manager.
 type Config struct {
-	// Networks is where containers on a bunk network (not the engine's own) get their address. Nil means there are none.
+	// Networks is where containers on a baryon network (not Podman's own) get their address. Nil means there are none.
 	Networks    Networks
 	StorageRoot string
-	Engines     []string // endpoints to try in order, unix:///path
-	// Detect finds the engine; default engine.Detect. It is called again after a failure.
-	Detect    func(ctx context.Context, endpoints []string) (*engine.Client, error)
-	StopGrace time.Duration // how long a stop waits before the engine kills the container; default 10s
+	Socket      string // Podman's API socket, unix:///path; empty means podman.DefaultSocket
+	// Connect reaches Podman; default podman.Connect. It is called again after a failure.
+	Connect   func(ctx context.Context, socket string) (*podman.Client, error)
+	StopGrace time.Duration // how long a stop waits before Podman kills the container; default 10s
 	Logf      func(format string, args ...any)
 }
 
@@ -73,18 +73,18 @@ type Manager struct {
 	recMu sync.Mutex // serialises read-modify-write of an instance record
 
 	mu        sync.Mutex
-	client    *engine.Client
+	client    *podman.Client
 	following context.CancelFunc   // ends the follower of client's events; it goes with the client
 	opLocks   map[string]*nameLock // one operation at a time on an instance: see lockName
-	stopping  map[string]time.Time // names whose stop bunk asked for, to tell a stop from a crash
+	stopping  map[string]time.Time // names whose stop baryon asked for, to tell a stop from a crash
 	subs      map[chan vm.Event]struct{}
-	fwds      map[string]*portfwd.Forwarder // published ports of containers on a bunk network
+	fwds      map[string]*portfwd.Forwarder // published ports of containers on a baryon network
 }
 
-// New returns a Manager. It does not contact the engine until it is needed.
+// New returns a Manager. It does not contact Podman until it is needed.
 func New(cfg Config) *Manager {
-	if cfg.Detect == nil {
-		cfg.Detect = engine.Detect
+	if cfg.Connect == nil {
+		cfg.Connect = podman.Connect
 	}
 	if cfg.StopGrace == 0 {
 		cfg.StopGrace = 10 * time.Second
@@ -132,7 +132,7 @@ func (m *Manager) lockName(ctx context.Context, name string) (unlock func(), err
 	}
 }
 
-// StopAll stops every running container, in parallel, each getting the grace period before the engine kills it. It is
+// StopAll stops every running container, in parallel, each getting the grace period before Podman kills it. It is
 // what the daemon does when it exits and is not to leave instances running.
 func (m *Manager) StopAll(ctx context.Context) {
 	all, err := m.store.List()
@@ -148,7 +148,7 @@ func (m *Manager) StopAll(ctx context.Context) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := m.Stop(ctx, i.Name, false); err != nil && !errors.Is(err, vm.ErrNotRunning) && !errors.Is(err, ErrNoEngine) {
+			if _, err := m.Stop(ctx, i.Name, false); err != nil && !errors.Is(err, vm.ErrNotRunning) && !errors.Is(err, ErrNoPodman) {
 				m.cfg.Logf("%s: stop: %v", i.Name, err)
 			}
 		}()
@@ -156,7 +156,7 @@ func (m *Manager) StopAll(ctx context.Context) {
 	wg.Wait()
 }
 
-// Close stops following the engine. Running containers are left running: they belong to the engine.
+// Close stops following Podman. Running containers are left running: they belong to Podman.
 func (m *Manager) Close() {
 	m.cancel()
 	m.mu.Lock()
@@ -167,8 +167,8 @@ func (m *Manager) Close() {
 	m.mu.Unlock()
 }
 
-// onBunkNetwork reports whether the instance joins a bunk network rather than the engine's own.
-func onBunkNetwork(s instance.Spec) bool { return s.Network != instance.NetworkEngine }
+// onBaryonNetwork reports whether the instance joins a baryon network rather than Podman's own.
+func onBaryonNetwork(s instance.Spec) bool { return s.Network != instance.NetworkPodman }
 
 // closePorts stops the relay of a container's published ports.
 func (m *Manager) closePorts(name string) {
@@ -179,19 +179,19 @@ func (m *Manager) closePorts(name string) {
 	f.Close()
 }
 
-func containerName(instance string) string { return "bunk-" + instance }
+func containerName(instance string) string { return "baryon-" + instance }
 
-// engine returns the client, detecting the engine on first use and again after a failure.
-func (m *Manager) engine(ctx context.Context) (*engine.Client, error) {
+// connect returns the client, reaching Podman on first use and again after a failure.
+func (m *Manager) connect(ctx context.Context) (*podman.Client, error) {
 	m.mu.Lock()
 	c := m.client
 	m.mu.Unlock()
 	if c != nil {
 		return c, nil
 	}
-	c, err := m.cfg.Detect(ctx, m.cfg.Engines)
+	c, err := m.cfg.Connect(ctx, m.cfg.Socket)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNoEngine, err)
+		return nil, fmt.Errorf("%w: %v", ErrNoPodman, err)
 	}
 	m.mu.Lock()
 	first := m.client == nil
@@ -204,7 +204,7 @@ func (m *Manager) engine(ctx context.Context) (*engine.Client, error) {
 	}
 	m.mu.Unlock()
 	if first {
-		m.cfg.Logf("container engine at %s", c.Socket())
+		m.cfg.Logf("Podman at %s", c.Socket())
 		m.startFollowing(ctx, fctx, c)
 	}
 	return c, nil
@@ -214,14 +214,14 @@ func (m *Manager) engine(ctx context.Context) (*engine.Client, error) {
 const subscribeWait = 5 * time.Second
 
 type subscription struct {
-	ch  <-chan engine.Event
+	ch  <-chan podman.Event
 	err error
 }
 
-// startFollowing subscribes to the engine's events and follows them in the background. It waits
-// until the engine has accepted the subscription: the call that triggered it is usually a start,
+// startFollowing subscribes to Podman's events and follows them in the background. It waits
+// until Podman has accepted the subscription: the call that triggered it is usually a start,
 // and its events must not happen before anyone is listening.
-func (m *Manager) startFollowing(ctx, fctx context.Context, c *engine.Client) {
+func (m *Manager) startFollowing(ctx, fctx context.Context, c *podman.Client) {
 	sub := make(chan subscription, 1)
 	go func() {
 		ch, err := c.Events(fctx, LabelManaged+"=true")
@@ -231,15 +231,15 @@ func (m *Manager) startFollowing(ctx, fctx context.Context, c *engine.Client) {
 	got := false
 	select {
 	case first, got = <-sub:
-	case <-time.After(subscribeWait): // a slow engine: carry on, the follower picks the subscription up when it arrives
+	case <-time.After(subscribeWait): // a slow Podman: carry on, the follower picks the subscription up when it arrives
 	case <-ctx.Done():
 	}
 	go m.follow(fctx, c, first, got, sub)
 }
 
-// down forgets the engine after a connection failure, so the next call detects it again. Its follower ends with it: the
+// down forgets Podman after a connection failure, so the next call detects it again. Its follower ends with it: the
 // next detection starts its own, and two followers would publish every event twice.
-func (m *Manager) down(c *engine.Client) {
+func (m *Manager) down(c *podman.Client) {
 	m.mu.Lock()
 	if m.client == c {
 		m.client = nil
@@ -252,7 +252,7 @@ func (m *Manager) down(c *engine.Client) {
 }
 
 // specHash identifies the parts of a spec that are baked into a container. The CPU and memory limits are not among them:
-// the engine changes those on a container, running or not, so a change of limit must never remake the container.
+// Podman changes those on a container, running or not, so a change of limit must never remake the container.
 func specHash(s instance.Spec) string {
 	h := sha256.New()
 	for _, p := range [][]string{{s.Image, s.Network}, s.Command, s.Env, s.Ports, s.Volumes} {
@@ -266,9 +266,9 @@ func specHash(s instance.Spec) string {
 }
 
 // createOptions describes the container. resolv is the file that becomes its /etc/resolv.conf when it joins a
-// bunk network, whose DNS the engine knows nothing about.
-func createOptions(inst *instance.Instance, resolv string, keep []string) engine.CreateOptions {
-	o := engine.CreateOptions{
+// baryon network, whose DNS Podman knows nothing about.
+func createOptions(inst *instance.Instance, resolv string, keep []string) podman.CreateOptions {
+	o := podman.CreateOptions{
 		Name: containerName(inst.Name), Image: inst.Image, Cmd: inst.Command, Env: inst.Env,
 		Labels:      map[string]string{LabelManaged: "true", LabelInstance: inst.Name, LabelSpec: specHash(inst.Spec)},
 		MemoryBytes: int64(inst.Memory), NanoCPUs: int64(inst.CPUs) * 1_000_000_000,
@@ -277,20 +277,20 @@ func createOptions(inst *instance.Instance, resolv string, keep []string) engine
 		o.Binds = append(o.Binds, v.String())
 	}
 	o.Binds = append(o.Binds, keep...)
-	if onBunkNetwork(inst.Spec) {
-		// The engine gives the container nothing but a loopback; the daemon joins it to the bridge once it runs.
-		// Its ports are then relayed by the daemon too, as for a VM, because the engine has no network to publish on.
+	if onBaryonNetwork(inst.Spec) {
+		// Podman gives the container nothing but a loopback; the daemon joins it to the bridge once it runs.
+		// Its ports are then relayed by the daemon too, as for a VM, because Podman has no network to publish on.
 		o.NetworkMode, o.Hostname = "none", inst.Name
 		o.Binds = append(o.Binds, resolv+":/etc/resolv.conf:ro")
 		return o
 	}
-	for _, p := range inst.PortMaps() { // the engine would publish on every address when none is given: bunk's default is loopback
-		o.Ports = append(o.Ports, engine.PortBinding{HostIP: p.HostIP, HostPort: p.HostPort, ContainerPort: p.GuestPort, Proto: p.Proto})
+	for _, p := range inst.PortMaps() { // Podman would publish on every address when none is given: baryon's default is loopback
+		o.Ports = append(o.Ports, podman.PortBinding{HostIP: p.HostIP, HostPort: p.HostPort, ContainerPort: p.GuestPort, Proto: p.Proto})
 	}
 	return o
 }
 
-// Create records a new container instance. Nothing happens in the engine until it is started:
+// Create records a new container instance. Nothing happens in Podman until it is started:
 // the image is pulled and the container made then.
 func (m *Manager) Create(ctx context.Context, spec instance.Spec) (*instance.Instance, error) {
 	spec.Kind = instance.KindContainer
@@ -299,9 +299,9 @@ func (m *Manager) Create(ctx context.Context, spec instance.Spec) (*instance.Ins
 		return nil, fmt.Errorf("%w: %v", vm.ErrInvalid, err)
 	}
 	inst := &instance.Instance{Spec: spec, CreatedAt: time.Now().UTC().Truncate(time.Second)}
-	if onBunkNetwork(spec) {
+	if onBaryonNetwork(spec) {
 		if m.cfg.Networks == nil || !m.cfg.Networks.Has(spec.Network) {
-			return nil, fmt.Errorf("%w: network %q is not configured (containers can use %q, the engine's own network, or a bunk nat network)", vm.ErrInvalid, spec.Network, instance.NetworkEngine)
+			return nil, fmt.Errorf("%w: network %q is not configured (containers can use %q, Podman's own network, or a baryon nat network)", vm.ErrInvalid, spec.Network, instance.NetworkPodman)
 		}
 		mac, err := randomMAC()
 		if err != nil {
@@ -333,7 +333,7 @@ func (m *Manager) Get(ctx context.Context, name string) (*vm.Info, error) {
 		return nil, err
 	}
 	info := &vm.Info{Instance: inst, State: vm.StateUnknown, IP: m.addrOf(inst)}
-	c, err := m.engine(ctx)
+	c, err := m.connect(ctx)
 	if err != nil {
 		return info, nil
 	}
@@ -344,7 +344,7 @@ func (m *Manager) Get(ctx context.Context, name string) (*vm.Info, error) {
 		if ct.State.Running {
 			info.State, info.PID = vm.StateRunning, ct.State.Pid
 		}
-	case errors.Is(err, engine.ErrNotFound):
+	case errors.Is(err, podman.ErrNotFound):
 		info.State = vm.StateStopped // never started, or removed behind our back
 	default:
 		m.down(c)
@@ -352,9 +352,9 @@ func (m *Manager) Get(ctx context.Context, name string) (*vm.Info, error) {
 	return info, nil
 }
 
-// addrOf is the address a container holds on its bunk network, if it has one.
+// addrOf is the address a container holds on its baryon network, if it has one.
 func (m *Manager) addrOf(inst *instance.Instance) string {
-	if !onBunkNetwork(inst.Spec) || m.cfg.Networks == nil {
+	if !onBaryonNetwork(inst.Spec) || m.cfg.Networks == nil {
 		return ""
 	}
 	if a, ok := m.cfg.Networks.Addr(inst.Network, inst.Name); ok {
@@ -363,7 +363,7 @@ func (m *Manager) addrOf(inst *instance.Instance) string {
 	return ""
 }
 
-// List returns all container instances with their state, asking the engine once.
+// List returns all container instances with their state, asking Podman once.
 func (m *Manager) List(ctx context.Context) ([]*vm.Info, error) {
 	all, err := m.store.List()
 	var mine []*instance.Instance
@@ -376,7 +376,7 @@ func (m *Manager) List(ctx context.Context) ([]*vm.Info, error) {
 	state := map[string]string{}
 	known := false
 	if len(mine) > 0 {
-		if c, cerr := m.engine(ctx); cerr == nil {
+		if c, cerr := m.connect(ctx); cerr == nil {
 			if l, lerr := c.List(ctx, LabelManaged+"=true"); lerr == nil {
 				known = true
 				for _, s := range l {
@@ -411,7 +411,7 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	c, err := m.engine(ctx)
+	c, err := m.connect(ctx)
 	if err != nil {
 		return err
 	}
@@ -432,7 +432,7 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 	case err == nil && ct.State.Running:
 		return fmt.Errorf("%w: %s", vm.ErrRunning, name)
 	case err == nil && ct.Config.Labels[LabelManaged] != "true":
-		return fmt.Errorf("a container called %s exists and bunk did not make it: remove or rename it, bunk will not replace it", cname)
+		return fmt.Errorf("a container called %s exists and baryon did not make it: remove or rename it, baryon will not replace it", cname)
 	case err == nil && ct.Config.Labels[LabelSpec] != want:
 		keep = anonymousVolumes(ct, inst.Spec)
 		m.cfg.Logf("%s: the spec changed since the container was made: recreating it (%d data volume(s) carried over)", name, len(keep))
@@ -448,7 +448,7 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 				return fmt.Errorf("set the limits of %s: %w", name, err)
 			}
 		}
-	case err != nil && !errors.Is(err, engine.ErrNotFound):
+	case err != nil && !errors.Is(err, podman.ErrNotFound):
 		m.down(c)
 		return err
 	case err != nil:
@@ -459,7 +459,7 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 		id = ct.ID
 	} else {
 		resolv := ""
-		if onBunkNetwork(inst.Spec) {
+		if onBaryonNetwork(inst.Spec) {
 			if resolv, err = m.writeResolv(inst); err != nil {
 				return err
 			}
@@ -474,7 +474,7 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 	if err := c.Start(ctx, id); err != nil {
 		return fmt.Errorf("start %s: %w", name, err)
 	}
-	if onBunkNetwork(inst.Spec) {
+	if onBaryonNetwork(inst.Spec) {
 		if err := m.join(ctx, c, inst, id); err != nil {
 			c.Kill(ctx, id) // a container that cannot be reached would only look like it works
 			return fmt.Errorf("start %s: %w", name, err)
@@ -504,10 +504,10 @@ func (m *Manager) writeResolv(inst *instance.Instance) (string, error) {
 	return path, nil
 }
 
-// join connects the running container to its bunk network and starts relaying its published ports. It is
+// join connects the running container to its baryon network and starts relaying its published ports. It is
 // safe to repeat for a container that is already joined (after a daemon restart): the address is the same
 // and the link is only reconnected.
-func (m *Manager) join(ctx context.Context, c *engine.Client, inst *instance.Instance, id string) error {
+func (m *Manager) join(ctx context.Context, c *podman.Client, inst *instance.Instance, id string) error {
 	if m.cfg.Networks == nil {
 		return fmt.Errorf("network %q is not available", inst.Network)
 	}
@@ -516,7 +516,7 @@ func (m *Manager) join(ctx context.Context, c *engine.Client, inst *instance.Ins
 		return err
 	}
 	if !ct.State.Running || ct.State.Pid <= 0 {
-		return errors.New("the container exited before it could be connected to its network (see bunk logs)")
+		return errors.New("the container exited before it could be connected to its network (see bn logs)")
 	}
 	mac, err := m.macOf(inst)
 	if err != nil {
@@ -572,7 +572,7 @@ func randomMAC() (string, error) {
 	return fmt.Sprintf("52:54:00:%02x:%02x:%02x", b[0], b[1], b[2]), nil // the prefix QEMU's own devices use
 }
 
-// Reattach joins the containers that run on a bunk network to it again, for a daemon that has just started:
+// Reattach joins the containers that run on a baryon network to it again, for a daemon that has just started:
 // the bridge may be new, and the relays of published ports died with the old daemon. Failures are logged.
 func (m *Manager) Reattach(ctx context.Context) {
 	all, err := m.store.List()
@@ -582,14 +582,14 @@ func (m *Manager) Reattach(ctx context.Context) {
 	}
 	var mine []*instance.Instance
 	for _, i := range all {
-		if i.Kind == instance.KindContainer && onBunkNetwork(i.Spec) {
+		if i.Kind == instance.KindContainer && onBaryonNetwork(i.Spec) {
 			mine = append(mine, i)
 		}
 	}
 	if len(mine) == 0 {
 		return
 	}
-	c, err := m.engine(ctx)
+	c, err := m.connect(ctx)
 	if err != nil {
 		m.cfg.Logf("reattach: %v", err)
 		return
@@ -605,7 +605,7 @@ func (m *Manager) Reattach(ctx context.Context) {
 	}
 }
 
-// Stop asks the container to stop, and the engine kills it after the grace period. With force it
+// Stop asks the container to stop, and Podman kills it after the grace period. With force it
 // is killed at once. It reports whether the container had to be killed.
 func (m *Manager) Stop(ctx context.Context, name string, force bool) (killed bool, err error) {
 	unlock, err := m.lockName(ctx, name)
@@ -616,13 +616,13 @@ func (m *Manager) Stop(ctx context.Context, name string, force bool) (killed boo
 	if _, err := m.get(name); err != nil {
 		return false, err
 	}
-	c, err := m.engine(ctx)
+	c, err := m.connect(ctx)
 	if err != nil {
 		return false, err
 	}
 	cname := containerName(name)
 	ct, err := c.Inspect(ctx, cname)
-	if errors.Is(err, engine.ErrNotFound) || err == nil && !ct.State.Running {
+	if errors.Is(err, podman.ErrNotFound) || err == nil && !ct.State.Running {
 		return false, fmt.Errorf("%w: %s", vm.ErrNotRunning, name)
 	}
 	if err != nil {
@@ -666,7 +666,7 @@ func (m *Manager) Delete(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	c, err := m.engine(ctx)
+	c, err := m.connect(ctx)
 	if err != nil {
 		return fmt.Errorf("%w (the container could not be checked or removed, so %s was kept)", err, name)
 	}
@@ -675,17 +675,17 @@ func (m *Manager) Delete(ctx context.Context, name string) error {
 	case err == nil && ct.State.Running:
 		return fmt.Errorf("%w: stop %s first", vm.ErrRunning, name)
 	case err == nil:
-		if err := c.Remove(ctx, ct.ID, true); err != nil && !errors.Is(err, engine.ErrNotFound) {
+		if err := c.Remove(ctx, ct.ID, true); err != nil && !errors.Is(err, podman.ErrNotFound) {
 			return err
 		}
-	case !errors.Is(err, engine.ErrNotFound):
+	case !errors.Is(err, podman.ErrNotFound):
 		m.down(c)
 		return err
 	}
 	if err := m.store.Delete(name); err != nil {
 		return err
 	}
-	if onBunkNetwork(inst.Spec) && m.cfg.Networks != nil {
+	if onBaryonNetwork(inst.Spec) && m.cfg.Networks != nil {
 		m.cfg.Networks.Release(inst.Network, name)
 	}
 	return nil
@@ -723,10 +723,10 @@ func (m *Manager) Update(ctx context.Context, name string, spec instance.Spec, d
 	next.Image, next.CPUs, next.Memory, next.Autostart = spec.Image, spec.CPUs, spec.Memory, spec.Autostart
 	next.Command, next.Env, next.Ports, next.Volumes = spec.Command, spec.Env, spec.Ports, spec.Volumes
 	next.Network = spec.Network
-	if onBunkNetwork(next.Spec) && (m.cfg.Networks == nil || !m.cfg.Networks.Has(next.Network)) {
-		return nil, fmt.Errorf("%w: network %q is not configured (containers can use %q or a bunk nat network)", vm.ErrInvalid, next.Network, instance.NetworkEngine)
+	if onBaryonNetwork(next.Spec) && (m.cfg.Networks == nil || !m.cfg.Networks.Has(next.Network)) {
+		return nil, fmt.Errorf("%w: network %q is not configured (containers can use %q or a baryon nat network)", vm.ErrInvalid, next.Network, instance.NetworkPodman)
 	}
-	if onBunkNetwork(next.Spec) && next.MAC == "" {
+	if onBaryonNetwork(next.Spec) && next.MAC == "" {
 		mac, err := randomMAC()
 		if err != nil {
 			return nil, err
@@ -754,10 +754,10 @@ func (m *Manager) Update(ctx context.Context, name string, spec instance.Spec, d
 
 	res := &vm.UpdateResult{Changed: changed, DryRun: dryRun}
 	if info, err := m.Get(ctx, name); err == nil && info.State == vm.StateRunning {
-		// The engines change CPU and memory limits of a running container; nothing else in a spec is that kind.
+		// Podman change CPU and memory limits of a running container; nothing else in a spec is that kind.
 		if live := slices.Contains(changed, "cpus") || slices.Contains(changed, "memory"); live &&
 			next.CPUs > 0 && next.Memory > 0 && !slices.Contains(changed, "image") {
-			if c, cerr := m.engine(ctx); cerr == nil {
+			if c, cerr := m.connect(ctx); cerr == nil {
 				if !dryRun {
 					cerr = c.UpdateLimits(ctx, containerName(name), int64(next.Memory), int64(next.CPUs)*1_000_000_000)
 				}
@@ -814,33 +814,33 @@ func (m *Manager) StartAutostart(ctx context.Context) {
 }
 
 // Logs writes a container's output to stdout and stderr. A container that was never started has none.
-func (m *Manager) Logs(ctx context.Context, name string, o engine.LogsOptions, stdout, stderr io.Writer) error {
+func (m *Manager) Logs(ctx context.Context, name string, o podman.LogsOptions, stdout, stderr io.Writer) error {
 	if _, err := m.get(name); err != nil {
 		return err
 	}
-	c, err := m.engine(ctx)
+	c, err := m.connect(ctx)
 	if err != nil {
 		return err
 	}
 	err = c.Logs(ctx, containerName(name), o, stdout, stderr)
-	if errors.Is(err, engine.ErrNotFound) {
+	if errors.Is(err, podman.ErrNotFound) {
 		return nil
 	}
 	return err
 }
 
 // DialExec opens an agent-protocol connection that runs commands in a running container; it is
-// what `bunk exec` talks to, like the connection to a guest agent in a VM.
+// what `bn exec` talks to, like the connection to a guest agent in a VM.
 func (m *Manager) DialExec(ctx context.Context, name string) (net.Conn, error) {
 	if _, err := m.get(name); err != nil {
 		return nil, err
 	}
-	c, err := m.engine(ctx)
+	c, err := m.connect(ctx)
 	if err != nil {
 		return nil, err
 	}
 	ct, err := c.Inspect(ctx, containerName(name))
-	if errors.Is(err, engine.ErrNotFound) || err == nil && !ct.State.Running {
+	if errors.Is(err, podman.ErrNotFound) || err == nil && !ct.State.Running {
 		return nil, fmt.Errorf("%w: %s", vm.ErrNotRunning, name)
 	}
 	if err != nil {
@@ -880,9 +880,9 @@ func (m *Manager) publish(e vm.Event) {
 	}
 }
 
-// follow turns the engine's container events into bunk events until the manager is closed,
+// follow turns Podman's container events into bn events until the manager is closed,
 // reconnecting if the stream ends.
-func (m *Manager) follow(fctx context.Context, c *engine.Client, first subscription, got bool, pending <-chan subscription) {
+func (m *Manager) follow(fctx context.Context, c *podman.Client, first subscription, got bool, pending <-chan subscription) {
 	if !got {
 		select {
 		case first = <-pending:
@@ -909,7 +909,7 @@ func (m *Manager) follow(fctx context.Context, c *engine.Client, first subscript
 	}
 }
 
-func (m *Manager) translate(ev engine.Event) {
+func (m *Manager) translate(ev podman.Event) {
 	name := ev.Attributes[LabelInstance]
 	if name == "" {
 		return
@@ -917,13 +917,13 @@ func (m *Manager) translate(ev engine.Event) {
 	switch ev.Action {
 	case "start":
 		m.publish(vm.Event{Instance: name, Type: "started"})
-	case "die":
+	case "died": // Podman's name for the exit of a container
 		m.closePorts(name)
 		m.mu.Lock()
 		_, asked := m.stopping[name]
 		delete(m.stopping, name)
 		m.mu.Unlock()
-		code := ev.Attributes["exitCode"]
+		code := ev.Attributes["containerExitCode"]
 		switch {
 		case asked:
 			m.publish(vm.Event{Instance: name, Type: "stopped", Detail: "stopped"})
@@ -935,14 +935,14 @@ func (m *Manager) translate(ev engine.Event) {
 	}
 }
 
-// Stats returns a reading for every container instance. A container the engine does not report (stopped, or the
-// engine down) is listed with its state only.
+// Stats returns a reading for every container instance. A container Podman does not report (stopped, or the
+// Podman down) is listed with its state only.
 func (m *Manager) Stats(ctx context.Context) ([]vm.Stat, error) {
 	infos, err := m.List(ctx)
 	out := make([]vm.Stat, 0, len(infos))
-	var c *engine.Client
+	var c *podman.Client
 	if len(infos) > 0 {
-		c, _ = m.engine(ctx)
+		c, _ = m.connect(ctx)
 	}
 	for _, info := range infos {
 		s := vm.Stat{Name: info.Name, Kind: string(instance.KindContainer), State: info.State, CPUs: info.CPUs,
@@ -950,13 +950,13 @@ func (m *Manager) Stats(ctx context.Context) ([]vm.Stat, error) {
 		if info.State == vm.StateRunning && c != nil {
 			if u, uerr := c.Usage(ctx, containerName(info.Name)); uerr == nil {
 				s.CPUNanos, s.MemBytes, s.DiskRead, s.DiskWrite = u.CPUNanos, u.MemBytes, u.DiskRead, u.DiskWrite
-				if u.MemLimit > 0 && u.MemLimit < 1<<60 && s.MemLimit == 0 { // an engine reports the host's memory when there is no limit
+				if u.MemLimit > 0 && u.MemLimit < 1<<60 && s.MemLimit == 0 { // Podman reports the host's memory when there is no limit
 					s.MemLimit = u.MemLimit
 				}
 				s.NetRx, s.NetTx, s.NetKnown = u.NetRx, u.NetTx, u.HasNet
 			}
-			if onBunkNetwork(info.Spec) && info.PID > 0 {
-				// The engine knows nothing of the interface bunk put in its namespace; the host can read it.
+			if onBaryonNetwork(info.Spec) && info.PID > 0 {
+				// Podman knows nothing of the interface baryon put in its namespace; the host can read it.
 				if rx, tx, ok := netDev("/proc", info.PID, "eth0"); ok {
 					s.NetRx, s.NetTx, s.NetKnown = rx, tx, true
 				}

@@ -11,17 +11,17 @@ labels: bug
 ## How to reproduce
 
 ```
-bunk ...
+baryon ...
 ```
 
 ## Your host
 
-- `bunk version --long`:
+- `bn version --long`:
 - Distribution and kernel (`uname -r`):
 - QEMU (`qemu-system-x86_64 --version`):
-- Container engine, if relevant:
-- `bunk doctor` output:
+- Podman version, if relevant:
+- `bn doctor` output:
 
 ## Logs
 
-<!-- `journalctl -u bunk` or the daemon's stderr. Remove secrets such as cloud-init user-data. -->
+<!-- `journalctl -u baryon` or the daemon's stderr. Remove secrets such as cloud-init user-data. -->

@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
-	"github.com/htcosta/bunk/internal/client"
+	"github.com/htcosta/baryon/internal/client"
 )
 
 // detachKey is Ctrl-], the same key telnet and virsh console use.

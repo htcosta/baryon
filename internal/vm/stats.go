@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // Stat is a reading of what one instance uses. The counters (CPU time, disk and network bytes) only ever
@@ -36,7 +36,7 @@ type Stat struct {
 }
 
 const (
-	clockTicks   = 100 // USER_HZ: the unit of /proc/PID/stat's times, 100 on every Linux architecture bunk runs on
+	clockTicks   = 100 // USER_HZ: the unit of /proc/PID/stat's times, 100 on every Linux architecture baryon runs on
 	statsTimeout = 2 * time.Second
 	sysClassNet  = "/sys/class/net"
 )

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/portfwd"
+	"github.com/htcosta/baryon/internal/portfwd"
 )
 
 // Start, Stop, Delete and Update each look at the container and then change it. Two of them on one instance at once used to
@@ -83,7 +83,7 @@ func TestStartAndDeleteTogetherNeverLeaveAContainerOfADeletedInstance(t *testing
 		go func() { defer wg.Done(); m.Delete(ctx(t), name) }()
 		wg.Wait()
 		if _, err := m.Get(ctx(t), name); err != nil { // the record is gone: so must the container be
-			if c, ok := e.Get("bunk-" + name); ok && c.Status == "running" {
+			if c, ok := e.Get("baryon-" + name); ok && c.Status == "running" {
 				t.Fatalf("round %d: the instance %s was deleted and its container is running", i, name)
 			}
 		} else {
@@ -93,7 +93,7 @@ func TestStartAndDeleteTogetherNeverLeaveAContainerOfADeletedInstance(t *testing
 	}
 }
 
-// A stop the engine refuses leaves the container running: its ports must stay open, and its eventual exit is not one that bunk
+// A stop Podman refuses leaves the container running: its ports must stay open, and its eventual exit is not one that baryon
 // asked for.
 func TestAFailedStopKeepsThePortsAndTheNextExitIsStillACrash(t *testing.T) {
 	m, e := setup(t)
@@ -118,7 +118,7 @@ func TestAFailedStopKeepsThePortsAndTheNextExitIsStillACrash(t *testing.T) {
 	}
 	for _, force := range []bool{false, true} {
 		if _, err := m.Stop(ctx(t), "web1", force); err == nil {
-			t.Fatalf("force=%v: the engine refused and Stop said nothing", force)
+			t.Fatalf("force=%v: Podman refused and Stop said nothing", force)
 		}
 		m.mu.Lock()
 		_, ports := m.fwds["web1"]
@@ -131,7 +131,7 @@ func TestAFailedStopKeepsThePortsAndTheNextExitIsStillACrash(t *testing.T) {
 			t.Errorf("force=%v: the stop is marked as asked for although it failed", force)
 		}
 	}
-	e.Crash("bunk-web1", 3)
+	e.Crash("baryon-web1", 3)
 	deadline := time.After(10 * time.Second)
 	for {
 		select {
@@ -169,8 +169,8 @@ func TestASuccessfulStopClosesThePorts(t *testing.T) {
 	}
 }
 
-// After the engine went down and came back, the old follower must be gone: two of them publish every event twice.
-func TestAnEngineThatCameBackIsFollowedOnce(t *testing.T) {
+// After Podman went down and came back, the old follower must be gone: two of them publish every event twice.
+func TestPodmanThatCameBackIsFollowedOnce(t *testing.T) {
 	m, e := setup(t)
 	ch, cancel := m.Subscribe()
 	defer cancel()
@@ -182,14 +182,14 @@ func TestAnEngineThatCameBackIsFollowedOnce(t *testing.T) {
 	old := m.client
 	m.mu.Unlock()
 	m.down(old)
-	if _, err := m.engine(ctx(t)); err != nil { // detected again: a new follower
+	if _, err := m.connect(ctx(t)); err != nil { // detected again: a new follower
 		t.Fatal(err)
 	}
 	time.Sleep(300 * time.Millisecond) // the old follower, if it lived, subscribes again by now
 	for len(ch) > 0 {
 		<-ch
 	}
-	e.Crash("bunk-web1", 3)
+	e.Crash("baryon-web1", 3)
 	crashed := 0
 	timeout := time.After(1500 * time.Millisecond)
 loop:

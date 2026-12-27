@@ -14,16 +14,16 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
-	"github.com/htcosta/bunk/internal/agent"
+	"github.com/htcosta/baryon/internal/agent"
 )
 
-// ExitError makes the bunk process end with a given status without printing anything: the status
-// of a command run with bunk exec, as a shell would pass it on.
+// ExitError makes the baryon process end with a given status without printing anything: the status
+// of a command run with bn exec, as a shell would pass it on.
 type ExitError struct{ Code int }
 
 func (e *ExitError) Error() string { return fmt.Sprintf("exit status %d", e.Code) }
 
-// abortAfter is how many signals bunk exec forwards before it gives up on a guest that does not
+// abortAfter is how many signals bn exec forwards before it gives up on a guest that does not
 // react and ends the session itself.
 const abortAfter = 3
 
@@ -38,19 +38,19 @@ func (a *app) execCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "exec [flags] NAME [COMMAND [ARG...]]",
 		Short: "Run a command in a running instance",
-		Long: "Run a command inside a running instance, through the bunk agent in the guest. Without a command it\n" +
+		Long: "Run a command inside a running instance, through the baryon agent in the guest. Without a command it\n" +
 			"starts the guest's login shell. When both stdin and stdout are terminals the command gets a terminal\n" +
 			"of its own (-t / -T force it either way); otherwise stdout and stderr stay separate.\n\n" +
-			"bunk exits with the command's status (128+n if signal n killed it). Signals sent to bunk are passed\n" +
-			"on to the command; if it ignores three of them, bunk gives up on it. Flags go before NAME; what\n" +
+			"baryon exits with the command's status (128+n if signal n killed it). Signals sent to baryon are passed\n" +
+			"on to the command; if it ignores three of them, baryon gives up on it. Flags go before NAME; what\n" +
 			"follows NAME is the command.\n\n" +
-			"The instance needs the agent (bunk launch --agent), which cloud-init installs on its first boot:\n" +
+			"The instance needs the agent (bn launch --agent), which cloud-init installs on its first boot:\n" +
 			"right after launch use --wait to give the guest time. Examples:\n\n" +
-			"  bunk exec web1                      # a shell\n" +
-			"  bunk exec web1 systemctl status nginx\n" +
-			"  bunk exec -e DEBUG=1 --cwd /srv web1 ./run.sh\n" +
-			"  bunk exec --user deploy web1 ./deploy.sh\n" +
-			"  bunk exec --wait 3m web1 cloud-init status --wait",
+			"  bn exec web1                      # a shell\n" +
+			"  bn exec web1 systemctl status nginx\n" +
+			"  bn exec -e DEBUG=1 --cwd /srv web1 ./run.sh\n" +
+			"  bn exec --user deploy web1 ./deploy.sh\n" +
+			"  bn exec --wait 3m web1 cloud-init status --wait",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if tty && noTTY {
@@ -62,7 +62,7 @@ func (a *app) execCmd() *cobra.Command {
 			}
 			useTTY := tty || (!noTTY && isTerminal(a.Stdin) && isTerminal(a.Stdout))
 			argv := args[1:]
-			if len(argv) > 0 && argv[0] == "--" { // "bunk exec NAME -- cmd": flag parsing already stopped at NAME
+			if len(argv) > 0 && argv[0] == "--" { // "bn exec NAME -- cmd": flag parsing already stopped at NAME
 				argv = argv[1:]
 			}
 			req := agent.Request{Argv: argv, Env: env, Cwd: cwd, User: user, TTY: useTTY}
@@ -123,7 +123,7 @@ func (a *app) execCmd() *cobra.Command {
 			case err == nil && exit.Code != 0:
 				return &ExitError{Code: exit.Code}
 			case err != nil && ctx.Err() != nil:
-				fmt.Fprintln(a.Stderr, "bunk: gave up on the command")
+				fmt.Fprintln(a.Stderr, "baryon: gave up on the command")
 				return &ExitError{Code: 130}
 			}
 			return err

@@ -27,7 +27,7 @@ func (e *ConsoleEnded) Error() string {
 // Console connects to the serial console of a running instance. With history the first output is
 // what the guest printed recently (the boot log).
 func (c *Client) Console(ctx context.Context, name string, history bool) (*Console, error) {
-	u := fmt.Sprintf("ws://bunk/v1/instances/%s/console?history=%t", url.PathEscape(name), history)
+	u := fmt.Sprintf("ws://baryon/v1/instances/%s/console?history=%t", url.PathEscape(name), history)
 	ws, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: c.http, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		if resp != nil && resp.StatusCode != http.StatusSwitchingProtocols {

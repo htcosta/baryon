@@ -19,14 +19,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/htcosta/bunk/internal/cloudinit"
-	"github.com/htcosta/bunk/internal/fsutil"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/iso9660"
-	"github.com/htcosta/bunk/internal/network"
-	"github.com/htcosta/bunk/internal/portfwd"
-	"github.com/htcosta/bunk/internal/qemu"
-	"github.com/htcosta/bunk/internal/qmp"
+	"github.com/htcosta/baryon/internal/cloudinit"
+	"github.com/htcosta/baryon/internal/fsutil"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/iso9660"
+	"github.com/htcosta/baryon/internal/network"
+	"github.com/htcosta/baryon/internal/portfwd"
+	"github.com/htcosta/baryon/internal/qemu"
+	"github.com/htcosta/baryon/internal/qmp"
 )
 
 const (
@@ -41,14 +41,14 @@ const (
 type proc struct {
 	name    string
 	cid     uint32 // vsock context id of an instance with an agent, else 0; set before QEMU starts, then read-only
-	network string // bunk network whose tap must be removed when the process is gone; set before QEMU starts, then read-only
+	network string // baryon network whose tap must be removed when the process is gone; set before QEMU starts, then read-only
 	cmd     *exec.Cmd
 	pidv    atomic.Int32               // the pid of the QEMU this daemon started, set once it is running; read by Stop from another goroutine
 	mon     atomic.Pointer[qmp.Client] // set once QEMU's monitor is connected
 	console atomic.Pointer[console]    // set once the serial console is connected
 
-	extra    []string           // bunk networks of the extra interfaces, whose taps go with the process; guarded by mu
-	fwd      *portfwd.Forwarder // published ports of an instance on a bunk network; set before the process or its watcher starts, then read-only
+	extra    []string           // baryon networks of the extra interfaces, whose taps go with the process; guarded by mu
+	fwd      *portfwd.Forwarder // published ports of an instance on a baryon network; set before the process or its watcher starts, then read-only
 	tpmPID   int                // the instance's swtpm, if it has one; killed when the process is gone
 	adopted  bool               // a QEMU a previous daemon started: not our child, so no exit status and no Wait
 	adoptPID int                // its pid
@@ -457,7 +457,7 @@ func (m *Manager) DialAgent(ctx context.Context, name string, wait time.Duration
 		}
 		if !time.Now().Before(deadline) {
 			return nil, fmt.Errorf("%w: %s does not answer (%v); the guest may still be booting (wait for it with --wait), "+
-				"or its agent is not installed (see 'bunk console %s')", ErrAgentUnreachable, name, err, name)
+				"or its agent is not installed (see 'bn console %s')", ErrAgentUnreachable, name, err, name)
 		}
 		select {
 		case <-time.After(agentRetryEvery):
@@ -575,7 +575,7 @@ func (m *Manager) attachExtra(p *proc, name string, x instance.NIC) (qemu.NIC, e
 }
 
 // publishPorts sets up the instance's published ports. On the user network QEMU forwards them itself;
-// on a bunk network the daemon listens on the host and relays to the instance's address. The listening
+// on a baryon network the daemon listens on the host and relays to the instance's address. The listening
 // happens before the guest starts, so a port that is taken fails the start.
 func (m *Manager) publishPorts(p *proc, inst *instance.Instance, nic *qemu.NIC, addr netip.Addr) error {
 	ports := inst.PortMaps()
@@ -598,7 +598,7 @@ func (m *Manager) publishPorts(p *proc, inst *instance.Instance, nic *qemu.NIC, 
 
 func (m *Manager) startForwarder(name, networkName string, ports []instance.PortMap, addr netip.Addr) (*portfwd.Forwarder, error) {
 	if !addr.IsValid() {
-		return nil, fmt.Errorf("start %s: ports cannot be published on network %q: it is bridged to the host's network, so bunk does not know the instance's address (use a nat network or the user network)", name, networkName)
+		return nil, fmt.Errorf("start %s: ports cannot be published on network %q: it is bridged to the host's network, so baryon does not know the instance's address (use a nat network or the user network)", name, networkName)
 	}
 	maps := portfwd.ForPorts(ports, addr)
 	f, err := portfwd.Start(maps, m.cfg.Logf)
@@ -642,7 +642,7 @@ func (m *Manager) connect(ctx context.Context, p *proc, socket string) (*qmp.Cli
 	}
 }
 
-// followEvents turns QMP events into bunk events and ejects the install ISO once the guest
+// followEvents turns QMP events into bn events and ejects the install ISO once the guest
 // has reset or shut down for the first time after an install boot.
 func (m *Manager) followEvents(p *proc) {
 	defer close(p.eventsDone)
@@ -854,7 +854,7 @@ func strayProcess(runDir, name string) (int, bool) {
 	if err != nil {
 		return 0, false
 	}
-	return pid, bytes.Contains(cmdline, []byte(name+",process=bunk-"+name))
+	return pid, bytes.Contains(cmdline, []byte(name+",process=baryon-"+name))
 }
 
 func logTail(path string) string {

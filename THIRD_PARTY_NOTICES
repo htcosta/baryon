@@ -1,6 +1,6 @@
-Third-party code shipped inside bunk
+Third-party code shipped inside baryon
 ====================================
 
-bunk's Go dependencies are listed in go.mod and checked by `mise run depcheck`. No third-party code is copied into
+baryon's Go dependencies are listed in go.mod and checked by `mise run depcheck`. No third-party code is copied into
 the repository or embedded in the binary beyond them. (The noVNC client that earlier versions embedded was removed with the
 graphical console.)

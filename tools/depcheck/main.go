@@ -1,4 +1,4 @@
-// Command depcheck screens every Go module compiled into bunk against the dependency
+// Command depcheck screens every Go module compiled into baryon against the dependency
 // policy in docs/requirements.md: not archived, recent activity, permissive license and no
 // known vulnerability for the exact version in use. It exits non-zero on any failure.
 //
@@ -83,7 +83,7 @@ func defaultCacheDir() string {
 		return d
 	}
 	if d, err := os.UserCacheDir(); err == nil {
-		return filepath.Join(d, "bunk-depcheck")
+		return filepath.Join(d, "baryon-depcheck")
 	}
 	return ""
 }

@@ -13,30 +13,30 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/htcosta/bunk/internal/disk"
-	"github.com/htcosta/bunk/internal/image"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/qemu"
+	"github.com/htcosta/baryon/internal/disk"
+	"github.com/htcosta/baryon/internal/image"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/qemu"
 )
 
 // These drive a real QEMU through the Manager. They need the same environment as the tests in
-// internal/qemu (BUNK_QEMU, BUNK_QEMU_IMG, BUNK_QEMU_DATADIR, BUNK_GOLDEN, BUNK_KERNEL, BUNK_INITRD,
-// BUNK_ISO) and run under TCG when /dev/kvm is missing:
+// internal/qemu (BARYON_QEMU, BARYON_QEMU_IMG, BARYON_QEMU_DATADIR, BARYON_GOLDEN, BARYON_KERNEL, BARYON_INITRD,
+// BARYON_ISO) and run under TCG when /dev/kvm is missing:
 //
 //	go test -tags integration -timeout 25m -run 'TestReal' ./internal/vm/
 func realManager(t *testing.T) (*Manager, string) {
 	t.Helper()
-	bin := os.Getenv("BUNK_QEMU")
+	bin := os.Getenv("BARYON_QEMU")
 	if bin == "" {
-		t.Skip("BUNK_QEMU not set")
+		t.Skip("BARYON_QEMU not set")
 	}
 	storage := t.TempDir()
 	cfg := Config{
 		StorageRoot: storage, RuntimeDir: shortDir(t), QEMUBin: bin,
-		QEMUImg: disk.QemuImg{Bin: os.Getenv("BUNK_QEMU_IMG")}, Accel: qemu.AccelTCG,
+		QEMUImg: disk.QemuImg{Bin: os.Getenv("BARYON_QEMU_IMG")}, Accel: qemu.AccelTCG,
 		StopGrace: 3 * time.Minute, Logf: t.Logf,
 	}
-	if d := os.Getenv("BUNK_QEMU_DATADIR"); d != "" {
+	if d := os.Getenv("BARYON_QEMU_DATADIR"); d != "" {
 		cfg.QEMUArgs = []string{"-L", d}
 	}
 	m := New(cfg)
@@ -130,7 +130,7 @@ func tail(s string) string {
 func TestRealMicroVMLifecycle(t *testing.T) {
 	m, storage := realManager(t)
 	// No kernel, initrd or command line: the microVM boots the kernel taken out of the image.
-	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"), needEnv(t, "BUNK_QEMU_IMG"))
+	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"), needEnv(t, "BARYON_QEMU_IMG"))
 	ctx := context.Background()
 
 	inst, err := m.Create(ctx, instance.Spec{
@@ -192,7 +192,7 @@ func TestRealMicroVMLifecycle(t *testing.T) {
 func TestRealISOInstallEjectsTheISO(t *testing.T) {
 	m, _ := realManager(t)
 	ctx := context.Background()
-	inst, err := m.Create(ctx, instance.Spec{Name: "inst1", ISO: needEnv(t, "BUNK_ISO"), Disk: 1 * instance.GiB, Memory: 512 * instance.MiB, CPUs: 2})
+	inst, err := m.Create(ctx, instance.Spec{Name: "inst1", ISO: needEnv(t, "BARYON_ISO"), Disk: 1 * instance.GiB, Memory: 512 * instance.MiB, CPUs: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,17 +239,17 @@ func TestRealISOInstallEjectsTheISO(t *testing.T) {
 // and a second boot of the same instance does not run first-boot modules again.
 func TestRealCloudInit(t *testing.T) {
 	m, storage := realManager(t)
-	golden(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"))
+	golden(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"))
 	ctx := context.Background()
 
-	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHeyKLWHP3cOBRUqtuhn0i3wg9cgZWrLcVbBmb25qQbT bunk-test-key"
+	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHeyKLWHP3cOBRUqtuhn0i3wg9cgZWrLcVbBmb25qQbT baryon-test-key"
 	if _, err := m.Create(ctx, instance.Spec{
 		Name: "ci1", Kind: instance.KindMicroVM, Image: "debian-13", Clone: instance.CloneLinked,
-		CPUs: 4, Memory: 1 * instance.GiB, Kernel: needEnv(t, "BUNK_KERNEL"), Initrd: needEnv(t, "BUNK_INITRD"),
+		CPUs: 4, Memory: 1 * instance.GiB, Kernel: needEnv(t, "BARYON_KERNEL"), Initrd: needEnv(t, "BARYON_INITRD"),
 		Cmdline: "console=ttyS0 root=/dev/vda1 rootwait ro",
 		CloudInit: &instance.CloudInit{
 			SSHKeys:  []string{key},
-			UserData: "#cloud-config\nruncmd:\n  - [ sh, -c, \"echo BUNKCI host=$(hostname) keys=$(grep -c bunk-test-key /home/debian/.ssh/authorized_keys) > /dev/console\" ]\n",
+			UserData: "#cloud-config\nruncmd:\n  - [ sh, -c, \"echo BARYONCI host=$(hostname) keys=$(grep -c baryon-test-key /home/debian/.ssh/authorized_keys) > /dev/console\" ]\n",
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -260,7 +260,7 @@ func TestRealCloudInit(t *testing.T) {
 	if err := m.Start(ctx, "ci1"); err != nil {
 		t.Fatal(err)
 	}
-	consoleUntil(t, m, "ci1", "BUNKCI host=ci1 keys=1", 12*time.Minute)
+	consoleUntil(t, m, "ci1", "BARYONCI host=ci1 keys=1", 12*time.Minute)
 	if killed, err := m.Stop(ctx, "ci1", false); err != nil || killed {
 		t.Fatalf("Stop = %v, %v", killed, err)
 	}
@@ -270,29 +270,29 @@ func TestRealCloudInit(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := consoleUntil(t, m, "ci1", "finished at", 12*time.Minute) // cloud-init's last line, after the user-data stage
-	if strings.Contains(second, "BUNKCI") {
+	if strings.Contains(second, "BARYONCI") {
 		t.Errorf("first-boot user-data ran again on the second boot (instance-id not stable?)")
 	}
 	m.Stop(ctx, "ci1", false)
 }
 
 // TestRealCloudInitFromAnISO is TestRealCloudInit on a QEMU without vvfat: the seed reaches the guest as an
-// ISO 9660 image that bunk wrote itself, and cloud-init must find it by its label, read the Joliet names
+// ISO 9660 image that baryon wrote itself, and cloud-init must find it by its label, read the Joliet names
 // (user-data, meta-data) and act on them. The bigger the part of the writer a real kernel has read, the less
 // the unit tests have to be trusted: a hostname from meta-data and a key and a command from user-data.
 func TestRealCloudInitFromAnISO(t *testing.T) {
 	m, storage := realManager(t)
 	m.cfg.HasVVFAT = func(context.Context) (bool, error) { return false, nil }
-	golden(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"))
+	golden(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"))
 	ctx := context.Background()
-	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHeyKLWHP3cOBRUqtuhn0i3wg9cgZWrLcVbBmb25qQbT bunk-test-key"
+	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHeyKLWHP3cOBRUqtuhn0i3wg9cgZWrLcVbBmb25qQbT baryon-test-key"
 	if _, err := m.Create(ctx, instance.Spec{
 		Name: "iso1", Kind: instance.KindMicroVM, Image: "debian-13", Clone: instance.CloneLinked,
-		CPUs: 4, Memory: 1 * instance.GiB, Kernel: needEnv(t, "BUNK_KERNEL"), Initrd: needEnv(t, "BUNK_INITRD"),
+		CPUs: 4, Memory: 1 * instance.GiB, Kernel: needEnv(t, "BARYON_KERNEL"), Initrd: needEnv(t, "BARYON_INITRD"),
 		Cmdline: "console=ttyS0 root=/dev/vda1 rootwait ro",
 		CloudInit: &instance.CloudInit{
 			SSHKeys:  []string{key},
-			UserData: "#cloud-config\nruncmd:\n  - [ sh, -c, \"echo BUNKISO host=$(hostname) keys=$(grep -c bunk-test-key /home/debian/.ssh/authorized_keys) > /dev/console\" ]\n",
+			UserData: "#cloud-config\nruncmd:\n  - [ sh, -c, \"echo BARYONISO host=$(hostname) keys=$(grep -c baryon-test-key /home/debian/.ssh/authorized_keys) > /dev/console\" ]\n",
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -300,7 +300,7 @@ func TestRealCloudInitFromAnISO(t *testing.T) {
 	if err := m.Start(ctx, "iso1"); err != nil {
 		t.Fatal(err)
 	}
-	consoleUntil(t, m, "iso1", "BUNKISO host=iso1 keys=1", 12*time.Minute)
+	consoleUntil(t, m, "iso1", "BARYONISO host=iso1 keys=1", 12*time.Minute)
 	if _, err := m.Stop(ctx, "iso1", true); err != nil {
 		t.Fatal(err)
 	}

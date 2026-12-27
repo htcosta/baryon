@@ -17,14 +17,14 @@ func TestAQueryFromOutsideTheNetworkIsRefused(t *testing.T) {
 	p := mustPool(t, "10.88.0.0/24", "")
 	p.Allocate("web", "52:54:00:00:00:01")
 	up := startUpstream(t)
-	d := &DNS{Pool: p, Domain: "bunk.internal", Upstream: []string{up}} // no Allow: the default rule
-	addr := startDNS(t, d, d.Serve)                                     // the test queries from 127.0.0.1
-	for _, name := range []string{"web.bunk.internal.", "example.com."} {
+	d := &DNS{Pool: p, Domain: "baryon.internal", Upstream: []string{up}} // no Allow: the default rule
+	addr := startDNS(t, d, d.Serve)                                       // the test queries from 127.0.0.1
+	for _, name := range []string{"web.baryon.internal.", "example.com."} {
 		if r := query(t, addr, "udp", name, dns.TypeA); r.Rcode != dns.RcodeRefused || len(r.Answer) != 0 {
 			t.Errorf("%s from outside the network: rcode %d with %d answers, want REFUSED and none", name, r.Rcode, len(r.Answer))
 		}
 	}
-	if r := query(t, addr, "tcp", "web.bunk.internal.", dns.TypeA); r.Rcode != dns.RcodeRefused {
+	if r := query(t, addr, "tcp", "web.baryon.internal.", dns.TypeA); r.Rcode != dns.RcodeRefused {
 		t.Errorf("over tcp: rcode %d, want REFUSED", r.Rcode)
 	}
 }
@@ -84,7 +84,7 @@ func TestLookupsInFlightAreBoundedPerSourceAndInAll(t *testing.T) {
 
 func TestAGuestThatFloodsASlowUpstreamIsAnsweredServfailInsteadOfPilingUp(t *testing.T) {
 	p := mustPool(t, "10.88.0.0/24", "")
-	d := &DNS{Pool: p, Domain: "bunk.internal", Upstream: []string{silentUpstream(t)}, Allow: func(netip.Addr) bool { return true }}
+	d := &DNS{Pool: p, Domain: "baryon.internal", Upstream: []string{silentUpstream(t)}, Allow: func(netip.Addr) bool { return true }}
 	addr := startDNS(t, d, d.Serve)
 	var wg sync.WaitGroup
 	rcodes := make(chan int, 40)

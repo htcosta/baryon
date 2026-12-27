@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/network"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/network"
 )
 
 // fakeNets records what the Manager asks of the network layer.
@@ -43,7 +43,7 @@ func (f *fakeNets) Attach(netName, inst, mac string) (network.Attachment, error)
 	if f.attachErr != nil {
 		return network.Attachment{}, f.attachErr
 	}
-	return network.Attachment{Network: netName, Tap: "bktest0", Addr: netip.MustParseAddr("10.88.0.2")}, nil
+	return network.Attachment{Network: netName, Tap: "bntest0", Addr: netip.MustParseAddr("10.88.0.2")}, nil
 }
 
 func (f *fakeNets) Detach(netName, inst string)  { f.record("detach %s %s", netName, inst) }
@@ -76,14 +76,14 @@ func withNets(t *testing.T, mode string) (*env, *fakeNets) {
 	return e, f
 }
 
-func TestStartOnABunkNetworkGivesQEMUTheTap(t *testing.T) {
+func TestStartOnABaryonNetworkGivesQEMUTheTap(t *testing.T) {
 	e, nets := withNets(t, "")
 	e.addOn(t, "web1", "lab")
 	if err := e.m.Start(context.Background(), "web1"); err != nil {
 		t.Fatal(err)
 	}
 	log := e.fakeLogText()
-	if !strings.Contains(log, "tap,id=net0,ifname=bktest0,script=no,downscript=no") || strings.Contains(log, "user,id=") {
+	if !strings.Contains(log, "tap,id=net0,ifname=bntest0,script=no,downscript=no") || strings.Contains(log, "user,id=") {
 		t.Errorf("qemu arguments lack the tap NIC:\n%s", log)
 	}
 	if got := nets.log(); len(got) != 1 || got[0] != "attach lab web1 52:54:00:00:00:01" {
@@ -167,7 +167,7 @@ func TestInstancesWithoutANetworkUseQEMUsUserNetworking(t *testing.T) {
 	}
 }
 
-func TestStartOnABunkNetworkWithoutNetworkingFails(t *testing.T) {
+func TestStartOnABaryonNetworkWithoutNetworkingFails(t *testing.T) {
 	e := newEnv(t, "")
 	e.addOn(t, "web1", "lab")
 	if err := e.m.Start(context.Background(), "web1"); err == nil || !strings.Contains(err.Error(), "networking is not available") {

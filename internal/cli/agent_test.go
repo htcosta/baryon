@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/agent"
+	"github.com/htcosta/baryon/internal/agent"
 )
 
 func TestAgentCommandServesAndStopsWithItsContext(t *testing.T) {

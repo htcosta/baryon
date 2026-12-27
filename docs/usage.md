@@ -1,60 +1,60 @@
-# Using bunk
+# Using baryon
 
-What bunk can do today, command by command. `bunk examples` prints the same kind of recipes, and `bunk --help` lists every command.
+What baryon can do today, command by command. `bn examples` prints the same kind of recipes, and `bn --help` lists every command.
 
 ## What works today
 
 Run the daemon (as root from systemd, or as a user who can use KVM), then drive it with the CLI:
 
 ```
-bunk daemon                                  # owns all instances; stops them gracefully on SIGTERM (or leaves them running: keep_instances)
+bn daemon                                  # owns all instances; stops them gracefully on SIGTERM (or leaves them running: keep_instances)
 
-bunk image pull debian-13                    # download, verify against the published checksum, store
-bunk launch web1 --image debian-13 --cpus 2 --memory 2GiB --disk 20GiB
-bunk ssh web1                                # the address and the image's user are looked up for you
-bunk wait --ssh web1                         # block until it is up (for scripts)
-bunk status                                  # daemon, instances by state, networks, what is wrong with the host
-bunk examples                                # copy-and-paste recipes
-bunk launch web2 --image debian-13 --linked  # qcow2 overlay on the golden image: instant, tiny
-bunk launch inst1 --iso ./debian.iso --disk 20GiB   # install; the ISO is detached after the first reboot
-bunk launch web3 --image debian-13 --network lab    # join a network from the config (default: "default")
-bunk launch web4 --image debian-13 --network user   # QEMU's built-in networking: no setup, no instance-to-instance traffic
-bunk launch web5 --image debian-13 --ssh-key ~/.ssh/id_ed25519.pub --user-data ./web.yaml   # cloud-init
-bunk launch web6 --image debian-13 --agent --ssh-key ~/.ssh/id_ed25519.pub   # with the guest agent, for exec
-bunk exec --wait 3m web6 uname -a            # run a command in the guest (no command: a login shell)
-bunk launch db1 --container --image docker.io/library/postgres:17 -e POSTGRES_PASSWORD=x   # a container
-bunk logs -f db1                             # a container's output, or a VM's serial console log (kept across stops and restarts)
-bunk set web1 --memory 8GiB --disk 100GiB    # live on a running VM: memory hot-added, the disk grown (CPUs: at the next start)
-bunk disk add web1 data --size 200GiB        # an extra disk, plugged in live; bunk disk rm|grow|list
-bunk nic add web1 --network lab              # an extra network interface, live; bunk nic rm|list
-bunk snapshot create web1 before-upgrade     # a running VM is snapshotted with its memory; restore resumes it; list|restore|delete
-bunk launch win1 --iso win11.iso --disk 80GiB --secure-boot --tpm    # UEFI Secure Boot enforced and a TPM 2.0, for Windows 11
-bunk top                                     # CPU, memory, disk and network of every instance, live (--once, --json, --sort mem)
-bunk console web1                            # serial console: boot log, login prompt; Ctrl-] detaches
-bunk iso attach web1 ./drivers.iso           # put an ISO in a VM's CD-ROM drive (running or not); 'iso eject' takes it out
-bunk apply -f vms.yaml [--dry-run]           # declarative: create or update instances to match the file(s)
-bunk export web1 web2 > vms.yaml             # the other way round: an existing instance as a manifest
-bunk network list                            # networks from the config and whether they are up
-bunk list [-o table|json|yaml]
-bunk info web1
-bunk stop web1 [--force]
-bunk start web1
-bunk delete web1
-bunk events                                  # started / stopped / crashed / iso-ejected ...
+bn image pull debian-13                    # download, verify against the published checksum, store
+bn launch web1 --image debian-13 --cpus 2 --memory 2GiB --disk 20GiB
+bn ssh web1                                # the address and the image's user are looked up for you
+bn wait --ssh web1                         # block until it is up (for scripts)
+bn status                                  # daemon, instances by state, networks, what is wrong with the host
+bn examples                                # copy-and-paste recipes
+bn launch web2 --image debian-13 --linked  # qcow2 overlay on the golden image: instant, tiny
+bn launch inst1 --iso ./debian.iso --disk 20GiB   # install; the ISO is detached after the first reboot
+bn launch web3 --image debian-13 --network lab    # join a network from the config (default: "default")
+bn launch web4 --image debian-13 --network user   # QEMU's built-in networking: no setup, no instance-to-instance traffic
+bn launch web5 --image debian-13 --ssh-key ~/.ssh/id_ed25519.pub --user-data ./web.yaml   # cloud-init
+bn launch web6 --image debian-13 --agent --ssh-key ~/.ssh/id_ed25519.pub   # with the guest agent, for exec
+bn exec --wait 3m web6 uname -a            # run a command in the guest (no command: a login shell)
+bn launch db1 --container --image docker.io/library/postgres:17 -e POSTGRES_PASSWORD=x   # a container
+bn logs -f db1                             # a container's output, or a VM's serial console log (kept across stops and restarts)
+bn set web1 --memory 8GiB --disk 100GiB    # live on a running VM: memory hot-added, the disk grown (CPUs: at the next start)
+bn disk add web1 data --size 200GiB        # an extra disk, plugged in live; bn disk rm|grow|list
+bn nic add web1 --network lab              # an extra network interface, live; bn nic rm|list
+bn snapshot create web1 before-upgrade     # a running VM is snapshotted with its memory; restore resumes it; list|restore|delete
+bn launch win1 --iso win11.iso --disk 80GiB --secure-boot --tpm    # UEFI Secure Boot enforced and a TPM 2.0, for Windows 11
+bn top                                     # CPU, memory, disk and network of every instance, live (--once, --json, --sort mem)
+bn console web1                            # serial console: boot log, login prompt; Ctrl-] detaches
+bn iso attach web1 ./drivers.iso           # put an ISO in a VM's CD-ROM drive (running or not); 'iso eject' takes it out
+bn apply -f vms.yaml [--dry-run]           # declarative: create or update instances to match the file(s)
+bn export web1 web2 > vms.yaml             # the other way round: an existing instance as a manifest
+bn network list                            # networks from the config and whether they are up
+bn list [-o table|json|yaml]
+bn info web1
+bn stop web1 [--force]
+bn start web1
+bn delete web1
+bn events                                  # started / stopped / crashed / iso-ejected ...
 
-bunk config show --defaults                  # the shipped default config, incl. Debian and AlmaLinux image sources
-bunk config validate
+bn config show --defaults                  # the shipped default config, incl. Debian and AlmaLinux image sources
+bn config validate
 ```
 
 VMs boot with UEFI (OVMF) when the host has it, else BIOS (`--firmware uefi|bios`, fixed at creation; `qemu.firmware` in the
-configuration names the files if bunk does not find them). MicroVMs use QEMU's `microvm` machine (`bunk launch NAME --image debian-13 --microvm`): `bunk image pull` takes the
+configuration names the files if baryon does not find them). MicroVMs use QEMU's `microvm` machine (`bn launch NAME --image debian-13 --microvm`): `bn image pull` takes the
 image's own kernel and initrd out of it (ext4 and XFS, so Debian and AlmaLinux images alike), and the microVM boots those
-with the right root partition. `--kernel`, `--initrd` and `--cmdline` override them. An image pulled by an older bunk gets
-its kernel with the next `bunk image pull`. (Whether a distribution's kernel can boot on the `microvm` machine, which has no
+with the right root partition. `--kernel`, `--initrd` and `--cmdline` override them. An image pulled by an older baryon gets
+its kernel with the next `bn image pull`. (Whether a distribution's kernel can boot on the `microvm` machine, which has no
 PCI and needs virtio-mmio drivers, is the image's business: Debian's does; AlmaLinux's has only been extracted, not booted.)
 
-**Changing a running VM.** On a VM (the default q35 machine; not a microVM) `bunk set`, `bunk disk` and `bunk nic`
-(or the same fields in a manifest, `bunk apply`) take effect while it runs: more memory is hot-added
+**Changing a running VM.** On a VM (the default q35 machine; not a microVM) `bn set`, `bn disk` and `bn nic`
+(or the same fields in a manifest, `bn apply`) take effect while it runs: more memory is hot-added
 (in blocks of 128 MiB), a disk is made bigger (the guest sees a bigger device; growing its partition and file system is
 the guest's: `growpart`, `resize2fs`), and extra disks and network interfaces are plugged in and out. Taking something away
 asks the guest to let go of it, so unmount a disk first. Less CPU or memory, and everything for a microVM, applies at the next
@@ -65,40 +65,40 @@ on a guest that supports it.
 
 **Secure Boot and TPM.** `--secure-boot` (fixed at creation) boots the VM with Secure Boot enforced: the variable store it starts from has
 Microsoft's keys enrolled, so only signed bootloaders and kernels run (Debian, Ubuntu, Fedora, AlmaLinux and Windows ship them).
-It needs OVMF with a `*.secboot.fd` code and an enrolled template, which `bunk doctor` looks for and `qemu.firmware.secure_vars`
+It needs OVMF with a `*.secboot.fd` code and an enrolled template, which `bn doctor` looks for and `qemu.firmware.secure_vars`
 names. `--tpm` gives the VM a TPM 2.0 emulated by `swtpm`, whose state is kept in the instance directory, so what Windows or Linux
 seals to it survives restarts; it takes effect at the next start. Together they are what Windows 11 asks for. Not for microVMs.
 
-**Disks attached by path.** `bunk disk add web1 backup --path /dev/vg/backup` (or `disks: [{name, path, format}]` in a manifest)
+**Disks attached by path.** `bn disk add web1 backup --path /dev/vg/backup` (or `disks: [{name, path, format}]` in a manifest)
 attaches an existing image or block device. Its format is **stated, never guessed**: `raw` unless you say `--format qcow2`.
 The guest can write the disk, and a qcow2 header it forged could name any file of the host as its backing file, which the root
-daemon would open, so bunk never lets the contents choose. A disk that starts like a qcow2 image but is not declared one is
+daemon would open, so baryon never lets the contents choose. A disk that starts like a qcow2 image but is not declared one is
 refused with the fix, and a declared qcow2 image must be self-contained (no backing file or external data file; flatten it with
-`qemu-img convert -O qcow2 old new`). Images pulled with `bunk image pull` are checked the same way after the download. A pull is bounded too: an image of more
+`qemu-img convert -O qcow2 old new`). Images pulled with `bn image pull` are checked the same way after the download. A pull is bounded too: an image of more
 than 64 GiB is refused (by its announced size, or when the server sends more than that), and an attempt that receives no data for
 two minutes is given up and resumed from what arrived, so a server that stays silent cannot hold the pull for ever.
 
-**Snapshots.** `bunk snapshot create NAME SNAP` of a running VM saves its memory and devices as well as its disks, without
+**Snapshots.** `bn snapshot create NAME SNAP` of a running VM saves its memory and devices as well as its disks, without
 stopping it (it pauses for the time the memory takes to write); `restore` puts it back exactly where it was, in place or
 starting a stopped VM from it. Of a stopped VM it is the disks only. They live inside the qcow2 disks, so every disk of the
 VM must be qcow2 (a raw image or device attached with `--path` has to be detached first), and a snapshot with memory can only
 be restored on the same disks (`--disk-only` goes back to its disks only, with the VM stopped). Not for containers.
 
-**Published ports.** `bunk launch web1 --image debian-13 -p 8080:80 -p 0.0.0.0:2222:22 -p 5353:53/udp` (or `ports:` in a
+**Published ports.** `bn launch web1 --image debian-13 -p 8080:80 -p 0.0.0.0:2222:22 -p 5353:53/udp` (or `ports:` in a
 manifest) makes a guest port reachable on the host: `[HOSTIP:]HOSTPORT:GUESTPORT[/tcp|udp]`, with the host address
 defaulting to `127.0.0.1`, so exposing a service to the network is something you write down. A VM on the `user` network
-gets QEMU's own forwarding; a VM on a bunk NAT network gets a userspace relay in the daemon to the instance's address (no
-firewall rules, works for loopback, needs the guest's service to listen on that address); a container gets the engine's
-port publishing. A port that is taken fails the start. Not for bridged networks (bunk does not know the guest's address)
+gets QEMU's own forwarding; a VM on a baryon NAT network gets a userspace relay in the daemon to the instance's address (no
+firewall rules, works for loopback, needs the guest's service to listen on that address); a container gets Podman's
+port publishing. A port that is taken fails the start. Not for bridged networks (baryon does not know the guest's address)
 and IPv4 only. Changing `ports` applies at the next start.
 
 **When the host shuts down.** systemd stops the daemon, which asks every running VM (ACPI power button) and container
 (SIGTERM) to shut down, all in parallel, and kills what is still running after `daemon.stop_timeout` (default and maximum
-`1m`; `bunk stop` uses the same limit). A power cut is a hard power-off, like any machine's. With `daemon.keep_instances: true`
+`1m`; `bn stop` uses the same limit). A power cut is a hard power-off, like any machine's. With `daemon.keep_instances: true`
 the daemon leaves them running instead, which a workstation that shuts down should not use: systemd would then kill them
 without warning. Only instances created with `--autostart` start again at the next boot.
 
-**One daemon per host.** The daemon takes an exclusive lock on `bunk.lock` in its runtime directory (`/run/bunk` by default)
+**One daemon per host.** The daemon takes an exclusive lock on `baryon.lock` in its runtime directory (`/run/baryon` by default)
 before it touches anything, and a second one refuses to start and names the first one's process. Before, a second daemon found the
 first one's bridge, NAT rules and socket "stale", removed them and then failed, which cut the network of every running guest.
 The lock ends with the process, so nothing is left to clean up after a crash.
@@ -112,24 +112,24 @@ bridge, taps and NAT running, e.g. to upgrade it without interrupting guests (th
 daemon, so existing leases carry on and names do not resolve until it is back). Under systemd that needs
 `KillMode=process`, or systemd kills the guests with the daemon. Without it (the default) VMs are shut down with the daemon.
 
-The daemon API is HTTP/JSON on a unix socket (default `/run/bunk/bunk.sock`, mode 0660, group `bunk`).
+The daemon API is HTTP/JSON on a unix socket (default `/run/baryon/baryon.sock`, mode 0660, group `bn`).
 Callers are checked by the credentials the kernel reports for the connection (root, the daemon's own
 user, or a member of the group). `image` commands still operate directly on the store, so they need
 write access to the storage directory (`--storage DIR` overrides it).
 
 ## The command line
 
-On a terminal `bunk` uses colour, glyphs, a spinner and a download bar, shows `info` as a readable summary and puts a hint
+On a terminal `bn` uses colour, glyphs, a spinner and a download bar, shows `info` as a readable summary and puts a hint
 under every error; anywhere else (a pipe, a file, CI) it prints the plain text it always did. `--color auto|always|never`
-and `NO_COLOR` decide the colour. `bunk delete` asks first on a terminal (`--yes` skips it). Exit status: 1 failed, 2 usage,
-3 not found, 4 the daemon cannot be reached. `bunk --help` is grouped; names complete in the shell
-(`source <(bunk completion bash)`). The rules are in [docs/cli-design.md](cli-design.md).
+and `NO_COLOR` decide the colour. `bn delete` asks first on a terminal (`--yes` skips it). Exit status: 1 failed, 2 usage,
+3 not found, 4 the daemon cannot be reached. `bn --help` is grouped; names complete in the shell
+(`source <(bn completion bash)`). The rules are in [docs/cli-design.md](cli-design.md).
 
 ## Networks
 
-`networks:` in the config defines them (see `bunk config show --defaults`). A `nat` network gets a
+`networks:` in the config defines them (see `bn config show --defaults`). A `nat` network gets a
 bridge with the first host address of its subnet as gateway, a DHCP server that only answers instances
-bunk knows (each keeps its address across restarts), a DNS server (`<name>.bunk.internal`, other names
+baryon knows (each keeps its address across restarts), a DNS server (`<name>.baryon.internal`, other names
 forwarded to the host's resolvers) and masquerading to the outside. A `bridged` network attaches
 instances to a bridge you made yourself, so they live on the host's own network.
 
@@ -143,7 +143,7 @@ end to end for the unprivileged case. The bridge, tap and nftables code was neve
 
 ## Declarative manifests
 
-`bunk apply -f FILE|DIR|-` makes instances match YAML documents (one per `---`), and running it again
+`bn apply -f FILE|DIR|-` makes instances match YAML documents (one per `---`), and running it again
 changes nothing:
 
 ```yaml
@@ -171,7 +171,7 @@ image, iso, and clone or disk when the manifest sets them) cannot change: delete
 `--dry-run` reports what would happen. A mistake anywhere in the files applies nothing. Networks and
 images come from the daemon's config, not from manifests.
 
-Removing an instance from the files does not delete it. `bunk apply --prune -f ...` does: it stops and deletes the
+Removing an instance from the files does not delete it. `bn apply --prune -f ...` does: it stops and deletes the
 instances that **an earlier apply created** (marked `managed`) and that none of the given files mentions, and nothing
 else, so instances made with `launch` are safe. The files are taken as the whole set; pass all of them. Nothing is
 pruned if any instance failed to apply, or if the files declare no instance at all. `--prune --dry-run` lists what
@@ -183,62 +183,62 @@ it would delete.
 guest its first-boot configuration; `cloud_init:` in the spec holds the same. The hostname is the instance
 name. The files are read by the CLI and stored in the instance's `instance.yaml`. cloud-init runs its
 first-boot modules once per instance. Golden cloud images have no login until you give them a key.
-The seed is presented with QEMU's `vvfat` driver. Some distribution builds of QEMU leave that out; bunk notices
+The seed is presented with QEMU's `vvfat` driver. Some distribution builds of QEMU leave that out; baryon notices
 (it asks the binary once) and hands the guest the same files as an ISO 9660 image labelled `cidata` that it writes
 itself (`seed.iso` in the instance directory, rebuilt at every start).
 
 ## Console
 
-`bunk console NAME` attaches to the guest's serial console (ttyS0), so you see the boot log and get a
+`bn console NAME` attaches to the guest's serial console (ttyS0), so you see the boot log and get a
 login prompt before the network or ssh work. The daemon holds the one connection QEMU's serial socket
 allows and shares it: several people can attach at once, each first sees what the guest printed recently
 (256 KiB, `--no-history` to skip), and a viewer that falls too far behind is disconnected instead of
 slowing the guest. Ctrl-] detaches; the instance keeps running; it ends by itself when the instance stops.
 It travels as a WebSocket over the daemon's unix socket.
 
-**A screen.** `bunk launch win1 --iso ~/win11.iso --disk 80GiB --window` (or `display: window` in a manifest) shows the VM in a
+**A screen.** `bn launch win1 --iso ~/win11.iso --disk 80GiB --window` (or `display: window` in a manifest) shows the VM in a
 window of QEMU's own (GTK) on your desktop. It is for a Wayland desktop such as sway; the VM belongs to the user who creates it
 and **its QEMU runs as that user, not as root**: the disk, the variable store and the sockets are made theirs, the network tap
 is given to them, and the window opens in the session found in `/run/user/UID`. So the user must be logged in to the desktop
-every time the VM starts (it cannot autostart at boot), and run bunk as themselves, not with sudo. A disk attached by path is
+every time the VM starts (it cannot autostart at boot), and run baryon as themselves, not with sudo. A disk attached by path is
 opened with the user's own rights, which also means a disk they cannot read cannot be attached. The VM must be a full clone
 (the image store is not readable by a QEMU that is not root) and a VM of kind vm; the display is fixed at creation. The window does
-not close the VM when it is closed (stop it with `bunk stop`), scales the picture to its size and has no menu bar. Copy and paste
-goes through `bunk clipboard`, below. Without `--window` a VM has no screen: use the serial console, `bunk exec` or ssh.
+not close the VM when it is closed (stop it with `bn stop`), scales the picture to its size and has no menu bar. Copy and paste
+goes through `bn clipboard`, below. Without `--window` a VM has no screen: use the serial console, `bn exec` or ssh.
 
 ## Clipboard
 
-`bunk clipboard send NAME` puts the text on your clipboard (the host's Wayland clipboard) on the guest's, and
-`bunk clipboard get NAME` brings the guest's here (`--stdout` prints it instead, to look at it first). It runs
+`bn clipboard send NAME` puts the text on your clipboard (the host's Wayland clipboard) on the guest's, and
+`bn clipboard get NAME` brings the guest's here (`--stdout` prints it instead, to look at it first). It runs
 `wl-paste` and `wl-copy` (package wl-clipboard) on both sides: here, and in the guest through the agent, as the guest user whose
 desktop session holds the clipboard (`--user`, by default the image's login user; the session is found by its
 Wayland socket in `/run/user/UID`, or in `--runtime-dir`). Nothing moves unless you ask, so a guest cannot change what you
 paste on the host by itself, and it is text only (UTF-8, up to 1 MiB). Bind them to keys, for example in sway:
-`bindsym $mod+Shift+c exec bunk clipboard get web1`. It needs the agent (`launch --agent`) and a guest that runs a Wayland
+`bindsym $mod+Shift+c exec bn clipboard get web1`. It needs the agent (`launch --agent`) and a guest that runs a Wayland
 desktop with the wlroots data-control protocol (sway does). Not verified yet on a real guest: only against stand-ins for
 `wl-copy` and `wl-paste`.
 
 ## Containers
 
-`kind: container` instances run on the host's **Podman or Docker** (the first socket in `container_engines`
-that answers), through their Docker-compatible API. `--image` is an OCI image reference, `--cpus` and
+`kind: container` instances run on the host's **Podman** (`podman.socket` in the configuration; by default the system socket for root and the user's own for anybody else), through its
+API. Docker is not supported. `--image` is an OCI image reference, `--cpus` and
 `--memory` are limits (none unless given), `-e KEY=value` sets the environment and what follows `--`
 replaces the image's command. The same commands work as for VMs: `list`, `info`, `start`, `stop`, `delete`,
-`events`, `apply -f` (with `kind: container`), `exec` (through the engine, so no agent), and `bunk logs`.
-bunk keeps only the spec; the engine keeps the container, so a container keeps running when the daemon stops.
+`events`, `apply -f` (with `kind: container`), `exec` (through Podman, so no agent), and `bn logs`.
+baryon keeps only the spec; Podman keeps the container, so a container keeps running when the daemon stops.
 An image is pulled at the first start. Changing the image, command, environment, ports, volumes or network (`apply`) recreates the
 container at its next start: what was written inside it is gone, but its **data volumes are carried over** (the anonymous volumes an
 image such as postgres declares with `VOLUME`, and your named volumes), so a database keeps its data. Changing `cpus` or `memory`
-never recreates it: the limits are set on the container that exists, running or stopped. `bunk delete` removes the container and
-its anonymous volumes; named volumes stay. bunk never replaces a container it did not make (a name clash is an error).
+never recreates it: the limits are set on the container that exists, running or stopped. `bn delete` removes the container and
+its anonymous volumes; named volumes stay. baryon never replaces a container it did not make (a name clash is an error).
 
-`-v SOURCE:TARGET[:ro][,z|Z]` mounts a host directory (SOURCE an absolute path) or an engine-managed volume (SOURCE a
+`-v SOURCE:TARGET[:ro][,z|Z]` mounts a host directory (SOURCE an absolute path) or Podman-managed volume (SOURCE a
 name) into the container; `z` and `Z` relabel for SELinux hosts. `-p` publishes ports (see above). Changing either
 recreates the container at its next start.
 
-`--network NAME` puts a container on a bunk nat network instead of the engine's own: it gets an address from the same
+`--network NAME` puts a container on a baryon nat network instead of Podman's own: it gets an address from the same
 pool as VMs, resolves and is resolved by name, and its ports are published by the daemon. That needs the daemon to run as
-root, and **it has never run against a real kernel or engine**: see "Containers on bunk networks" in `docs/design.md`.
+root, and **it has never run against a real kernel or Podman**: see "Containers on baryon networks" in `docs/design.md`.
 
-Everything here has only been tested against a fake engine, not a
-real Podman or Docker: see `docs/design.md`.
+Everything here has only been tested against a fake Podman, not a
+real Podman: see `docs/design.md`.

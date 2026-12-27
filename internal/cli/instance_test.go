@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/api"
-	"github.com/htcosta/bunk/internal/api/apitest"
-	"github.com/htcosta/bunk/internal/client"
-	"github.com/htcosta/bunk/internal/instance"
-	"github.com/htcosta/bunk/internal/vm"
+	"github.com/htcosta/baryon/internal/api"
+	"github.com/htcosta/baryon/internal/api/apitest"
+	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/instance"
+	"github.com/htcosta/baryon/internal/vm"
 )
 
 func shortSock(t *testing.T) string {
@@ -24,12 +24,12 @@ func shortSock(t *testing.T) string {
 	d := t.TempDir()
 	if len(d) > 60 {
 		var err error
-		if d, err = os.MkdirTemp("/dev/shm", "bkcli"); err != nil {
+		if d, err = os.MkdirTemp("/dev/shm", "bncli"); err != nil {
 			t.Skip("no short dir for a unix socket")
 		}
 		t.Cleanup(func() { os.RemoveAll(d) })
 	}
-	return filepath.Join(d, "bunk.sock")
+	return filepath.Join(d, "baryon.sock")
 }
 
 // daemon serves a fake backend on a socket and returns the socket path.
@@ -143,7 +143,7 @@ func TestLaunchThatFailsToStartKeepsTheInstanceAndSaysSo(t *testing.T) {
 	}
 	_, hint, _ := explain(r.err)
 	if r.err == nil || !strings.Contains(r.err.Error(), "was created but did not start") ||
-		!strings.Contains(hint, "bunk start web1") || !strings.Contains(r.err.Error(), "could not initialize kvm") {
+		!strings.Contains(hint, "bn start web1") || !strings.Contains(r.err.Error(), "could not initialize kvm") {
 		t.Errorf("err = %v, hint %q: the user needs to know the instance exists, how to retry and why it failed", r.err, hint)
 	}
 	if info, err := client.New(sock).Get(context.Background(), "web1"); err != nil || info.State != vm.StateStopped {
@@ -255,7 +255,7 @@ func TestEventsStreamUntilInterrupted(t *testing.T) {
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Errorf("interrupting `bunk events` is its normal end, got %v", err)
+			t.Errorf("interrupting `bn events` is its normal end, got %v", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("events did not end after the interrupt")
@@ -292,7 +292,7 @@ func waitFor(t *testing.T, cond func() bool) {
 func TestNoDaemonGivesAHint(t *testing.T) {
 	for _, args := range [][]string{{"list"}, {"info", "a"}, {"start", "a"}, {"stop", "a"}, {"delete", "a"}, {"launch", "a", "--image", "x"}, {"events"}} {
 		r := runCtx(t, context.Background(), Options{}, append([]string{"--socket", filepath.Join(t.TempDir(), "none.sock")}, args...)...)
-		if r.err == nil || !strings.Contains(r.err.Error(), "bunk daemon") {
+		if r.err == nil || !strings.Contains(r.err.Error(), "baryon daemon") {
 			t.Errorf("%v: err = %v, want a hint to start the daemon", args, r.err)
 		}
 	}
@@ -327,7 +327,7 @@ func TestDaemonServesAndShutsDownCleanly(t *testing.T) {
 
 	// A second daemon must not take over a live socket: it is refused by the lock before it touches anything.
 	r := runCtx(t, context.Background(), Options{Version: "test"}, "--socket", sock, "--storage", store, "daemon")
-	if r.err == nil || !strings.Contains(r.err.Error(), "another bunk daemon is already running") {
+	if r.err == nil || !strings.Contains(r.err.Error(), "another baryon daemon is already running") {
 		t.Errorf("second daemon: %v", r.err)
 	}
 	if _, err := c.Version(context.Background()); err != nil {

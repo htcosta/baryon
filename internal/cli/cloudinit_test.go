@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/htcosta/bunk/internal/client"
+	"github.com/htcosta/baryon/internal/client"
 )
 
 const cliKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHeyKLWHP3cOBRUqtuhn0i3wg9cgZWrLcVbBmb25qQbT me@laptop"

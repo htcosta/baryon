@@ -142,7 +142,7 @@ func TestAProcessWhoseMonitorCannotBeReachedIsLeftAlone(t *testing.T) {
 	runDir := e.m.runtimeDir("web1")
 	os.MkdirAll(runDir, 0o750)
 	// Looks like our QEMU (name, pid file) but has no qmp.sock to talk to.
-	stray := exec.Command(os.Args[0], "-name", "web1,process=bunk-web1", "-pidfile", filepath.Join(runDir, "pid"),
+	stray := exec.Command(os.Args[0], "-name", "web1,process=baryon-web1", "-pidfile", filepath.Join(runDir, "pid"),
 		"-qmp", "unix:"+filepath.Join(runDir, "other.sock")+",server=on,wait=off")
 	if err := stray.Start(); err != nil {
 		t.Fatal(err)

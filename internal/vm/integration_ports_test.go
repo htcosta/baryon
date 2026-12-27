@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 // TestRealQEMUListensOnAPublishedPort starts a real guest on the user network with a published port and
@@ -18,7 +18,7 @@ import (
 // while the guest runs and is gone afterwards.
 func TestRealQEMUListensOnAPublishedPort(t *testing.T) {
 	m, storage := realManager(t)
-	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"), needEnv(t, "BUNK_QEMU_IMG"))
+	goldenWithKernel(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"), needEnv(t, "BARYON_QEMU_IMG"))
 	port := freePort(t)
 	ctx := context.Background()
 	if _, err := m.Create(ctx, instance.Spec{Name: "pub1", Kind: instance.KindMicroVM, Image: "debian-13", Clone: instance.CloneLinked,

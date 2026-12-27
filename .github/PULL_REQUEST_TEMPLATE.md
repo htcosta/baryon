@@ -11,7 +11,7 @@
 
 ## Not verified
 
-<!-- What needs root, KVM, a real container engine or another host, and so was not run. -->
+<!-- What needs root, KVM, a real Podman or another host, and so was not run. -->
 
 ## Untrusted input
 

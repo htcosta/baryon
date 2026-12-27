@@ -1,8 +1,8 @@
-# bunk requirements
+# baryon requirements
 
 Status: the starting requirements. The tool is built; `design.md` records what was decided and what is verified, and where it differs from this file.
 
-`bunk` manages VMs, microVMs and containers on a single Linux host. It has a simple
+`bn` manages VMs, microVMs and containers on a single Linux host. It has a simple
 command line, with declarative YAML resources on top. It is written in Go and ships as one
 binary.
 
@@ -16,20 +16,20 @@ binary.
 
 ## 2. Architecture
 
-- **One binary, `bunk`**, with subcommands:
-  - `bunk daemon` - long-lived service (run by systemd).
-  - `bunk <verb> ...` - CLI client (`launch`, `list`, `exec`, `console`, `apply`, ...).
-  - `bunk agent` - guest agent, runs inside VMs.
+- **One binary, `bn`**, with subcommands:
+  - `bn daemon` - long-lived service (run by systemd).
+  - `bn <verb> ...` - CLI client (`launch`, `list`, `exec`, `console`, `apply`, ...).
+  - `bn agent` - guest agent, runs inside VMs.
 - **Daemon owns all state and processes.** It starts and watches QEMU, manages networks,
   and publishes events to clients. The daemon provides:
-  - an event stream for `bunk events`,
+  - an event stream for `bn events`,
   - autostart of instances after a host reboot,
   - cleanup of tap devices and other leftovers when an instance dies,
   - the DHCP/DNS service for the virtual network,
   - a single source of truth for state (no concurrent-CLI corruption).
 - **Privilege split.** Only the daemon needs root (or `CAP_NET_ADMIN` and `/dev/kvm` access).
   The CLI runs unprivileged and talk to the daemon over a unix socket, access controlled
-  by group membership (e.g. a `bunk` group).
+  by group membership (e.g. a `baryon` group).
 
 ## 3. Workloads
 
@@ -45,7 +45,7 @@ binary.
   - enabled with the `--iso <path>` flag, which attaches the ISO as a CD-ROM for the
     first boot,
   - **after the install finishes, the ISO is detached** (so the VM boots from disk):
-    automatic on the first guest reset/shutdown, plus `bunk iso eject <vm>` as a manual
+    automatic on the first guest reset/shutdown, plus `bn iso eject <vm>` as a manual
     override. Details in `design.md` section 1.
 - **cloud-init** support: the daemon generates a per-instance `cidata` seed ISO
   (user-data, meta-data, network-config) for hostname, SSH keys, users and network.
@@ -58,7 +58,7 @@ binary.
 
 ### 3.3 Containers
 
-- Talk to the **Docker-compatible API** of **Podman or Docker**, whichever socket is
+- Talk to the **Docker-compatible API** of **Podman** (Docker is not supported), through the socket that is
   present. Socket search order is configurable.
 - Exec/logs/lifecycle go through that API (no guest agent needed).
 
@@ -69,14 +69,14 @@ binary.
 - **Bridged mode**: instances attach to the network the host is on (host bridge or macvtap).
 - Instances can talk to each other on the virtual network or on the host's LAN, selected
   per NIC.
-- How containers attach to bunk networks is an open design question (section 9).
+- How containers attach to baryon networks is an open design question (section 9).
 
 ## 5. Consoles and exec
 
-- **Serial console** for every VM/microVM (`bunk console <name>`), built in.
+- **Serial console** for every VM/microVM (`bn console <name>`), built in.
 - **Graphical console**: a window of QEMU's own (GTK) on the desktop of the user who made the VM, run as that user (`--window`). No
-  VNC and no web console. Copy and paste through `bunk clipboard`.
-- **Exec into VMs** via the guest agent (`bunk agent`, same binary) over **virtio-vsock**.
+  VNC and no web console. Copy and paste through `bn clipboard`.
+- **Exec into VMs** via the guest agent (`bn agent`, same binary) over **virtio-vsock**.
   Host needs the `vhost_vsock` kernel module. The agent is delivered in the golden image
   or installed through cloud-init.
 - SPICE is deferred to a later version.
@@ -85,7 +85,7 @@ binary.
 
 - **YAML only**, multi-document files (`---`), one `kind` per document
   (e.g. `VM`, `MicroVM`, `Container`, `Network`, `Image`).
-- `bunk apply -f <file|dir>` reconciles the host to the declared state; the same resources
+- `bn apply -f <file|dir>` reconciles the host to the declared state; the same resources
   can be created imperatively with CLI flags.
 - Example:
 
@@ -100,7 +100,7 @@ binary.
 ## 7. CLI output
 
 - Human-readable tables by default; `-o json|yaml` for scripting.
-- `bunk events` streams daemon events (state changes, installs, errors).
+- `bn events` streams daemon events (state changes, installs, errors).
 
 ## 8. Quality: dependencies, security and health
 
@@ -129,7 +129,7 @@ Dependency checks done so far:
 ## 9. Decisions and open questions
 
 Decided in `design.md` (draft, under review): ISO install flow (`--iso`, boot-once then
-auto-detach), container networking (daemon-plumbed veth on the bunk bridge), daemon API
+auto-detach), container networking (daemon-plumbed veth on the baryon bridge), daemon API
 (HTTP/JSON over unix socket + SSE/WebSocket, no gRPC), storage layout and default config
 with image sources (Debian, AlmaLinux), no database in v1. Library selection and health
 screening are in `dependencies.md`.

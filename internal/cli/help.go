@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The groups the top-level help shows, in order, and what is in each. A command that is in none (agent) is
+// The groups the top-level help shows, in order, and what is in each. A command that is in none (agent, netd) is
 // hidden: it is for guests and scripts, not for someone reading the help.
 var helpGroups = []struct {
 	id, title string
@@ -32,8 +32,10 @@ func (a *app) groupCommands(root *cobra.Command) {
 	root.SetHelpCommandGroupID("host")
 	root.SetCompletionCommandGroupID("host")
 	root.CompletionOptions.HiddenDefaultCmd = true
-	if c, _, err := root.Find([]string{"agent"}); err == nil {
-		c.Hidden = true
+	for _, name := range []string{"agent", "netd"} { // for guests and for systemd
+		if c, _, err := root.Find([]string{name}); err == nil {
+			c.Hidden = true
+		}
 	}
 
 	def := root.HelpFunc()
@@ -49,7 +51,7 @@ func (a *app) groupCommands(root *cobra.Command) {
 func (a *app) rootHelp(root *cobra.Command) string {
 	u := a.ui(a.Stdout)
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s\n\n", u.Bold("bunk"), root.Short)
+	fmt.Fprintf(&b, "%s %s\n\n", u.Bold("baryon"), root.Short)
 	for _, g := range helpGroups {
 		fmt.Fprintf(&b, "%s\n", u.Bold(g.title))
 		for _, name := range g.commands {
@@ -65,6 +67,6 @@ func (a *app) rootHelp(root *cobra.Command) string {
 	for _, line := range strings.Split(strings.TrimRight(root.LocalFlags().FlagUsages(), "\n"), "\n") {
 		fmt.Fprintf(&b, "%s\n", line)
 	}
-	fmt.Fprintf(&b, "\n%s\n", u.Dim("bunk COMMAND --help for details; bunk examples for recipes."))
+	fmt.Fprintf(&b, "\n%s\n", u.Dim("bn COMMAND --help for details; bn examples for recipes."))
 	return b.String()
 }

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/htcosta/bunk/internal/container"
-	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/baryon/internal/container"
+	"github.com/htcosta/baryon/internal/instance"
 )
 
 func runningContainer(t *testing.T, c *Client, name string) {
@@ -88,11 +88,11 @@ func TestLogsErrorsAreOrdinaryHTTPErrors(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	b.LogsErr = container.ErrNoEngine
+	b.LogsErr = container.ErrNoPodman
 	err := c.Logs(ctx, "db1", false, -1, nil, nil)
 	var e *Error
-	if !errors.As(err, &e) || e.Status != http.StatusServiceUnavailable || !strings.Contains(e.Message, "no container engine") {
-		t.Errorf("no engine: %v", err)
+	if !errors.As(err, &e) || e.Status != http.StatusServiceUnavailable || !strings.Contains(e.Message, "no Podman") {
+		t.Errorf("no Podman: %v", err)
 	}
 }
 
@@ -100,7 +100,7 @@ func TestLogsRejectsBadParameters(t *testing.T) {
 	c, _, _, _ := start(t)
 	runningContainer(t, c, "db1")
 	for _, q := range []string{"tail=abc", "tail=-3", "follow=maybe"} {
-		resp, err := c.http.Get("http://bunk/v1/instances/db1/logs?" + q)
+		resp, err := c.http.Get("http://baryon/v1/instances/db1/logs?" + q)
 		if err != nil {
 			t.Fatal(err)
 		}

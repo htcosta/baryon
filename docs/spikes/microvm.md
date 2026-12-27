@@ -55,10 +55,10 @@ golden image as its disk. No custom kernel or initrd was needed.
    image's own kernel, so kernel and initrd must come from the same image (not a separately
    downloaded kernel package).
 
-## Reproduced through bunk's own code (2026-12-09)
+## Reproduced through baryon's own code (2026-12-09)
 
 `internal/qemu` `TestBootMicroVM` (build tag `integration`) repeats the boot above using only
-bunk packages: `disk.CloneLinked` creates the overlay, `qemu.Spec.Args` builds the command
+baryon packages: `disk.CloneLinked` creates the overlay, `qemu.Spec.Args` builds the command
 line, `qmp` drives the monitor. Under TCG it reaches `login:` on the serial socket after
 about 60 seconds (the earlier "4 minutes" was a test timeout, not boot time), then
 `system_powerdown` makes the guest shut down, QEMU exits 0, and the QMP client delivers
@@ -79,15 +79,15 @@ about 60 seconds (the earlier "4 minutes" was a test timeout, not boot time), th
 - **No separate microVM image type is needed for v1.** A microVM is "the same golden image,
   booted with `-M microvm` and direct kernel boot".
 - The daemon has to obtain the kernel and initrd. Options: (a) extract them from the image
-  at import time (`bunk image pull` reads `/boot` once and stores `kernel` and `initrd`
+  at import time (`bn image pull` reads `/boot` once and stores `kernel` and `initrd`
   beside `disk.qcow2` in the image directory; ext4 reading in Go or via an external tool,
   to be chosen and screened), (b) use `qemu-img`/`nbd` tooling (needs root), or (c) let
   image sources optionally list kernel and initrd URLs. (a) is preferred; the image import
   step already exists.
-- `image.yaml` gains optional `kernel` and `initrd` fields; `bunk launch --microvm` fails
+- `image.yaml` gains optional `kernel` and `initrd` fields; `bn launch --microvm` fails
   clearly if they are missing.
 - After a guest kernel update, the stored kernel/initrd go stale. Re-extract after
-  `bunk image pull`; for long-lived microVMs a refresh hook (or an agent report of the
+  `bn image pull`; for long-lived microVMs a refresh hook (or an agent report of the
   installed kernel) is a later question.
 - The command line (`root=`) is derived from the image (root partition number), with a
   per-image override in `image.yaml`.

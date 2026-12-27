@@ -16,7 +16,7 @@ import (
 
 // DefaultDomain is the search domain of a network that does not set its own. "internal" is
 // reserved for private use (ICANN, 2024), so it never collides with a public name.
-const DefaultDomain = "bunk.internal"
+const DefaultDomain = "baryon.internal"
 
 const (
 	dnsTTL          = 30 // short, so a deleted instance disappears quickly
@@ -28,7 +28,7 @@ const (
 // host's resolvers. It is meant to listen on the bridge address only: it is not an open resolver.
 type DNS struct {
 	Pool     *Pool
-	Domain   string   // e.g. bunk.internal, without trailing dot
+	Domain   string   // e.g. baryon.internal, without trailing dot
 	Upstream []string // host:port of the resolvers to forward to; none means other names are refused
 	Logf     func(format string, args ...any)
 
