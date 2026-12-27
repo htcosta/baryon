@@ -1,24 +1,20 @@
 package vm
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
-	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/htcosta/baryon/internal/fsutil"
 	"github.com/htcosta/baryon/internal/instance"
 	"github.com/htcosta/baryon/internal/network"
 )
 
-const (
-	runStateFile = "run.json"
-	watchEvery   = 500 * time.Millisecond
-)
+const runStateFile = "run.json"
 
 // runState is what a running instance needs to be taken over by another daemon and that is not in its
 // record or on the QEMU command line.
@@ -92,6 +88,10 @@ func (m *Manager) adopt(ctx context.Context, inst *instance.Instance) error {
 	if !ok {
 		return errNothingToAdopt
 	}
+	gone, err := watchExit(pid)
+	if err != nil {
+		return fmt.Errorf("watch pid %d: %w", pid, err)
+	}
 	st := readRunState(runDir)
 	p := &proc{
 		name: name, cid: st.CID, tpmPID: st.TPMPID, adopted: true, adoptPID: pid, pending: st.Pending,
@@ -126,9 +126,7 @@ func (m *Manager) adopt(ctx context.Context, inst *instance.Instance) error {
 	m.mu.Unlock()
 
 	go func() {
-		for processAlive(pid, name) {
-			time.Sleep(watchEvery)
-		}
+		<-gone
 		close(p.done)
 		m.onExit(p, dir, runDir, nil)
 		close(p.exited)
@@ -159,20 +157,25 @@ func (m *Manager) adopt(ctx context.Context, inst *instance.Instance) error {
 	return nil
 }
 
-// processAlive reports whether pid is still the QEMU of the instance called name: it exists, is not a
-// zombie, and was started with that name (so a reused pid is not mistaken for it).
-func processAlive(pid int, name string) bool {
-	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
-	if err != nil || !bytes.Contains(cmdline, []byte(name+",process=baryon-"+name)) {
-		return false
+// watchExit returns a channel that closes when the process pid has exited completely. Its command line reads empty,
+// and it shows as a zombie, while other threads of it still run and hold its files, so only a pidfd says it is gone.
+func watchExit(pid int) (<-chan struct{}, error) {
+	fd, err := unix.PidfdOpen(pid, 0)
+	if err != nil {
+		return nil, err
 	}
-	if stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid)); err == nil {
-		// "pid (comm) S ...": the state follows the last closing parenthesis.
-		if i := strings.LastIndexByte(string(stat), ')'); i >= 0 && i+2 < len(stat) && stat[i+2] == 'Z' {
-			return false
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		defer unix.Close(fd)
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		for {
+			if _, err := unix.Poll(fds, -1); err != unix.EINTR {
+				return
+			}
 		}
-	}
-	return true
+	}()
+	return gone, nil
 }
 
 // Release lets go of every running instance without stopping it, for a daemon that exits while its

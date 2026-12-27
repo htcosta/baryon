@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -24,7 +26,27 @@ import (
 //	fail-start         print an error and exit 1 before opening any socket
 //
 // BARYON_FAKE_LOG names a file that receives the arguments and every command received.
+const leaderExitsEnv = "BARYON_TEST_LEADER_EXITS"
+
+func init() {
+	if os.Getenv(leaderExitsEnv) == "1" {
+		runtime.LockOSThread() // keeps TestMain on the process's first thread
+	}
+}
+
+// leaderExits ends the process's first thread alone, and the process a second later.
+func leaderExits() {
+	go func() {
+		time.Sleep(time.Second)
+		os.Exit(0)
+	}()
+	syscall.Syscall(syscall.SYS_EXIT, 0, 0, 0)
+}
+
 func TestMain(m *testing.M) {
+	if os.Getenv(leaderExitsEnv) == "1" {
+		leaderExits()
+	}
 	if os.Getenv("BARYON_FAKE_QEMU") == "1" {
 		runFakeQEMU()
 		return

@@ -7,6 +7,8 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Fixed
 
+- A daemon that is stopped waits for the VMs it took over from an earlier one to be gone: it could exit while one
+  was still on its way out.
 - **Breaking:** the default network is `10.87.0.0/24` (it was `10.88.0.0/24`, inside the network rootful Podman uses by
   default, which cut published ports of containers on Podman's network off). An existing configuration keeps its subnet.
 - Containers on a `bn` network can read their `resolv.conf` under SELinux, so they resolve names on quarkos.
