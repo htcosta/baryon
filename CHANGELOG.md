@@ -12,6 +12,8 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 - Containers on a `bn` network can read their `resolv.conf` under SELinux, so they resolve names on quarkos.
 - `--microvm` with an image whose kernel has no virtio-mmio driver (AlmaLinux) is refused with that reason, instead of
   making a microVM that never finds its disk.
+- Guests that use systemd-networkd (Debian) now find the other instances of their network by name: the seed has them
+  use the search domain DHCP gives.
 - `bn status` of a user's own daemon sums up the same checks as `bn doctor`: it no longer reports the firewall (which is the
   network helper's) as something to look at.
 - Installing on an SELinux host into `/var/lib/baryon/bin` (quarkos, where `/usr/local/bin` cannot be written to) no longer

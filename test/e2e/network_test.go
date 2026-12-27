@@ -25,6 +25,11 @@ func testNetwork(t *testing.T) {
 	guest(t, "netvm", "systemd-run --collect --unit=e2e-web python3 -m http.server 8000 -d /etc")
 
 	t.Run("vm, microvm and container share a network", func(t *testing.T) {
+		t.Cleanup(func() {
+			if t.Failed() {
+				t.Log(guest(t, "netvm", "resolvectl status || cat /etc/resolv.conf"))
+			}
+		})
 		for _, to := range []string{"netmicro", "netctr"} {
 			guestEventually(t, time.Minute, "netvm", "ping -c1 -W2 "+to)
 		}

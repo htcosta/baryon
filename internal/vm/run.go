@@ -488,6 +488,11 @@ func (m *Manager) writeSeed(ctx context.Context, inst *instance.Instance, dir, a
 	if err != nil {
 		return "", "", fmt.Errorf("start %s: preparing the guest agent: %w", inst.Name, err)
 	}
+	if inst.Network != "" && inst.Network != network.UserNetwork {
+		if err := cloudinit.UseSearchDomain(seed); err != nil {
+			return "", "", fmt.Errorf("start %s: writing cloud-init data: %w", inst.Name, err)
+		}
+	}
 	if ok {
 		return seed, "", nil
 	}

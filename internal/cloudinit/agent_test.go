@@ -105,3 +105,31 @@ func TestRemoveAgent(t *testing.T) {
 		t.Errorf("left: %v", entries)
 	}
 }
+
+func TestUseSearchDomainGoesAheadOfTheAgentAndStandsAlone(t *testing.T) {
+	for _, agent := range []bool{false, true} {
+		dir := t.TempDir()
+		if agent {
+			if err := InstallAgent(dir, fakeBinary(t)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := UseSearchDomain(dir); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, VendorData))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		if !strings.HasPrefix(s, "#!/bin/sh\n") || strings.Count(s, "#!") != 1 || !strings.Contains(s, "UseDomains=yes") ||
+			strings.Contains(s, "baryon-agent.service") != agent {
+			t.Errorf("agent %v: vendor-data = %q", agent, s)
+		}
+		if sh, err := exec.LookPath("sh"); err == nil {
+			if out, err := exec.Command(sh, "-n", filepath.Join(dir, VendorData)).CombinedOutput(); err != nil {
+				t.Fatalf("sh -n: %v\n%s", err, out)
+			}
+		}
+	}
+}

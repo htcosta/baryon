@@ -278,6 +278,11 @@ user's own `runcmd`, which a second cloud-config would replace. The copy is made
 `<storage>/agent/baryon` when the first such instance starts, so an upgrade of the daemon's own file cannot
 change what guests are given mid-boot. Because cloud-init runs vendor scripts once per instance, a guest
 keeps the agent it was first given; the protocol version in the request tells a stale agent apart.
+
+The same `vendor-data` script, for a guest on a baryon network, has systemd-networkd use the search domain DHCP
+gives (`UseDomains=yes`, which is off by default). Without it such a guest looks up a bare instance name only
+with LLMNR, which a container does not answer. It needs a seed, so a guest without cloud-init data and agent
+uses `<name>.baryon.internal`.
 Guests without cloud-init or systemd can run `bn agent` themselves.
 
 **Exec path.** `GET /v1/instances/{name}/exec[?wait=DURATION]` upgrades to a WebSocket and the daemon
