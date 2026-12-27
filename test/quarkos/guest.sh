@@ -10,8 +10,10 @@ exec > >(cat >"$port") 2>&1
 writer=$!
 
 failed=()
+sampler=
 finish() {
 	local status=$?
+	[ -z "$sampler" ] || kill "$sampler" 2>/dev/null || true
 	[ "$status" = 0 ] || failed+=("guest.sh stopped early, exit status $status")
 	echo
 	if [ "${#failed[@]}" = 0 ]; then
@@ -64,6 +66,11 @@ qemu-system-x86_64 --version | head -n 1
 echo "SELinux: $(getenforce)"
 if [ -e /dev/kvm ]; then echo "/dev/kvm: yes, guests are accelerated"; else echo "/dev/kvm: no, guests run under emulation"; fi
 nm-online -q --timeout=120
+# on some runners a guest takes many times as long to boot: keep saying what was busy
+while sleep 60; do
+	echo "load $(cut -d' ' -f1-3 /proc/loadavg), busiest: $(ps -eo pcpu=,comm= --sort=-pcpu | head -n 3 | tr -s ' \n' ' ')"
+done &
+sampler=$!
 
 install -d -m 0755 "$data"
 cp -R "$payload/data/." "$data/"

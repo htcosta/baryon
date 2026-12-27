@@ -41,6 +41,8 @@ rm -rf "$ctx" "$logs"
 mkdir -p "$payload/tests" "$payload/data/pki" "$logs"
 cd "$repo"
 
+say "runner CPU: $(lscpu | sed -n 's/^Model name: *//p')"
+
 echo "::group::The image of the channel"
 digest=$(skopeo inspect --format '{{.Digest}}' "docker://$image:$channel")
 release=$(skopeo inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "docker://$image@$digest")
