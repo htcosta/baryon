@@ -81,5 +81,5 @@ func testContainer(t *testing.T) {
 	bn(t, "start", "web")
 	httpGet(t, "http://127.0.0.1:8081/index.html")
 	bn(t, "stop", "--force", "web")
-	contains(t, "rm", bn(t, "rm", "-y", "web", "stubborn", "polite"), "web deleted")
+	contains(t, "rm", bn(t, "rm", "-y", "web", "stubborn", "polite"), "web: deleted")
 }
