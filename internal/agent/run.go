@@ -98,11 +98,11 @@ func Run(ctx context.Context, fc FrameConn, req Request, streams IO) (Exit, erro
 		switch f.Type {
 		case TypeStdout:
 			if streams.Stdout != nil {
-				streams.Stdout.Write(f.Data)
+				_, _ = streams.Stdout.Write(f.Data)
 			}
 		case TypeStderr:
 			if streams.Stderr != nil {
-				streams.Stderr.Write(f.Data)
+				_, _ = streams.Stderr.Write(f.Data)
 			}
 		case TypeStdinAck:
 			if len(f.Data) == 4 {

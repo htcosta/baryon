@@ -24,6 +24,9 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Added
 
+- Linters in `mise run lint`, part of the required `check`: golangci-lint with gosec, shellcheck, actionlint, zizmor and
+  typos, pinned with their checksums in `mise.lock`. `mise run security` now also scans the history for secrets (betterleaks)
+  and the lockfiles for advisories (osv-scanner).
 - **baryon as yourself, without root** (first step of `docs/user-mode.md`): a `bn` run by a user has its configuration in
   `~/.config/baryon`, its storage in `~/.local/share/baryon`, and its daemon's socket in `$XDG_RUNTIME_DIR/baryon` with mode 0600 in a
   directory of mode 0700, and its client finds that daemon (or the system one, for somebody in its group) without flags. A daemon with

@@ -1,5 +1,6 @@
-# What every change has to pass: formatting, vet (also over the integration and privileged tests), the unit tests and the
-# build, then the same tests with the race detector. The same `mise run check` a developer runs.
+# What every change has to pass: the linters (gofmt, go vet, also over the integration and privileged tests, golangci-lint,
+# shellcheck, actionlint, zizmor, typos), the unit tests and the build, then the same tests with the race detector. The same
+# `mise run check` a developer runs.
 name: ci
 
 on:

@@ -1,6 +1,7 @@
-# The checks that need network: the vulnerabilities that are reachable from baryon's code (govulncheck) and the health gate for every
-# compiled-in dependency (archived, stale, licence, advisories). The workflow's token lifts GitHub's rate limit, so no run is
-# turned away by it. Also weekly: a dependency can go stale or get an advisory without any change here.
+# The checks that need network: the vulnerabilities that are reachable from baryon's code (govulncheck), the health gate for every
+# compiled-in dependency (archived, stale, licence, advisories), advisories for everything in the lockfiles (osv-scanner) and
+# secrets in the history (betterleaks). The workflow's token lifts GitHub's rate limit, so no run is turned away by it. Also
+# weekly: a dependency can go stale or get an advisory without any change here.
 name: security
 
 on:
@@ -26,6 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the secrets scan reads the whole history
       - uses: ./.github/actions/setup
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:

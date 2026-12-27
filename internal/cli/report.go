@@ -42,7 +42,7 @@ func (a *app) report(err error) int {
 		msg, hint, c := explain(e)
 		code = max(code, c)
 		cause := e.Error()
-		io.WriteString(a.Stderr, u.Error(msg, hint, cause))
+		_, _ = io.WriteString(a.Stderr, u.Error(msg, hint, cause))
 	}
 	return code
 }

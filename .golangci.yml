@@ -1,0 +1,58 @@
+# The Go linters of `mise run lint`: golangci-lint's standard set and gosec. A rule that is off has its reason here; a
+# single accepted finding has a //nolint comment with its reason where it is.
+version: "2"
+
+run:
+  build-tags: [integration, privileged]
+
+linters:
+  default: standard
+  enable: [gosec, nolintlint]
+  settings:
+    errcheck:
+      # Closing what was only read, and writing to the terminal or an HTTP reply: there is nothing to do with the error.
+      exclude-functions:
+        - (io.Closer).Close
+        - (io.ReadCloser).Close
+        - (*os.File).Close
+        - (net.Conn).Close
+        - (net.Listener).Close
+        - (net.PacketConn).Close
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    gosec:
+      excludes:
+        - G104 # unchecked errors: errcheck reports the same, with the exceptions above
+        - G115 # integer conversions: uids, pids, sizes and offsets, bounded by what made them or refused when read
+        - G204 # a variable as program or argument: running QEMU, swtpm and nft is the job, and no shell is involved
+        - G304 # a path from a variable: opening the files named in the config and on the command line is the job
+        - G703 # the same for a path from input
+      config: # the widest modes that pass; a socket or file that has to be wider says so where it is
+        G301: "0755"
+        G302: "0744"
+        G306: "0644"
+    staticcheck:
+      checks: [all, "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF*"] # QF is style only
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      # A test makes its own files and processes, and a failure it ignores shows up in what it asserts.
+      - path: (_test\.go|test/)
+        linters: [errcheck, gosec]
+      # Best effort clean-up on the way out: the error that matters is the one already being returned.
+      - linters: [errcheck]
+        source: '(\.(Close|CloseWrite|Kill|Signal|Release)\(|os\.Remove(All)?\(|\.Set(Read|Write)?Deadline\()'
+      # These messages begin with a name, Podman.
+      - path: internal/podman/
+        linters: [staticcheck]
+        text: ST1005
+      # The peer of a stream is gone when a frame cannot be written, and the read side reports that.
+      - linters: [errcheck]
+        source: 'WriteFrame\('
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -1,0 +1,5 @@
+# typos, the spelling check of `mise run lint`.
+[default.extend-words]
+nin = "nin"           # the number of entries in a node or directory (internal/xfs, internal/ext4)
+netwroks = "netwroks" # a test of a misspelled key
+ned = "ned"           # the rest of a word after a split escape sequence, in a test

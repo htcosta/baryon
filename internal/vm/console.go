@@ -98,7 +98,7 @@ func (c *console) pump() {
 		n, err := c.conn.Read(buf)
 		if n > 0 {
 			if c.log != nil {
-				c.log.Write(buf[:n])
+				_, _ = c.log.Write(buf[:n])
 			}
 			c.publish(append([]byte(nil), buf[:n]...))
 		}

@@ -1,0 +1,5 @@
+# zizmor, the workflow linter of `mise run lint`.
+rules:
+  # It asks for `uses: $/.github/actions/setup`, which actionlint refuses as a malformed action.
+  self-repository:
+    disable: true
