@@ -3,6 +3,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { base, repo, site } from './site.config.mjs';
+import { codeThemes } from './src/code-themes.mjs';
 
 export default defineConfig({
   site,
@@ -15,12 +16,16 @@ export default defineConfig({
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: repo }],
       customCss: [
-        '@fontsource-variable/recursive',
-        '@fontsource-variable/figtree',
+        '@fontsource-variable/inter',
         '@fontsource-variable/jetbrains-mono',
         './src/styles/bunk-tokens.css',
         './src/styles/theme.css',
       ],
+      expressiveCode: {
+        themes: codeThemes,
+        styleOverrides: { borderRadius: '3px', borderColor: 'var(--line)', codeFontFamily: 'var(--font-mono)' },
+      },
+      components: { ThemeSelect: './src/components/ThemeSelect.astro' },
       lastUpdated: false,
       pagination: true,
       sidebar: [

@@ -32,8 +32,9 @@ environment variables they need.
 
 ## The site
 
-`site/` is the landing page and the documentation (Astro and Starlight), built from the markdown in `docs/` and the tokens of the
-bunk design system (`site/design/tokens.json`; `site/src/styles/bunk-tokens.css` is generated from it, `pnpm run tokens`).
+`site/` is the landing page and the documentation (Astro and Starlight), built from the markdown in `docs/` and the tokens in
+`site/design/tokens.json` (`site/src/styles/bunk-tokens.css` is generated from it, `pnpm run tokens`). The colours are quarkos's
+iris theme, and the token build fails if text falls below 4.5:1 on any ground it is used on.
 `mise run site` builds it into `site/dist` and checks that every address inside it resolves; `mise run site-dev` serves it.
 Where it is published and where the code lives are in `site/site.config.mjs`. The documentation pages are built but the
 landing page does not link to them yet, on purpose.
