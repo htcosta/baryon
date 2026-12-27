@@ -33,8 +33,8 @@ func testFirmware(t *testing.T) {
 	t.Run("install iso", func(t *testing.T) {
 		cleanup(t, "inst")
 		bn(t, "launch", "inst", "--iso", filepath.Join(dataDir, "alpine.iso"), "--disk", "1GiB")
-		if info(t, "inst").ISO == "" {
-			t.Fatal("the instance has no ISO")
+		if !info(t, "inst").ISOAttached {
+			t.Fatal("the instance starts without its ISO")
 		}
 		c := attach(t, "console", "inst")
 		c.expect(t, 10*time.Minute, "localhost login:")
@@ -43,8 +43,8 @@ func testFirmware(t *testing.T) {
 		c.send(t, "reboot\r")
 		// The ISO goes with the first reboot; what boots then is the empty disk.
 		eventually(t, 5*time.Minute, "the ISO is ejected", func() error {
-			if iso := info(t, "inst").ISO; iso != "" {
-				return errText("still attached: " + iso)
+			if i := info(t, "inst"); i.ISOAttached {
+				return errText("still attached: " + i.ISO)
 			}
 			return nil
 		})

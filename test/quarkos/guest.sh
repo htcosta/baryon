@@ -182,8 +182,10 @@ fi
 step "the host after the tests"
 avc_free() {
 	local denied
-	# permissive=1 is a permissive domain (quarkos's bootupd) saying what it would have refused: nothing was
-	denied=$(journalctl -b -o cat --grep='avc: +denied' | grep -v 'permissive=1' || true)
+	# permissive=1 is a permissive domain (quarkos's bootupd) saying what it would have refused: nothing was. The other is
+	# quarkos refusing user namespaces on purpose: its image loader, Glycin, tries bwrap for a window and goes on without.
+	denied=$(journalctl -b -o cat --grep='avc: +denied' |
+		grep -v -e 'permissive=1' -e 'comm="bwrap" .*tclass=user_namespace' || true)
 	[ -z "$denied" ] || { echo "$denied"; return 1; }
 }
 firewall_in_place() {
@@ -205,8 +207,9 @@ fi
 
 if [ "$mode" = user ]; then
 	step "guests stop at logout, unless the user lingers"
-	no_guest() { ! pgrep -u tester qemu-system >/dev/null; }
-	has_guest() { pgrep -u tester qemu-system >/dev/null; }
+	# baryon names its QEMU processes after their guests
+	has_guest() { pgrep -u tester -x baryon-linger1 >/dev/null; }
+	no_guest() { ! has_guest; }
 	login() { systemd-run --quiet --unit=e2e-login -p User=tester -p PAMName=login /usr/bin/sleep infinity; }
 	logout() { systemctl stop e2e-login.service; }
 	gone_after_logout() {
