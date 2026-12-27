@@ -20,7 +20,7 @@ func (a *app) statusCmd() *cobra.Command {
 			"as bunk doctor, what is wrong with this host (nothing is listed when all is well).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := a.loadConfig()
+			cfg, err := a.loadClientConfig()
 			if err != nil {
 				return err
 			}

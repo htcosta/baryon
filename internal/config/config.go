@@ -47,7 +47,9 @@ type Podman struct {
 // Daemon configures the API socket.
 type Daemon struct {
 	Socket string `yaml:"socket"`
-	Group  string `yaml:"group"`
+	// Group may use the daemon, and the socket is mode 0660 with it. Empty: the socket is mode 0600, for its owner alone, which is
+	// what a daemon run by a user (not root) has.
+	Group string `yaml:"group"`
 	// KeepInstances leaves running VMs running when the daemon exits, for the next daemon to take over,
 	// instead of shutting them down. The daemon must then not be what stops them: under systemd that means
 	// KillMode=process.
@@ -144,17 +146,64 @@ func Default() *Config {
 	return c
 }
 
+// UserDirs are the directories of a daemon that does not run as root: the user's own configuration, data and runtime directories
+// (the XDG ones). See docs/user-mode.md.
+type UserDirs struct {
+	Config  string // $XDG_CONFIG_HOME, else ~/.config
+	Data    string // $XDG_DATA_HOME, else ~/.local/share
+	Runtime string // $XDG_RUNTIME_DIR, else /run/user/UID
+}
+
+// UserDirsFor finds the XDG directories of the user uid, whose home directory is home. A variable that is set must be an absolute path
+// (the XDG specification says to ignore one that is not).
+func UserDirsFor(getenv func(string) string, uid int, home string) (UserDirs, error) {
+	abs := func(name, fallback string) string {
+		if v := getenv(name); path.IsAbs(v) {
+			return v
+		}
+		return fallback
+	}
+	if !path.IsAbs(home) && getenv("XDG_CONFIG_HOME") == "" {
+		return UserDirs{}, fmt.Errorf("the home directory of uid %d is %q, not an absolute path, and XDG_CONFIG_HOME is not set", uid, home)
+	}
+	return UserDirs{
+		Config:  abs("XDG_CONFIG_HOME", path.Join(home, ".config")),
+		Data:    abs("XDG_DATA_HOME", path.Join(home, ".local", "share")),
+		Runtime: abs("XDG_RUNTIME_DIR", fmt.Sprintf("/run/user/%d", uid)),
+	}, nil
+}
+
+// ConfigFile is the user's own configuration file, read if it exists.
+func (d UserDirs) ConfigFile() string { return path.Join(d.Config, "bunk", "config.yaml") }
+
+// Socket is the daemon's API socket: in a directory of its own, so that its runtime files (the sockets of the guests) are there too.
+func (d UserDirs) Socket() string { return path.Join(d.Runtime, "bunk", "bunk.sock") }
+
+// Storage is where images and instances are kept.
+func (d UserDirs) Storage() string { return path.Join(d.Data, "bunk") }
+
 // Load reads a configuration file on top of the defaults and validates the result.
 // An empty path returns the defaults.
-func Load(file string) (*Config, error) {
+func Load(file string) (*Config, error) { return LoadFor(file, nil) }
+
+// LoadFor is Load for a daemon that is not root when user is not nil: the defaults are the user's directories, no group, and no
+// networks (the networks need the helper of docs/user-mode.md), and the file the user writes goes on top of those.
+func LoadFor(file string, user *UserDirs) (*Config, error) {
+	c := Default()
+	if user != nil {
+		c.Daemon.Socket = user.Socket()
+		c.Daemon.Group = ""
+		c.Storage.Path = user.Storage()
+		c.Networks = map[string]Network{}
+		c.Firewall = "off"
+	}
 	if file == "" {
-		return Default(), nil
+		return c, c.Validate()
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-	c := Default()
 	if err := decode(data, c); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -196,9 +245,6 @@ func (c *Config) Validate() error {
 
 	if !path.IsAbs(c.Daemon.Socket) {
 		add("daemon.socket must be an absolute path, got %q", c.Daemon.Socket)
-	}
-	if c.Daemon.Group == "" {
-		add("daemon.group must not be empty")
 	}
 	if t := c.Daemon.StopTimeout; t < MinStopTimeout || t > MaxStopTimeout {
 		add("daemon.stop_timeout must be between %s and %s, got %s", MinStopTimeout, MaxStopTimeout, t)

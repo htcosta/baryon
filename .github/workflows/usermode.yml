@@ -1,0 +1,147 @@
+# The real binary as a user who is not root (docs/user-mode.md, step 1): the daemon in the user's own directories, its socket private to
+# them, a VM that boots and answers through the guest agent, and a container made on a rootless Podman 6.2, all through that daemon.
+name: usermode
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - '.github/workflows/usermode.yml'
+  pull_request:
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - '.github/workflows/usermode.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: usermode-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # quay.io/podman/stable:v6.2.1, by digest (see podman.yml)
+  PODMAN_IMAGE: quay.io/podman/stable@sha256:63b1833c58a13432c8950e2a5802c1f85ffe176be808a88e5bdc2f82c784bc2b
+
+jobs:
+  vm:
+    name: a VM through a user's daemon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: QEMU, and /dev/kvm and /dev/vhost-vsock for this user
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          # what a desktop's udev rules do for the user at the seat; the runner's user is not at one
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo modprobe vhost_vsock
+          sudo chmod 666 /dev/vhost-vsock
+          ls -l /dev/kvm /dev/vhost-vsock
+      - name: Build
+        run: mise run build
+      - name: Start the daemon as a user
+        run: |
+          [ "$(id -u)" != 0 ] || { echo "this job must not be root"; exit 1; }
+          for d in run data config; do mkdir -m 700 "$RUNNER_TEMP/xdg-$d"; done
+          {
+            echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg-run"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg-data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config"
+          } >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-run" XDG_DATA_HOME="$RUNNER_TEMP/xdg-data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-config"
+          nohup bin/bunk daemon > "$RUNNER_TEMP/bunkd.log" 2>&1 &
+          for _ in $(seq 30); do bin/bunk status >/dev/null 2>&1 && break; sleep 1; done
+          bin/bunk status
+      - name: The daemon is the user's alone
+        run: |
+          sock="$XDG_RUNTIME_DIR/bunk/bunk.sock"
+          [ "$(stat -c %a "$sock")" = 600 ] || { stat "$sock"; exit 1; }
+          [ "$(stat -c %a "$XDG_RUNTIME_DIR/bunk")" = 700 ]
+          [ "$(stat -c %a "$XDG_DATA_HOME/bunk")" = 700 ]
+          bin/bunk config show | grep -F "socket: $sock"
+          # somebody else cannot reach it: a copy of the binary they can run, and the answer must be the refusal, not a failure to run
+          sudo install -m 755 bin/bunk /usr/local/bin/bunk-other
+          # (a home and configuration of their own, or the failure would be reading this user's configuration, not the socket)
+          if out=$(sudo -u nobody env -i HOME=/nonexistent PATH=/usr/bin:/bin /usr/local/bin/bunk-other --socket "$sock" status 2>&1); then echo "another user reached the daemon: $out"; exit 1; fi
+          echo "$out"
+          grep -qi 'connect: permission denied' <<< "$out"
+      - name: A VM boots and the agent answers
+        run: |
+          bin/bunk image pull debian-13
+          bin/bunk launch vm1 --image debian-13 --agent --network user --memory 1GiB --cpus 2
+          bin/bunk exec --wait 8m vm1 uname -a | tee "$RUNNER_TEMP/uname.txt"
+          grep -q '^Linux ' "$RUNNER_TEMP/uname.txt"
+          bin/bunk exec vm1 sh -c 'echo from-the-guest; exit 3' || [ $? = 3 ]
+          bin/bunk list
+          bin/bunk stop vm1
+      - name: What the daemon said
+        if: always()
+        run: |
+          tail -60 "$RUNNER_TEMP/bunkd.log" || true
+          bin/bunk logs vm1 2>&1 | tail -40 || true
+
+  podman:
+    name: a container on rootless Podman 6.2 through a user's daemon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Rootless Podman's API service
+        run: |
+          # Ubuntu 24.04 lets AppArmor refuse the user namespace a rootless Podman starts in; only this runner is changed
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p "$RUNNER_TEMP/psock"
+          chmod 777 "$RUNNER_TEMP/psock"
+          docker run -d --name podman --privileged --user podman \
+            -v "$RUNNER_TEMP/psock:/run/psock" \
+            "$PODMAN_IMAGE" podman system service --time=0 unix:///run/psock/podman.sock
+          for _ in $(seq 60); do [ -S "$RUNNER_TEMP/psock/podman.sock" ] && break; sleep 1; done
+          docker exec --user root podman chmod 666 /run/psock/podman.sock
+          docker exec podman podman version
+      - name: Build
+        run: mise run build
+      - name: Start the daemon as a user, pointed at that Podman
+        run: |
+          [ "$(id -u)" != 0 ] || { echo "this job must not be root"; exit 1; }
+          for d in run data config; do mkdir -m 700 "$RUNNER_TEMP/xdg-$d"; done
+          mkdir -p "$RUNNER_TEMP/xdg-config/bunk"
+          printf 'podman:\n  socket: unix://%s/psock/podman.sock\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/xdg-config/bunk/config.yaml"
+          {
+            echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg-run"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg-data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config"
+          } >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-run" XDG_DATA_HOME="$RUNNER_TEMP/xdg-data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-config"
+          nohup bin/bunk daemon > "$RUNNER_TEMP/bunkd.log" 2>&1 &
+          for _ in $(seq 30); do bin/bunk status >/dev/null 2>&1 && break; sleep 1; done
+          bin/bunk status
+      - name: A container is made, run, read and stopped
+        run: |
+          bin/bunk launch c1 --container --image quay.io/libpod/alpine:latest -e GREETING=hi -- sh -c 'echo started; sleep 300'
+          bin/bunk list
+          bin/bunk exec c1 sh -c 'echo "$GREETING from the container"' | tee "$RUNNER_TEMP/exec.txt"
+          grep -q '^hi from the container$' "$RUNNER_TEMP/exec.txt"
+          logs=$(bin/bunk logs c1)
+          grep -q '^started$' <<< "$logs"
+          bin/bunk exec c1 sh -c 'exit 3' || [ $? = 3 ]
+          bin/bunk stop --force c1 # a shell as pid 1 ignores SIGTERM, and stop would wait the minute out
+          bin/bunk delete -y c1
+      - name: What the daemon said
+        if: always()
+        run: |
+          tail -60 "$RUNNER_TEMP/bunkd.log" || true
+          docker logs podman 2>&1 | tail -40 || true

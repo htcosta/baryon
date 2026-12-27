@@ -23,7 +23,7 @@ func (a *app) doctorCmd() *cobra.Command {
 			"cannot work without is missing.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := a.loadConfig()
+			cfg, err := a.loadClientConfig()
 			if err != nil {
 				return err
 			}

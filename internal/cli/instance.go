@@ -21,7 +21,7 @@ import (
 )
 
 func (a *app) client() (*client.Client, error) {
-	cfg, err := a.loadConfig()
+	cfg, err := a.loadClientConfig()
 	if err != nil {
 		return nil, err
 	}

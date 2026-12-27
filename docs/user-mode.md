@@ -1,6 +1,6 @@
 # User mode: a daemon without root, and a small helper for the network
 
-*Status: **design, nothing built yet.** Written from the code as it is (`develop`) and from what the real-Podman runs in CI proved
+*Status: **design; step 1 (the daemon in user mode, no helper) is built, the rest is not.** Written from the code as it is (`develop`) and from what the real-Podman runs in CI proved
 (`docs/podman-api.md`). Where a claim is not proven it says so, and the step that proves it is named.*
 
 bunk is a developer tool for a workstation (and the quarkos image ships it). Today its daemon runs as root, because the network side
@@ -73,8 +73,8 @@ networks:
     users: ["@lab"]
 limits: {taps_per_user: 32, links_per_user: 64}
 ```
-A **network has one owner at a time**: only one daemon serves its DHCP and DNS, so a second user's `open` is refused while the first
-holds it ("in use by uid N"). On a shared machine each user gets a network of their own; the quarkos recipe writes the first one for
+**No network is shared between users** (decided): a **network has one owner at a time**: only one daemon serves its DHCP and DNS, so a second user's `open` is refused while the first
+holds it ("in use by uid N"). On a shared machine each user gets a network of their own, and no segment is shared between them; the quarkos recipe writes the first one for
 the user it installs for. (A bridged network has no DHCP of ours, so it is shared freely.)
 
 ### The vocabulary (JSON requests over the socket, strict decoding, one request in flight per connection)
@@ -151,4 +151,4 @@ on the LAN, which is what that mode is for.
   The window code already looks for `wayland-*` in the runtime directory.
 - **The start race** (a container's process runs a moment before its interface appears) is as in `design.md` section 2; unchanged.
 - **Rootless limits and stats** under real cgroups (a desktop session), still open from `podman-api.md`.
-- **A multi-user machine** is served by one network per user; a shared segment between users is not designed here.
+- **A multi-user machine** is served by one network per user; a segment shared between users is not wanted (decided with the owner).
