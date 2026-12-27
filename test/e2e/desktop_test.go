@@ -55,7 +55,8 @@ func testDesktop(t *testing.T) {
 
 	t.Run("clipboard", func(t *testing.T) {
 		cleanup(t, "desk")
-		userData := write(t, filepath.Join(scratch(t), "user-data"), "#cloud-config\npackage_update: true\npackages: [sway, wl-clipboard]\n")
+		// the cloud image has no user bus without dbus-user-session, and systemd-run --user needs one
+		userData := write(t, filepath.Join(scratch(t), "user-data"), "#cloud-config\npackage_update: true\npackages: [dbus-user-session, sway, wl-clipboard]\n")
 		bn(t, "launch", "desk", "--image", "debian-13", "--memory", "2GiB", "--agent", "--user-data", userData)
 		waitAgent(t, "desk")
 		guest(t, "desk", "loginctl enable-linger debian && echo '# headless' > /etc/e2e-sway.conf")
