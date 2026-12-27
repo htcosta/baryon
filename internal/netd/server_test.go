@@ -203,6 +203,7 @@ func (h *harness) as(uid, gid uint32) *Client {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	c.uid = uid // the process of a test is not the user it is acting for
 	h.t.Cleanup(func() { c.Close() })
 	return c
 }

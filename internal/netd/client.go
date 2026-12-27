@@ -35,7 +35,8 @@ type Opened struct {
 
 // Dial connects to the helper's socket and asks what the caller may use.
 func Dial(socket string) (*Client, error) {
-	c := &Client{socket: socket, uid: uint32(os.Getuid()), opened: map[string]*Opened{}}
+	// the effective uid is what SO_PEERCRED tells the helper, and what it names devices by
+	c := &Client{socket: socket, uid: uint32(os.Geteuid()), opened: map[string]*Opened{}}
 	if err := c.connect(); err != nil {
 		return nil, err
 	}

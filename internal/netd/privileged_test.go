@@ -65,6 +65,19 @@ func openTap(name string) error {
 func say(format string, a ...any) { fmt.Printf(format+"\n", a...) }
 
 func callerMain(scenario string) int {
+	if scenario == "sleeper" { // a container of this user's, with no use of the helper: its pid is what others ask about
+		sleeper := exec.Command("/bin/sleep", "300")
+		sleeper.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET}
+		if err := sleeper.Start(); err != nil {
+			say("ERR sleeper %v", err)
+			return 1
+		}
+		defer sleeper.Process.Kill()
+		say("pid %d", sleeper.Process.Pid)
+		say("READY")
+		io.Copy(io.Discard, os.Stdin)
+		return 0
+	}
 	c, err := Dial(os.Getenv("BUNK_NETD_SOCK"))
 	if err != nil {
 		say("ERR dial %v", err)
@@ -94,6 +107,7 @@ func callerMain(scenario string) int {
 		if err == nil {
 			say("dhcp %s dns-udp %s dns-tcp %s", o.DHCP.LocalAddr(), o.DNSUDP.LocalAddr(), o.DNSTCP.Addr())
 		}
+		waitForEOF() // the network is held while the connection is
 	case "hold":
 		_, err := c.Open(ptNet)
 		report("open", err)
@@ -294,6 +308,13 @@ func TestHelperOpensANetworkForAUserAndHandsOverItsSockets(t *testing.T) {
 	if out := c2.until("ERR"); !strings.Contains(out[len(out)-1], "busy") {
 		t.Errorf("a second user: %q", out)
 	}
+	// and when the first one is gone, it is free
+	c.finish()
+	time.Sleep(200 * time.Millisecond)
+	c3 := startCaller(t, sock, ptUser2, "open")
+	if out := c3.until("dhcp"); has(out, "OK open") == "" {
+		t.Errorf("after the first user left: %q", out)
+	}
 }
 
 func TestHelperMakesTapsOwnedByTheCallerAndLimitsThem(t *testing.T) {
@@ -367,7 +388,7 @@ func TestHelperLinksAContainerOfTheCallerAndOnlyThat(t *testing.T) {
 	}
 	var def bool
 	for _, r := range routes {
-		def = def || (r.Dst == nil && r.Gw.String() == "10.77.0.1")
+		def = def || ((r.Dst == nil || r.Dst.String() == "0.0.0.0/0") && r.Gw.String() == "10.77.0.1")
 	}
 	if !def {
 		t.Errorf("the default route: %v", routes)
@@ -385,14 +406,10 @@ func TestHelperLinksAContainerOfTheCallerAndOnlyThat(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { rootNs.Process.Kill(); rootNs.Wait() })
-	// another user's: a user and network namespace of ptUser2
-	other := exec.Command("/bin/sleep", "300")
-	other.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET, Credential: &syscall.Credential{Uid: ptUser2, Gid: ptUser2}}
-	if err := other.Start(); err != nil {
-		t.Skipf("cannot make a user namespace as another user: %v", err)
-	}
-	t.Cleanup(func() { other.Process.Kill(); other.Wait() })
-	for what, p := range map[string]int{"root's": rootNs.Process.Pid, "another user's": other.Process.Pid} {
+	// another user's: a user and network namespace that ptUser2 made
+	other := startCaller(t, sock, ptUser2, "sleeper")
+	otherPid, _ := strconv.Atoi(strings.TrimPrefix(has(other.until("READY"), "pid "), "pid "))
+	for what, p := range map[string]int{"root's": rootNs.Process.Pid, "another user's": otherPid} {
 		c := startCaller(t, sock, ptUser1, "link-pid", "BUNK_NAME=x1", fmt.Sprintf("BUNK_PID=%d", p))
 		out := c.until("ERR link")
 		if !strings.Contains(out[len(out)-1], "denied") || !strings.Contains(out[len(out)-1], "not in a container of yours") {
