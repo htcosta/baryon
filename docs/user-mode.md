@@ -1,6 +1,6 @@
 # User mode: a daemon without root, and a small helper for the network
 
-*Status: **design; step 1 (the daemon in user mode, no helper) is built, the rest is not.** Written from the code as it is (`develop`) and from what the real-Podman runs in CI proved
+*Status: **steps 1 (the daemon in user mode) and 2 (the helper, `bunk netd`, and a user's daemon that uses it) are built and run in CI; the packaging (step 4) and the quarkos guest (step 3) are not.** Written from the code as it is (`develop`) and from what the real-Podman runs in CI proved
 (`docs/podman-api.md`). Where a claim is not proven it says so, and the step that proves it is named.*
 
 bunk is a developer tool for a workstation (and the quarkos image ships it). Today its daemon runs as root, because the network side
@@ -81,11 +81,10 @@ the user it installs for. (A bridged network has no DHCP of ours, so it is share
 | Request | Does | Refuses |
 |---|---|---|
 | `networks` | lists what the caller may use: name, bridge, subnet, gateway, isolated, mode | nothing: it only answers about the caller |
-| `open{network}` | makes the bridge with the gateway address and up, installs that network's NAT/isolation and firewall allowance, **opens** the DHCP socket (UDP 67, `SO_BINDTODEVICE`) and DNS sockets (UDP and TCP, on the gateway) and returns them as fds; the connection is the lease on the network | a network the caller may not use, or one owned by another uid |
-| `tap{network, instance}` | creates a persistent tap named by hash of (uid, network, instance), **owned by the caller**, enslaved to the bridge, up; returns its name | a network not opened by the caller; more than `taps_per_user` |
-| `untap{name}` | removes it | a tap not owned by the caller (`/sys/class/net/<n>/owner`) or not on one of its networks |
-| `link{network, pid, ifname, mac, addr, gateway}` | puts a container on the network (below) | see the next section |
-| `taps` | lists the caller's taps, for a daemon that starts and finds guests that kept running | |
+| `open{network}` | **opens** the DHCP socket (UDP 67, `SO_BINDTODEVICE`) and the DNS sockets (UDP and TCP, on the gateway) and returns them as descriptors; the connection is the lease on the network. (The bridge, its address, the NAT and the firewall allowance are made when the helper starts, from the policy, not on request.) | a network the caller may not use, or one that another user holds ("busy"); a network that does not exist and one that is not for the caller get the same answer |
+| `tap{network, name}` | creates a persistent tap, **owned by the caller**, enslaved to the bridge, up. `name` is bunk's own `TapName` (`bk` and ten hex digits); the device is named by the helper, `bk` and a hash of (uid, name), so that one user cannot take another's names, and the daemon computes the same name for QEMU | a network not opened by the caller; another name than a `TapName`; a device of that name that is not the caller's tap; more than `taps_per_user` |
+| `untap{name}` | removes it (what is not there is not an error) | a device that is not a tap of the caller's (`/sys/class/net/<n>/owner`) |
+| `link{network, name, pid, ifname, mac, addr, gateway}` | puts a container on the network (below); the host end is named by the helper (`bv` and a hash of the uid and `name`) | see the next section |
 
 There is nothing that takes a firewall rule, an interface name to create, a path, a command or a subnet from the caller.
 
@@ -99,7 +98,7 @@ namespace itself, not on a pid that can be reused:
    Podman container's namespaces belong to a user namespace the user created; a rootful container's belong to the initial one, owned
    by root, and are refused for everyone but root. So a user cannot reach into root's containers or another user's.
 3. The address must be inside the subnet of the network and not the gateway; the gateway is the network's. The host end of the veth is
-   named by the helper (hash), the name inside is the caller's. `links_per_user` bounds the count.
+   named by the helper (hash), the name inside is the caller's. `links_per_user` bounds the count (the host ends, `bv…`, on the bridges the caller may use; one that exists is only reconnected, at the limit too).
 4. Then what `SysHost.EnsureContainerLink` already does: veth, one end into the namespace, enslaved to the bridge, `eth0`, address,
    `lo`, default route. A second call reconnects (a restarted daemon, a new bridge).
 
@@ -142,9 +141,10 @@ on the LAN, which is what that mode is for.
    doctor checks, the docs.
 
 ## Not known yet, and how each is settled
-- **`NS_GET_OWNER_UID` on a rootless container's network namespace** returns the user, as expected from how Podman makes it. Proven in
-  step 2 with the harness already in CI (`TestRealPodmanContainerLink` runs a rootless container; step 2 adds the ownership check to it
-  and the refusal for a rootful one).
+- ~~`NS_GET_OWNER_UID` on a rootless container's network namespace~~ **proven** (step 2, `podman.yml`, `TestRealPodmanContainerIsLinkedForItsOwnerOnly`):
+  for a rootless Podman container the namespace belongs to the user (uid 1000), the helper linked it for that user and refused another
+  ("belongs to uid 1000"); for a rootful one it belongs to the initial user namespace (root's) and was refused to uid 1000 and to another
+  user. `privileged_test.go` does the same with namespaces made by the callers themselves.
 - **`/dev/vhost-vsock`** access for a user (the agent's transport): expected `root:kvm 0660` through udev, to be checked on a real quarkos
   and by the doctor. Without it the agent has no channel; there is no fallback, so this one matters.
 - **A desktop's `WAYLAND_DISPLAY`** reaching a user service: GNOME and KDE import it into the user manager at login; others may not.
@@ -152,3 +152,20 @@ on the LAN, which is what that mode is for.
 - **The start race** (a container's process runs a moment before its interface appears) is as in `design.md` section 2; unchanged.
 - **Rootless limits and stats** under real cgroups (a desktop session), still open from `podman-api.md`.
 - **A multi-user machine** is served by one network per user; a segment shared between users is not wanted (decided with the owner).
+
+## What step 2 proved, and what it found
+Run in CI (`privileged.yml`, `podman.yml`, `usermode.yml`), on a real kernel and a real Podman 6.2.1:
+- the helper as root, with callers that are **other users** (so `SO_PEERCRED` is the kernel's): a network is exclusive and let go when its
+  holder's connection ends, DHCP and DNS sockets arrive as descriptors (`0.0.0.0:67` on the bridge, the gateway's `:53`), a tap is the
+  caller's and QEMU (as that user) opens it with `TUNSETIFF`, the helper chooses the name, and a link needs a container of the caller's;
+- `usermode.yml`, the real `bunk netd` as root and the real `bunk daemon` as the runner's user: two Debian VMs on the helper's network get
+  their addresses by DHCP, resolve each other by name, connect to each other, and reach the internet through the helper's NAT with the
+  daemon's forwarding DNS; their taps are the user's, and are gone when the VMs stop.
+
+Found on the way, and worth knowing:
+- a host whose forward policy is DROP (**Docker** sets it, so the GitHub runners have it) drops what the guests send out, as `design.md` says
+  of the firewalls bunk does not manage. `firewall: auto` in the policy lets the bridges through firewalld and ufw; for anything else the
+  administrator allows the bridge. The CI job does it by hand and prints the policy first.
+- the client names devices by its **effective** uid, which is what `SO_PEERCRED` reports; the first version used the real one and the unit
+  tests passed only where the test process happened to be uid 1000.
+- the helper is not yet started by systemd (step 4): run it by hand as root, `bunk netd`, with `/etc/bunk/networks.yaml` in place.

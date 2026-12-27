@@ -43,6 +43,23 @@ bunk exec --wait 5m vm1 uname -a
 
 The configuration is `~/.config/bunk/config.yaml` (the system file is not read), the container engine is your own rootless Podman
 (6.2 or later), and guests run as you, which needs access to `/dev/kvm` (the `kvm` group) and, for `--agent`, to
-`/dev/vhost-vsock`. **Bunk networks, and containers on them, are not available in this mode yet** (they need the helper described in
-`docs/user-mode.md`): use `--network user`. Somebody who is in the `bunk` group of a system daemon and has no daemon of their own talks to
-the system one, as before.
+`/dev/vhost-vsock`. **Bunk networks need the network helper**, a small process that runs as root (`docs/user-mode.md`): without it, use
+`--network user`. Somebody who is in the `bunk` group of a system daemon and has no daemon of their own talks to the system one, as before.
+
+The helper makes the networks the administrator lists, for the users the administrator names, and nothing else. Until the packaging
+starts it from systemd, run it by hand:
+
+```sh
+sudo install -d /etc/bunk && sudo tee /etc/bunk/networks.yaml <<'EOF'
+networks:
+  default:
+    mode: nat
+    bridge: bunk0
+    subnet: 10.88.0.0/24
+    users: [alice]            # names, uids, or @group; one user at a time holds a network, so no segment is shared
+EOF
+sudo bunk netd &              # listens on /run/bunk/netd.sock; the file and /etc/bunk must be root's and not writable by others
+bunk daemon &                 # asks it for the networks it may use; ~/.config/bunk/config.yaml may name a domain and dns for them
+bunk launch web1 --image debian-13 --agent    # on the network "default"
+```
+

@@ -21,7 +21,13 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
   `~/.config/bunk`, its storage in `~/.local/share/bunk`, and its daemon's socket in `$XDG_RUNTIME_DIR/bunk` with mode 0600 in a
   directory of mode 0700, and its client finds that daemon (or the system one, for somebody in its group) without flags. A daemon with
   no `daemon.group` has a socket for its owner alone. A VM with a window no longer tries to switch credentials to the user it already
-  is. Bunk networks are not available to a user's daemon yet.
+  is.
+- **The network helper, `bunk netd`** (step 2 of `docs/user-mode.md`): a small root process that makes the bridges, NAT and firewall allowance
+  of the networks in `/etc/bunk/networks.yaml` and, for the users it names, does only a fixed list of requests: take a network (its DHCP and
+  DNS sockets are handed over as descriptors, and one user holds it at a time), a tap that is the caller's, a container linked to a network
+  (only a container whose namespace belongs to the caller: a rootless Podman's is its user's, a rootful one is root's), with limits per user.
+  A user's daemon asks it for its networks, so VMs and containers of a user without root share one private segment. `daemon.helper` names
+  its socket.
 - The daemon, the CLI and the guest agent as one binary; the daemon API on a unix socket, authorised by group.
 - VMs on QEMU driven through QMP: UEFI (OVMF), Secure Boot, TPM 2.0 (swtpm), hot-plugged memory, disks and network interfaces,
   snapshots with memory, ISO attach and eject, linked clones, taking over running VMs after a daemon restart.
