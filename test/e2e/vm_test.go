@@ -122,7 +122,7 @@ func testVM(t *testing.T) {
 		contains(t, "info -o text", bn(t, "info", "vm1", "-o", "text"), "vm1", "debian-13")
 		contains(t, "info --output yaml", bn(t, "info", "vm1", "--output", "yaml"), "state: running")
 		i := info(t, "vm1")
-		if i.CPUs != 2 || i.Memory.String() != "2GiB" || i.Disk.String() != "8GiB" || !strings.HasPrefix(i.IP, "10.88.0.") {
+		if i.CPUs != 2 || i.Memory.String() != "2GiB" || i.Disk.String() != "8GiB" || !strings.HasPrefix(i.IP, "10.87.0.") {
 			t.Errorf("info: cpus %d memory %s disk %s ip %s", i.CPUs, i.Memory, i.Disk, i.IP)
 		}
 		contains(t, "status", bn(t, "status"), "1 running")

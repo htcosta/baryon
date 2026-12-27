@@ -24,7 +24,7 @@ func testContainer(t *testing.T) {
 		t.Errorf("the published port serves %q", got)
 	}
 	i := info(t, "web")
-	if !strings.HasPrefix(i.IP, "10.88.0.") {
+	if !strings.HasPrefix(i.IP, "10.87.0.") {
 		t.Errorf("the container has no address on the shared network: %q", i.IP)
 	}
 	contains(t, "list", bn(t, "list"), "web", "container", "running")

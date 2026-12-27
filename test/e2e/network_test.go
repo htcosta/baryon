@@ -36,7 +36,7 @@ func testNetwork(t *testing.T) {
 		}
 		guestEventually(t, time.Minute, "netvm", `[ "$(python3 -c 'import urllib.request; print(urllib.request.urlopen("http://netctr/name", timeout=10).read().decode().strip())')" = netctr ]`)
 		guestEventually(t, time.Minute, "netctr", "wget -q -O - http://netvm:8000/hostname | grep -x netvm")
-		contains(t, "names resolve", guest(t, "netvm", "getent hosts netmicro netctr"), "10.88.0.", "netmicro", "netctr")
+		contains(t, "names resolve", guest(t, "netvm", "getent hosts netmicro netctr"), "10.87.0.", "netmicro", "netctr")
 		contains(t, "network list", bn(t, "network", "list"), "default", "3")
 	})
 

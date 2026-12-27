@@ -46,8 +46,8 @@ func TestNetworkList(t *testing.T) {
 		t.Errorf("no networks: %q", r.out)
 	}
 	b.NetStatus = []network.Status{
-		{Name: "default", Mode: "nat", Bridge: "baryon0", Subnet: "10.88.0.0/24", Gateway: "10.88.0.1", Domain: "baryon.internal", Up: true,
-			Leases: []network.Lease{{Name: "web1", MAC: "52:54:00:00:00:01", Addr: netip.MustParseAddr("10.88.0.2")}}},
+		{Name: "default", Mode: "nat", Bridge: "baryon0", Subnet: "10.87.0.0/24", Gateway: "10.87.0.1", Domain: "baryon.internal", Up: true,
+			Leases: []network.Lease{{Name: "web1", MAC: "52:54:00:00:00:01", Addr: netip.MustParseAddr("10.87.0.2")}}},
 		{Name: "lan", Mode: "bridged", Bridge: "br0", Up: false, Error: "bridge br0: Link not found"},
 	}
 
@@ -67,7 +67,7 @@ func TestNetworkList(t *testing.T) {
 	}
 
 	var got []network.Status
-	if r := cmd(t, sock, "network", "list", "-o", "json"); json.Unmarshal([]byte(r.out), &got) != nil || len(got) != 2 || got[0].Leases[0].Addr.String() != "10.88.0.2" {
+	if r := cmd(t, sock, "network", "list", "-o", "json"); json.Unmarshal([]byte(r.out), &got) != nil || len(got) != 2 || got[0].Leases[0].Addr.String() != "10.87.0.2" {
 		t.Errorf("json round trip: %q", r.out)
 	}
 	if r := cmd(t, sock, "network", "list", "-o", "yaml"); !strings.Contains(r.out, "name: default") {

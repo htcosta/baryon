@@ -7,6 +7,8 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Fixed
 
+- **Breaking:** the default network is `10.87.0.0/24` (it was `10.88.0.0/24`, inside the network rootful Podman uses by
+  default, which cut published ports of containers on Podman's network off). An existing configuration keeps its subnet.
 - `bn status` of a user's own daemon sums up the same checks as `bn doctor`: it no longer reports the firewall (which is the
   network helper's) as something to look at.
 - Installing on an SELinux host into `/var/lib/baryon/bin` (quarkos, where `/usr/local/bin` cannot be written to) no longer

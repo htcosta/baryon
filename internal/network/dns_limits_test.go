@@ -14,7 +14,7 @@ import (
 // The server listens on the bridge address, which a routed packet from anywhere can reach: only the network's own addresses
 // are answered.
 func TestAQueryFromOutsideTheNetworkIsRefused(t *testing.T) {
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	p.Allocate("web", "52:54:00:00:00:01")
 	up := startUpstream(t)
 	d := &DNS{Pool: p, Domain: "baryon.internal", Upstream: []string{up}} // no Allow: the default rule
@@ -30,9 +30,9 @@ func TestAQueryFromOutsideTheNetworkIsRefused(t *testing.T) {
 }
 
 func TestAddressesOfTheNetworkAreAnswered(t *testing.T) {
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	d := &DNS{Pool: p}
-	for a, want := range map[string]bool{"10.88.0.2": true, "10.88.0.1": true, "10.88.1.2": false, "127.0.0.1": false, "192.168.1.5": false, "::ffff:10.88.0.9": true} {
+	for a, want := range map[string]bool{"10.87.0.2": true, "10.87.0.1": true, "10.87.1.2": false, "127.0.0.1": false, "192.168.1.5": false, "::ffff:10.87.0.9": true} {
 		if got := d.allowed(netip.MustParseAddr(a)); got != want {
 			t.Errorf("allowed(%s) = %v, want %v", a, got, want)
 		}
@@ -47,22 +47,22 @@ func silentUpstream(t *testing.T) string {
 }
 
 func TestLookupsInFlightAreBoundedPerSourceAndInAll(t *testing.T) {
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	d := &DNS{Pool: p, Upstream: []string{"192.0.2.1:53"}}
 	taken := 0
 	for i := 0; i < maxForwardsPerSource+5; i++ {
-		if d.enter("10.88.0.2") {
+		if d.enter("10.87.0.2") {
 			taken++
 		}
 	}
 	if taken != maxForwardsPerSource {
 		t.Errorf("one source got %d lookups in flight, want %d", taken, maxForwardsPerSource)
 	}
-	if !d.enter("10.88.0.3") {
+	if !d.enter("10.87.0.3") {
 		t.Error("another guest was shut out by the first one")
 	}
 	for i := 0; ; i++ { // many sources: the total is bounded as well
-		if !d.enter(fmt.Sprintf("10.88.1.%d", i)) {
+		if !d.enter(fmt.Sprintf("10.87.1.%d", i)) {
 			break
 		}
 		if i > 2*maxForwards {
@@ -83,7 +83,7 @@ func TestLookupsInFlightAreBoundedPerSourceAndInAll(t *testing.T) {
 }
 
 func TestAGuestThatFloodsASlowUpstreamIsAnsweredServfailInsteadOfPilingUp(t *testing.T) {
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	d := &DNS{Pool: p, Domain: "baryon.internal", Upstream: []string{silentUpstream(t)}, Allow: func(netip.Addr) bool { return true }}
 	addr := startDNS(t, d, d.Serve)
 	var wg sync.WaitGroup
@@ -141,7 +141,7 @@ func TestTheLogLetsABurstThroughAndSaysWhatItHeldBack(t *testing.T) {
 }
 
 func TestAGuestSendingEndlessDHCPMessagesDoesNotFloodTheLog(t *testing.T) {
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	var mu sync.Mutex
 	n := 0
 	d := &DHCP{Pool: p, Logf: func(string, ...any) { mu.Lock(); n++; mu.Unlock() }}

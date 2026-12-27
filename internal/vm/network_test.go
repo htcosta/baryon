@@ -43,13 +43,13 @@ func (f *fakeNets) Attach(netName, inst, mac string) (network.Attachment, error)
 	if f.attachErr != nil {
 		return network.Attachment{}, f.attachErr
 	}
-	return network.Attachment{Network: netName, Tap: "bntest0", Addr: netip.MustParseAddr("10.88.0.2")}, nil
+	return network.Attachment{Network: netName, Tap: "bntest0", Addr: netip.MustParseAddr("10.87.0.2")}, nil
 }
 
 func (f *fakeNets) Detach(netName, inst string)  { f.record("detach %s %s", netName, inst) }
 func (f *fakeNets) Release(netName, inst string) { f.record("release %s %s", netName, inst) }
 func (f *fakeNets) Addr(netName, inst string) (netip.Addr, bool) {
-	return netip.MustParseAddr("10.88.0.2"), f.known[netName]
+	return netip.MustParseAddr("10.87.0.2"), f.known[netName]
 }
 
 // addOn stores an instance on the given network.
@@ -89,7 +89,7 @@ func TestStartOnABaryonNetworkGivesQEMUTheTap(t *testing.T) {
 	if got := nets.log(); len(got) != 1 || got[0] != "attach lab web1 52:54:00:00:00:01" {
 		t.Errorf("calls = %v", got)
 	}
-	if info, _ := e.m.Get("web1"); info.IP != "10.88.0.2" {
+	if info, _ := e.m.Get("web1"); info.IP != "10.87.0.2" {
 		t.Errorf("IP = %q, want the address from the network", info.IP)
 	}
 }

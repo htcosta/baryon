@@ -128,7 +128,7 @@ if [ "$mode" = user ]; then
 	check "the policy install.sh writes names the user" grep -q '"tester"' /etc/baryon/networks.yaml
 	cat >/etc/baryon/networks.yaml <<-'EOF'
 		networks:
-		  default: {mode: nat, subnet: 10.88.0.0/24, bridge: baryon0, users: ["@wheel", "tester"]}
+		  default: {mode: nat, subnet: 10.87.0.0/24, bridge: baryon0, users: ["@wheel", "tester"]}
 		  walled: {mode: nat, subnet: 10.89.7.0/24, bridge: baryon1, isolated: true, users: ["tester"]}
 		  lan: {mode: bridged, bridge: e2elan, users: ["tester"]}
 		  private: {mode: nat, subnet: 10.89.8.0/24, bridge: baryon2, users: ["other"]}
@@ -149,7 +149,7 @@ else
 		daemon_config
 		cat <<-'EOF'
 			networks:
-			  default: {mode: nat, subnet: 10.88.0.0/24, bridge: baryon0}
+			  default: {mode: nat, subnet: 10.87.0.0/24, bridge: baryon0}
 			  walled: {mode: nat, subnet: 10.89.7.0/24, bridge: baryon1, isolated: true}
 			  lan: {mode: bridged, bridge: e2elan}
 		EOF

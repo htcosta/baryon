@@ -38,7 +38,7 @@ func testCLI(t *testing.T) {
 	contains(t, "status", bn(t, "status"), "running", "all checks pass")
 
 	contains(t, "network list", bn(t, "network", "list"), "default", "baryon0", "up")
-	contains(t, "network list -o json", bn(t, "network", "list", "-o", "json"), `"default"`, `10.88.0.`)
+	contains(t, "network list -o json", bn(t, "network", "list", "-o", "json"), `"default"`, `10.87.0.`)
 	contains(t, "network ls -o yaml", bn(t, "network", "ls", "--output", "yaml"), "default")
 
 	if got := bn(t, "--color", "always", "status"); !strings.Contains(got, "\x1b[") {

@@ -16,7 +16,7 @@ func testRootOnly(t *testing.T) {
 		bnFail(t, "desktop session", "launch", "rootwin", "--image", "debian-13", "--window")
 	})
 
-	// Rootful Podman's default network is 10.88.0.0/16, baryon's is 10.88.0.0/24: a container that was given no
+	// Rootful Podman's default network is 10.88.0.0/16, so baryon's is outside it (10.87.0.0/24): a container that was given no
 	// --network has to keep working next to baryon's bridge.
 	t.Run("a container on Podman's own network", func(t *testing.T) {
 		cleanup(t, "onshared", "onpodman")

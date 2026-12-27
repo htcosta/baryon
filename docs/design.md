@@ -652,7 +652,7 @@ podman:
 networks:
   default:
     mode: nat              # nat | bridged
-    subnet: 10.88.0.0/24
+    subnet: 10.87.0.0/24
     bridge: baryon0
 
 images:

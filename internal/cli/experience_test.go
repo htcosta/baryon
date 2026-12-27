@@ -92,10 +92,10 @@ func TestLaunchWaitsForAnAddressWhenAsked(t *testing.T) {
 			time.Sleep(time.Millisecond)
 		}
 		time.Sleep(30 * time.Millisecond)
-		b.SetIP("web1", "10.88.0.2")
+		b.SetIP("web1", "10.87.0.2")
 	}()
 	r := cmd(t, sock, "launch", "web1", "--image", "debian-13", "--network", "default", "--wait")
-	if r.err != nil || !strings.Contains(r.out, "web1: is up at 10.88.0.2") {
+	if r.err != nil || !strings.Contains(r.out, "web1: is up at 10.87.0.2") {
 		t.Errorf("out = %q err = %v", r.out, r.err)
 	}
 }
@@ -238,8 +238,8 @@ func TestSSHFindsTheAddressAndTheUser(t *testing.T) {
 	sock, b := daemon(t)
 	cmd(t, sock, "launch", "web1", "--image", "debian-13")
 	cmd(t, sock, "launch", "alma", "--image", "almalinux-9")
-	b.SetIP("web1", "10.88.0.2")
-	b.SetIP("alma", "10.88.0.3")
+	b.SetIP("web1", "10.87.0.2")
+	b.SetIP("alma", "10.87.0.3")
 	var got []string
 	run := func(args ...string) error {
 		got = nil
@@ -250,12 +250,12 @@ func TestSSHFindsTheAddressAndTheUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := strings.Join(got, " ")
-	if !strings.Contains(line, "debian@10.88.0.2") || !strings.Contains(line, "StrictHostKeyChecking=no") {
+	if !strings.Contains(line, "debian@10.87.0.2") || !strings.Contains(line, "StrictHostKeyChecking=no") {
 		t.Errorf("ssh line = %q", line)
 	}
 	run("ssh", "alma", "--user", "root", "-i", "/k", "--strict", "--", "uptime", "-p")
 	line = strings.Join(got, " ")
-	if !strings.Contains(line, "-i /k root@10.88.0.3 uptime -p") || strings.Contains(line, "StrictHostKeyChecking") {
+	if !strings.Contains(line, "-i /k root@10.87.0.3 uptime -p") || strings.Contains(line, "StrictHostKeyChecking") {
 		t.Errorf("ssh line = %q", line)
 	}
 }
@@ -295,9 +295,9 @@ func TestWaitReturnsWhenTheInstanceHasAnAddressAndFailsWhenItNeverDoes(t *testin
 	if r.err == nil || !strings.Contains(r.err.Error(), "was not up after") {
 		t.Errorf("no address: %v", r.err)
 	}
-	go func() { time.Sleep(30 * time.Millisecond); b.SetIP("web1", "10.88.0.9") }()
+	go func() { time.Sleep(30 * time.Millisecond); b.SetIP("web1", "10.87.0.9") }()
 	r = cmd(t, sock, "wait", "web1", "--timeout", "5s")
-	if r.err != nil || !strings.Contains(r.out, "web1: is up at 10.88.0.9") {
+	if r.err != nil || !strings.Contains(r.out, "web1: is up at 10.87.0.9") {
 		t.Errorf("out %q err %v", r.out, r.err)
 	}
 	cmd(t, sock, "launch", "off", "--image", "debian-13", "--no-start")

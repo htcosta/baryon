@@ -120,7 +120,7 @@ jobs:
           me=$(id -u)
           [ "$me" != 0 ] || { echo "this job must not be root"; exit 1; }
           sudo install -d -m 755 /etc/baryon
-          printf 'networks:\n  default:\n    mode: nat\n    bridge: baryon0\n    subnet: 10.88.0.0/24\n    users: ["%s"]\nfirewall: off\n' "$me" | sudo tee /etc/baryon/networks.yaml
+          printf 'networks:\n  default:\n    mode: nat\n    bridge: baryon0\n    subnet: 10.87.0.0/24\n    users: ["%s"]\nfirewall: off\n' "$me" | sudo tee /etc/baryon/networks.yaml
           sudo chmod 644 /etc/baryon/networks.yaml
           sudo -b sh -c "exec '$PWD/bin/bn' netd > '$RUNNER_TEMP/netd.log' 2>&1"
           for _ in $(seq 30); do [ -S /run/baryon/netd.sock ] && break; sleep 1; done

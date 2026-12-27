@@ -34,7 +34,7 @@ type attach struct {
 
 func (f *fakeNets) Has(name string) bool { return name == "lab" }
 func (f *fakeNets) Resolver(string) (netip.Addr, string, error) {
-	return netip.MustParseAddr("10.88.0.1"), "baryon.internal", nil
+	return netip.MustParseAddr("10.87.0.1"), "baryon.internal", nil
 }
 func (f *fakeNets) AttachContainer(nw, inst, mac string, pid int) (network.ContainerAttachment, error) {
 	f.mu.Lock()
@@ -51,7 +51,7 @@ func (f *fakeNets) Release(nw, inst string) {
 	f.released = append(f.released, nw+"/"+inst)
 }
 func (f *fakeNets) Addr(string, string) (netip.Addr, bool) {
-	return netip.MustParseAddr("10.88.0.2"), true
+	return netip.MustParseAddr("10.87.0.2"), true
 }
 func (f *fakeNets) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.attached) }
 
@@ -112,13 +112,13 @@ func TestAContainerOnABaryonNetworkHasNoPodmanNetworkAndIsJoinedOnceItRuns(t *te
 	if len(c.Binds) != 1 || c.Binds[0] != resolv+":/etc/resolv.conf:ro" {
 		t.Errorf("binds = %v", c.Binds)
 	}
-	if b, _ := os.ReadFile(resolv); string(b) != "nameserver 10.88.0.1\nsearch baryon.internal\n" {
+	if b, _ := os.ReadFile(resolv); string(b) != "nameserver 10.87.0.1\nsearch baryon.internal\n" {
 		t.Errorf("resolv.conf = %q", b)
 	}
 	if len(nets.attached) != 1 || nets.attached[0].PID != c.Pid || nets.attached[0].PID == 0 || nets.attached[0].MAC != inst.MAC || nets.attached[0].Instance != "c1" {
 		t.Errorf("attached = %+v, container pid %d", nets.attached, c.Pid)
 	}
-	if info, _ := m.Get(ctx(t), "c1"); info.IP != "10.88.0.2" {
+	if info, _ := m.Get(ctx(t), "c1"); info.IP != "10.87.0.2" {
 		t.Errorf("IP = %q", info.IP)
 	}
 }
