@@ -157,8 +157,9 @@ jobs:
           bin/bunk exec vm1 timeout 10 bash -c 'echo > /dev/tcp/vm2.bunk.internal/22' && echo "vm1 reaches vm2 on port 22"
           bin/bunk exec vm2 timeout 10 bash -c 'echo > /dev/tcp/vm1.bunk.internal/22' && echo "vm2 reaches vm1 on port 22"
           # out through the helper's NAT, and DNS forwarded to the host's resolvers
-          bin/bunk exec vm1 getent hosts example.com
-          bin/bunk exec vm1 timeout 20 bash -c 'exec 3<>/dev/tcp/example.com/80; printf "HEAD / HTTP/1.0\r\nHost: example.com\r\n\r\n" >&3; head -1 <&3' | tee "$RUNNER_TEMP/http.txt"
+          # (IPv4: the networks are IPv4 only, and a name that answers IPv6 first would be tried there)
+          bin/bunk exec vm1 getent ahostsv4 example.com
+          bin/bunk exec vm1 timeout 30 bash -c 'ip=$(getent ahostsv4 example.com | awk "NR==1{print \$1}"); exec 3<>/dev/tcp/$ip/80; printf "HEAD / HTTP/1.0\r\nHost: example.com\r\n\r\n" >&3; head -1 <&3' | tee "$RUNNER_TEMP/http.txt"
           grep -q '^HTTP/1' "$RUNNER_TEMP/http.txt"
           bin/bunk stop vm1
           bin/bunk stop vm2
