@@ -72,8 +72,8 @@ jobs:
           bin/bunk config show | grep -F "socket: $sock"
           # somebody else cannot reach it: a copy of the binary they can run, and the answer must be the refusal, not a failure to run
           sudo install -m 755 bin/bunk /usr/local/bin/bunk-other
-          # (-H: their own home, or the failure would be reading this user's configuration, not the socket)
-          if out=$(sudo -H -u nobody /usr/local/bin/bunk-other --socket "$sock" status 2>&1); then echo "another user reached the daemon: $out"; exit 1; fi
+          # (a home and configuration of their own, or the failure would be reading this user's configuration, not the socket)
+          if out=$(sudo -u nobody env -i HOME=/nonexistent PATH=/usr/bin:/bin /usr/local/bin/bunk-other --socket "$sock" status 2>&1); then echo "another user reached the daemon: $out"; exit 1; fi
           echo "$out"
           grep -qi 'connect: permission denied' <<< "$out"
       - name: A VM boots and the agent answers
