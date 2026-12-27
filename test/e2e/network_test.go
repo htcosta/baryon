@@ -22,7 +22,9 @@ func testNetwork(t *testing.T) {
 		"mkdir -p /www && echo netctr > /www/name && exec httpd -f -p 80 -h /www")
 	waitAgent(t, "netvm")
 	waitAgent(t, "netmicro")
-	guest(t, "netvm", "systemd-run --collect --unit=e2e-web python3 -m http.server 8000 -d /etc")
+	for _, name := range []string{"netvm", "netmicro"} {
+		guest(t, name, "systemd-run --collect --unit=e2e-web python3 -m http.server 8000 -d /etc")
+	}
 
 	t.Run("vm, microvm and container share a network", func(t *testing.T) {
 		t.Cleanup(func() {
@@ -36,11 +38,11 @@ func testNetwork(t *testing.T) {
 		for _, to := range []string{"netvm", "netctr"} {
 			guestEventually(t, time.Minute, "netmicro", "ping -c1 -W2 "+to)
 		}
-		for _, to := range []string{"netvm", "netmicro"} {
-			guestEventually(t, time.Minute, "netctr", "ping -c1 -W2 "+to)
-		}
 		guestEventually(t, time.Minute, "netvm", `[ "$(python3 -c 'import urllib.request; print(urllib.request.urlopen("http://netctr/name", timeout=10).read().decode().strip())')" = netctr ]`)
-		guestEventually(t, time.Minute, "netctr", "wget -q -O - http://netvm:8000/hostname | grep -x netvm")
+		// over TCP, not ping: whether a container may ping is up to the host's containers.conf, not to baryon
+		for _, to := range []string{"netvm", "netmicro"} {
+			guestEventually(t, time.Minute, "netctr", "wget -q -O - http://"+to+":8000/hostname | grep -x "+to)
+		}
 		contains(t, "names resolve", guest(t, "netvm", "getent hosts netmicro netctr"), "10.87.0.", "netmicro", "netctr")
 		contains(t, "network list", bn(t, "network", "list"), "default", "3")
 	})
