@@ -73,17 +73,17 @@ func (c *Client) call(req Request) (Response, []*os.File, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for attempt := 0; ; attempt++ {
+		var resp Response
+		var files []*os.File
+		var err error
 		if c.conn == nil {
 			if err := c.connect(); err != nil {
 				return Response{}, nil, err
 			}
+			err = c.takeAgain()
 		}
-		c.conn.SetDeadline(time.Now().Add(30 * time.Second))
-		err := writeMsg(c.conn, req, nil)
-		var resp Response
-		var files []*os.File
 		if err == nil {
-			files, err = readMsg(c.conn, &resp, maxFDs)
+			resp, files, err = c.exchange(req, nil)
 		}
 		if err != nil {
 			c.conn.Close()
@@ -93,7 +93,6 @@ func (c *Client) call(req Request) (Response, []*os.File, error) {
 			}
 			return Response{}, nil, fmt.Errorf("the network helper: %w", err)
 		}
-		c.conn.SetDeadline(time.Time{})
 		if !resp.OK {
 			for _, f := range files {
 				f.Close()
@@ -102,6 +101,42 @@ func (c *Client) call(req Request) (Response, []*os.File, error) {
 		}
 		return resp, files, nil
 	}
+}
+
+// exchange sends one request on the connection, with descriptors if any, and reads the answer.
+func (c *Client) exchange(req Request, fds []int) (resp Response, files []*os.File, err error) {
+	c.conn.SetDeadline(time.Now().Add(30 * time.Second))
+	defer c.conn.SetDeadline(time.Time{})
+	if err = writeFDs(c.conn, req, fds); err == nil {
+		files, err = readMsg(c.conn, &resp, maxFDs)
+	}
+	return resp, files, err
+}
+
+// takeAgain holds, on a new connection, the networks this client serves: the lease ended with the old one, and without it the
+// helper refuses taps and links. A refusal is left alone: the request that follows is then refused too.
+func (c *Client) takeAgain() error {
+	for name, o := range c.opened {
+		sc, ok := o.DHCP.(syscall.Conn) // a bridged network has no socket, and needs no lease
+		if !ok {
+			continue
+		}
+		rc, err := sc.SyscallConn()
+		if err != nil {
+			continue
+		}
+		var files []*os.File
+		cerr := rc.Control(func(fd uintptr) {
+			_, files, err = c.exchange(Request{Op: OpOpen, Network: name, Lease: true}, []int{int(fd)})
+		})
+		for _, f := range files {
+			f.Close()
+		}
+		if cerr == nil && err != nil { // cerr: the socket was closed, so the network is no longer served
+			return err
+		}
+	}
+	return nil
 }
 
 // Networks lists the networks the caller may use.
