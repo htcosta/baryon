@@ -1,6 +1,6 @@
 # User mode: a daemon without root, and a small helper for the network
 
-*Status: **steps 1 (the daemon in user mode) and 2 (the helper, `bunk netd`, and a user's daemon that uses it) are built and run in CI; the packaging (step 4) and the quarkos guest (step 3) are not.** Written from the code as it is (`develop`) and from what the real-Podman runs in CI proved
+*Status: **steps 1 (the daemon in user mode), 2 (the helper, `bunk netd`, and a user's daemon that uses it) and the packaging of step 4 (systemd units, `install.sh --user-mode`, the doctor checks; `docs/install.md`) are built and run in CI; the quarkos guest (step 3) and the quarkos recipe are not.** Written from the code as it is (`develop`) and from what the real-Podman runs in CI proved
 (`docs/podman-api.md`). Where a claim is not proven it says so, and the step that proves it is named.*
 
 bunk is a developer tool for a workstation (and the quarkos image ships it). Today its daemon runs as root, because the network side
@@ -55,7 +55,9 @@ in the same process. Splitting it is the honest shape.
 ## The helper: `bunk-netd`
 
 One more subcommand of the same binary (`bunk netd`), run by systemd as root from a socket unit (`bunk-netd.socket`, activated on
-demand, exits when idle). It listens on `/run/bunk/netd.sock`, mode 0666: **who may do what is not the file mode, it is the check of
+demand). It does not exit when idle: the firewall allowance and the forwarding it keeps must outlast the last request, since guests
+may outlive the daemon that asked. After a restart it makes the bridges and rules again before it answers, and a daemon takes its
+networks back by showing the DHCP socket it was given, so that nobody else can take them in between. It listens on `/run/bunk/netd.sock`, mode 0666: **who may do what is not the file mode, it is the check of
 `SO_PEERCRED` against the policy file**, as the API guard of the daemon does today.
 
 ### The policy file, `/etc/bunk/networks.yaml` (root-owned, 0644, refused otherwise)
@@ -103,10 +105,11 @@ namespace itself, not on a pid that can be reused:
    `lo`, default route. A second call reconnects (a restarted daemon, a new bridge).
 
 ### What the privileged side needs, honestly
-`CAP_NET_ADMIN` (bridges, taps, veth, nftables), `CAP_NET_BIND_SERVICE` (53 and 67), and **`CAP_SYS_ADMIN`** (`setns`, to configure the
-inside of the container's namespace). The last is a broad capability; it is accepted because the process is small, has a fixed
+`CAP_NET_ADMIN` (bridges, taps, veth, nftables), `CAP_NET_BIND_SERVICE` (53 and 67), **`CAP_SYS_ADMIN`** (`setns`, to configure the
+inside of the container's namespace), `CAP_SYS_PTRACE` (to open that namespace, the process being another user's) and `CAP_NET_RAW`
+(for a ufw on the legacy iptables). `CAP_SYS_ADMIN` is a broad capability; it is accepted because the process is small, has a fixed
 vocabulary, decodes strictly, and runs with `NoNewPrivileges`, a system-call filter, `ProtectSystem=strict`, a private `/tmp`, and only
-the capabilities above. (Moving the veth end into the namespace needs only `CAP_NET_ADMIN`; configuring its inside is what needs
+the capabilities above (`packaging/bunk-netd.service`). (Moving the veth end into the namespace needs only `CAP_NET_ADMIN`; configuring its inside is what needs
 `setns`. A variant that avoids it, a pre-configured pair, is not obvious and is left for later.)
 
 ### What a hostile user, or a guest that escaped into QEMU (the user's own uid), gets from the helper
@@ -168,4 +171,5 @@ Found on the way, and worth knowing:
   administrator allows the bridge. The CI job does it by hand and prints the policy first.
 - the client names devices by its **effective** uid, which is what `SO_PEERCRED` reports; the first version used the real one and the unit
   tests passed only where the test process happened to be uid 1000.
-- the helper is not yet started by systemd (step 4): run it by hand as root, `bunk netd`, with `/etc/bunk/networks.yaml` in place.
+- users and groups in the policy are looked up in `/etc/passwd` and `/etc/group` (the binary is static, without NSS): somebody from
+  LDAP or systemd-homed is named by uid.
