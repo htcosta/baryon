@@ -24,6 +24,8 @@ finish() {
 	wait "$writer"
 }
 trap finish EXIT
+# a system service has none, and bn and the tests look for it
+export HOME=/root
 
 payload=/usr/libexec/baryon-e2e
 data=/var/lib/baryon-e2e
@@ -76,7 +78,11 @@ ip link set e2elan up
 useradd -m -u 1000 tester
 uid=$(id -u tester)
 home=$(getent passwd tester | cut -d: -f6)
-as_tester() { systemd-run --user -M tester@ --wait --pipe --quiet --working-directory="$home" "$@"; }
+# In the user's own manager, over its bus: the pipes for the output cannot be handed across "systemd-run -M tester@".
+as_tester() {
+	runuser -u tester -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+		systemd-run --user --wait --pipe --quiet --working-directory="$home" -E PATH="$PATH" "$@"
+}
 
 daemon_config() {
 	cat <<-EOF
@@ -141,8 +147,16 @@ else
 	systemctl start podman.socket
 fi
 
+# /usr/local/bin cannot be written to on quarkos: install.sh puts bn elsewhere and adds that to the PATH of a login
+if [ -f /etc/profile.d/baryon.sh ]; then
+	# shellcheck source=/dev/null
+	. /etc/profile.d/baryon.sh
+fi
+bn=$(command -v bn)
+echo "bn is $bn"
+
 # as the user who has the daemon: tester, or root for the system daemon
-bn_() { if [ "$mode" = user ]; then as_tester /usr/local/bin/bn "$@"; else /usr/local/bin/bn "$@"; fi; }
+bn_() { if [ "$mode" = user ]; then as_tester "$bn" "$@"; else "$bn" "$@"; fi; }
 
 e2e_env=(E2E_MODE="$mode" E2E_DATA="$data")
 e2e=("$payload/tests/e2e.test" -test.v -test.timeout=110m)
@@ -223,7 +237,7 @@ if [ "$mode" = user ]; then as_tester systemctl --user stop baryon.socket baryon
 "$install_sh" --uninstall --purge --yes
 removed() {
 	local f
-	for f in /usr/local/bin/bn /etc/baryon /etc/nftables/user.d/baryon.nft /etc/systemd/system/baryon.service \
+	for f in "$bn" /etc/profile.d/baryon.sh /etc/baryon /etc/nftables/user.d/baryon.nft /etc/systemd/system/baryon.service \
 		/etc/systemd/system/baryon-netd.service /etc/systemd/system/baryon-netd.socket \
 		/etc/systemd/user/baryon.service /etc/systemd/user/baryon.socket; do
 		[ ! -e "$f" ] || { echo "still there: $f"; return 1; }
