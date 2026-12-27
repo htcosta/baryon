@@ -194,10 +194,21 @@ func TestLoadForAUser(t *testing.T) {
 	}
 
 	f := filepath.Join(t.TempDir(), "config.yaml")
-	os.WriteFile(f, []byte("storage:\n  path: /big/disk/bunk\nnetworks:\n  lab: {mode: bridged, bridge: br0}\n"), 0o600)
+	os.WriteFile(f, []byte("storage:\n  path: /big/disk/bunk\nnetworks:\n  default: {domain: lab.test, dns: [9.9.9.9]}\n"), 0o600)
 	c, err = LoadFor(f, &d)
-	if err != nil || c.Storage.Path != "/big/disk/bunk" || c.Daemon.Socket != "/r/bunk/bunk.sock" || c.Networks["lab"].Bridge != "br0" {
+	if err != nil || c.Storage.Path != "/big/disk/bunk" || c.Daemon.Socket != "/r/bunk/bunk.sock" || c.Networks["default"].Domain != "lab.test" || c.Networks["default"].DNS[0] != "9.9.9.9" {
 		t.Errorf("the file goes on top of the user's defaults: %+v %v", c, err)
+	}
+	// what a network is, is the administrator's: not a user's to write
+	for _, bad := range []string{"mode: nat", "subnet: 10.9.0.0/24", "bridge: br9", "isolated: true", "domain: Bad_Name", "dns: [nope]"} {
+		os.WriteFile(f, []byte("networks:\n  default: {"+bad+"}\n"), 0o600)
+		if _, err := LoadFor(f, &d); err == nil {
+			t.Errorf("a user's network with %q was accepted", bad)
+		}
+	}
+	os.WriteFile(f, []byte("daemon:\n  helper: relative/netd.sock\n"), 0o600)
+	if _, err := LoadFor(f, &d); err == nil {
+		t.Error("a helper socket that is not absolute")
 	}
 	os.WriteFile(f, []byte("daemon:\n  sokcet: /x\n"), 0o600)
 	if _, err := LoadFor(f, &d); err == nil {

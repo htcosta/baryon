@@ -122,11 +122,15 @@ func (SysHost) EnsureContainerLink(l ContainerLink) (err error) {
 	if err != nil {
 		return fmt.Errorf("mac %q: %w", l.MAC, err)
 	}
-	ns, err := netns.GetFromPath(fmt.Sprintf("/proc/%d/ns/net", l.PID))
-	if err != nil {
-		return fmt.Errorf("open the network namespace of process %d: %w", l.PID, err)
+	var ns netns.NsHandle
+	if l.NetnsFd > 0 {
+		ns = netns.NsHandle(l.NetnsFd) // the caller's, and the caller closes it
+	} else {
+		if ns, err = netns.GetFromPath(fmt.Sprintf("/proc/%d/ns/net", l.PID)); err != nil {
+			return fmt.Errorf("open the network namespace of process %d: %w", l.PID, err)
+		}
+		defer ns.Close()
 	}
-	defer ns.Close()
 
 	peer := "bp" + l.HostIf[2:] // a temporary name in the host's namespace: the final one may already be taken here
 	veth := &netlink.Veth{LinkAttrs: netlink.LinkAttrs{Name: l.HostIf}, PeerName: peer, PeerHardwareAddr: mac}

@@ -35,6 +35,8 @@ type Config struct {
 	// Firewall says whether the daemon lets its network bridges through the host's firewall (firewalld, ufw):
 	// "auto" (the default) does, "off" leaves that to the administrator.
 	Firewall string `yaml:"firewall"`
+
+	userMode bool // loaded for a daemon that is not root: networks come from the helper
 }
 
 // Podman says where Podman's API is. bunk runs containers on Podman and on nothing else.
@@ -50,6 +52,9 @@ type Daemon struct {
 	// Group may use the daemon, and the socket is mode 0660 with it. Empty: the socket is mode 0600, for its owner alone, which is
 	// what a daemon run by a user (not root) has.
 	Group string `yaml:"group"`
+	// Helper is the socket of the network helper (bunk netd), which a daemon that is not root asks for its networks, taps and container
+	// links (docs/user-mode.md). Where there is none, a user's daemon has the user network only. Not used by a daemon that is root.
+	Helper string `yaml:"helper"`
 	// KeepInstances leaves running VMs running when the daemon exits, for the next daemon to take over,
 	// instead of shutting them down. The daemon must then not be what stops them: under systemd that means
 	// KillMode=process.
@@ -196,6 +201,7 @@ func LoadFor(file string, user *UserDirs) (*Config, error) {
 		c.Storage.Path = user.Storage()
 		c.Networks = map[string]Network{}
 		c.Firewall = "off"
+		c.userMode = true
 	}
 	if file == "" {
 		return c, c.Validate()
@@ -281,7 +287,14 @@ func (c *Config) Validate() error {
 		}
 	}
 	for name, n := range c.Networks {
-		c.validateNetwork(name, n, add)
+		if c.userMode {
+			c.validateUserNetwork(name, n, add)
+		} else {
+			c.validateNetwork(name, n, add)
+		}
+	}
+	if c.Daemon.Helper != "" && !path.IsAbs(c.Daemon.Helper) {
+		add("daemon.helper must be an absolute path, got %q", c.Daemon.Helper)
 	}
 
 	seen := map[string]bool{}
@@ -302,6 +315,37 @@ func (c *Config) Validate() error {
 		if !checksum[s.ChecksumType] {
 			add("%s: checksum_type must be sha256 or sha512, got %q", where, s.ChecksumType)
 		}
+	}
+	return errors.Join(errs...)
+}
+
+// validateUserNetwork checks a network of a user's own configuration: which networks there are, where, and what they are is the
+// administrator's (the helper's policy); the user may name the domain and the resolvers of the ones they use.
+func (c *Config) validateUserNetwork(name string, n Network, add func(string, ...any)) {
+	where := "networks." + name
+	if !nameRe.MatchString(name) {
+		add("%s: name must match %s", where, nameRe)
+	}
+	if n.Mode != "" || n.Subnet != "" || n.Bridge != "" || n.Isolated {
+		add("%s: mode, subnet, bridge and isolated come from the administrator's /etc/bunk/networks.yaml, not from your configuration; only domain and dns are yours", where)
+	}
+	if n.Domain != "" && (len(n.Domain) > 253 || !domainRe.MatchString(n.Domain)) {
+		add("%s: domain %q is not a valid lower-case DNS name", where, n.Domain)
+	}
+	for _, a := range n.DNS {
+		if _, err := netip.ParseAddr(a); err != nil {
+			add("%s: dns entry %q is not an IP address", where, a)
+		}
+	}
+}
+
+// ValidateNetworks checks networks as the daemon's own configuration would, for a file that lists them elsewhere (the helper's).
+func ValidateNetworks(networks map[string]Network) error {
+	var errs []error
+	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	c := &Config{}
+	for name, n := range networks {
+		c.validateNetwork(name, n, add)
 	}
 	return errors.Join(errs...)
 }

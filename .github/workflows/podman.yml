@@ -9,11 +9,13 @@ on:
     paths:
       - 'internal/podman/**'
       - 'internal/container/**'
+      - 'internal/netd/**'
       - '.github/workflows/podman.yml'
   pull_request:
     paths:
       - 'internal/podman/**'
       - 'internal/container/**'
+      - 'internal/netd/**'
       - '.github/workflows/podman.yml'
   workflow_dispatch:
 
@@ -89,6 +91,16 @@ jobs:
           docker exec --user root -e BUNK_PODMAN_SOCKET=unix:///run/psock/podman.sock -e BUNK_ITEST_SHARED_PIDNS=1 \
             -e BUNK_ITEST_ROOTLESS="${BUNK_ITEST_ROOTLESS:-}" -e TMPDIR=/tmp \
             podman /tmp/podman.test -test.count=1 -test.v -test.run TestRealPodmanContainerLink
+      - name: The network helper links a container for its owner only
+        # the helper runs in the test, as root, next to Podman, with callers that are other users: a rootless container is its user's to
+        # put on a bunk network, a root's is nobody's, and nobody else's is refused
+        run: |
+          sudo modprobe nf_tables || true
+          CGO_ENABLED=0 mise exec -- go test -c -tags integration -o "$RUNNER_TEMP/netd.test" ./internal/netd
+          docker cp "$RUNNER_TEMP/netd.test" podman:/tmp/netd.test
+          docker exec --user root -e BUNK_PODMAN_SOCKET=unix:///run/psock/podman.sock -e BUNK_ITEST_SHARED_PIDNS=1 \
+            -e BUNK_ITEST_ROOTLESS="${BUNK_ITEST_ROOTLESS:-}" -e TMPDIR=/tmp \
+            podman /tmp/netd.test -test.count=1 -test.v -test.run TestRealPodmanContainerIsLinkedForItsOwnerOnly
       - name: What Podman said
         if: always()
         run: |

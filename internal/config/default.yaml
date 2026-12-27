@@ -3,6 +3,7 @@
 daemon:
   socket: /run/bunk/bunk.sock
   group: bunk
+  helper: /run/bunk/netd.sock   # the network helper a daemon run by a user asks for networks (bunk netd); not used by a daemon that is root
   keep_instances: false  # leave VMs and containers running when the daemon exits (a later daemon takes them over); then use KillMode=process under systemd
   stop_timeout: 1m       # how long a guest or container gets to shut down before it is killed, on bunk stop and when the host goes down (5s to 1m)
 
