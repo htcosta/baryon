@@ -29,7 +29,7 @@ func Listen(path string) (*net.UnixListener, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(path, 0o666); err != nil {
+	if err := os.Chmod(path, 0o666); err != nil { //nolint:gosec // every user may connect: netd checks who the peer is
 		l.Close()
 		return nil, err
 	}

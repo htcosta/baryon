@@ -126,7 +126,7 @@ func (c *Client) ServeExec(ctx context.Context, container string, fc agent.Frame
 			case agent.TypeResize:
 				var r agent.Resize
 				if req.TTY && f.Decode(&r) == nil && r.Rows > 0 && r.Cols > 0 {
-					ex.Resize(ctx, r.Rows, r.Cols)
+					_ = ex.Resize(ctx, r.Rows, r.Cols)
 				}
 			case agent.TypeSignal:
 				var sg agent.Signal
@@ -145,7 +145,7 @@ func (c *Client) ServeExec(ctx context.Context, container string, fc agent.Frame
 
 	out := frameWriter{fc, agent.TypeStdout}
 	errw := frameWriter{fc, agent.TypeStderr}
-	ex.Copy(out, errw) // ends when the command's output does
+	_ = ex.Copy(out, errw) // ends when the command's output does
 	close(cmdDone)
 	ectx, cancel := context.WithTimeout(ctx, exitTimeout)
 	defer cancel()

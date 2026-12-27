@@ -123,7 +123,7 @@ func (m *Manager) hotAddDisk(ctx context.Context, mon qmpClient, instDir string,
 			return true, nil
 		}
 	}
-	mon.Execute(cctx, "blockdev-del", map[string]any{"node-name": node}, nil)
+	_ = mon.Execute(cctx, "blockdev-del", map[string]any{"node-name": node}, nil)
 	return false, fmt.Errorf("no free hot-plug slot for the disk %q (%v): it is added at the next start", d.Name, last)
 }
 
@@ -203,7 +203,7 @@ func (m *Manager) hotAddNIC(ctx context.Context, mon qmpClient, p *proc, name st
 			return true, nil
 		}
 	}
-	mon.Execute(cctx, "netdev_del", map[string]any{"id": nic.ID}, nil)
+	_ = mon.Execute(cctx, "netdev_del", map[string]any{"id": nic.ID}, nil)
 	undo()
 	return false, fmt.Errorf("no free hot-plug slot for the interface on %q (%v): it is added at the next start", x.Network, last)
 }

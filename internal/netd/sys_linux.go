@@ -51,7 +51,7 @@ func (SysSystem) OwnsDHCP(f *os.File, iface string) (owns bool) {
 	if err != nil {
 		return false
 	}
-	rc.Control(func(fd uintptr) {
+	_ = rc.Control(func(fd uintptr) {
 		s := int(fd)
 		typ, err := unix.GetsockoptInt(s, unix.SOL_SOCKET, unix.SO_TYPE)
 		if err != nil || typ != unix.SOCK_DGRAM {

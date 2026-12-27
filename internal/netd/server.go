@@ -406,7 +406,7 @@ func (s *Server) tap(sess *session, r Request) (Response, []*os.File) {
 		return fail(CodeUnavailable, "%v", err)
 	}
 	if err := s.Sys.SetTapOwner(actual, uid, sess.cred.GID); err != nil {
-		s.Sys.DeleteTap(actual)
+		_ = s.Sys.DeleteTap(actual)
 		return fail(CodeUnavailable, "%v", err)
 	}
 	return Response{OK: true, Name: actual}, nil

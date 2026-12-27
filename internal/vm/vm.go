@@ -307,7 +307,7 @@ func (m *Manager) Create(ctx context.Context, spec instance.Spec) (*instance.Ins
 	dir, _ := m.store.Dir(spec.Name)
 	if spec.Firmware == instance.FirmwareUEFI {
 		if err := fsutil.CopyFileAtomic(filepath.Join(dir, "nvram.fd"), m.varsTemplate(spec.SecureBoot), 0o600); err != nil {
-			m.store.Delete(spec.Name)
+			_ = m.store.Delete(spec.Name)
 			return nil, fmt.Errorf("create the UEFI variable store: %w", err)
 		}
 	}
@@ -321,7 +321,7 @@ func (m *Manager) Create(ctx context.Context, spec instance.Spec) (*instance.Ins
 		err = m.cfg.QEMUImg.CloneFull(ctx, goldenPath, diskPath, int64(spec.Disk))
 	}
 	if err != nil {
-		m.store.Delete(spec.Name) // do not leave a half-made instance behind
+		_ = m.store.Delete(spec.Name) // do not leave a half-made instance behind
 		if strings.Contains(err.Error(), "smaller than") {
 			err = fmt.Errorf("%w: %v", ErrInvalid, err)
 		}

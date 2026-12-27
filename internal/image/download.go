@@ -239,7 +239,7 @@ func downloadInto(ctx context.Context, opt PullOptions, src config.ImageSource, 
 		var over *sizeError
 		switch {
 		case errors.As(err, &over):
-			reset() // do not leave up to the limit's worth of bytes behind
+			_ = reset() // do not leave up to the limit's worth of bytes behind
 			return 0, &permanentError{fmt.Errorf("download %s: more than the limit of %s was sent", src.Name, humanBytes(opt.MaxSize))}
 		case body.idled.Load():
 			return 0, fmt.Errorf("download %s: no data for %s: the connection is stalled", src.Name, opt.IdleTimeout)

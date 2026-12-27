@@ -151,17 +151,6 @@ func (c *Client) Networks() ([]NetworkInfo, error) {
 	return resp.Networks, nil
 }
 
-func (c *Client) network(name string) (NetworkInfo, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, n := range c.nets {
-		if n.Name == name {
-			return n, true
-		}
-	}
-	return NetworkInfo{}, false
-}
-
 func (c *Client) byBridge(bridge string) (NetworkInfo, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
