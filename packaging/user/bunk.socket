@@ -1,0 +1,15 @@
+[Unit]
+Description=bunk daemon socket
+Documentation=https://github.com/htcosta/bunk/blob/main/docs/user-mode.md
+# root's `bunk` uses the system's daemon, if there is one; a user manager of root's gets no daemon of its own
+ConditionUser=!root
+
+[Socket]
+ListenStream=%t/bunk/bunk.sock
+SocketMode=0600
+# `bunk` prefers this socket to the system daemon's whenever it exists, so it must not outlive the unit
+RemoveOnStop=yes
+DirectoryMode=0700
+
+[Install]
+WantedBy=sockets.target

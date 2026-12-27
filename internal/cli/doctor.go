@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"os/user"
 
 	"github.com/spf13/cobra"
 
 	"github.com/htcosta/bunk/internal/client"
 	"github.com/htcosta/bunk/internal/doctor"
+	"github.com/htcosta/bunk/internal/netd"
 	"github.com/htcosta/bunk/internal/ui"
 )
 
@@ -19,8 +22,10 @@ func (a *app) doctorCmd() *cobra.Command {
 		Short: "Check what this host can and cannot run, and what to install",
 		Long: "Check the host against the configuration: QEMU and qemu-img, KVM, UEFI firmware, vsock, /dev/net/tun, the\n" +
 			"firewalls that would filter bunk's networks, Podman, SELinux, free disk and whether the daemon is\n" +
-			"running. Nothing is changed. Run it as root to see what the daemon sees. Exit status 1 means something bunk\n" +
-			"cannot work without is missing.",
+			"running. Nothing is changed (asking a daemon or helper whose socket systemd holds starts it). For the system\n" +
+			"daemon, run it as root to see what the daemon sees. For your own daemon (user mode), run it as yourself: it\n" +
+			"also checks the network helper, what the helper lets you use, and lingering. Exit status 1 means something\n" +
+			"bunk cannot work without is missing.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := a.loadClientConfig()
@@ -30,6 +35,11 @@ func (a *app) doctorCmd() *cobra.Command {
 			d := doctor.SysDeps()
 			d.Daemon = func(ctx context.Context, socket string) (string, error) {
 				return client.New(socket).Version(ctx)
+			}
+			// somebody who is not root and does not use the system daemon's socket is checking their own daemon
+			if a.UserDirs != nil && cfg.Daemon.Socket != a.systemSocket() {
+				d.User = userName()
+				d.Helper = helperNetworks
 			}
 			results := doctor.Run(cmd.Context(), cfg, d)
 			if asJSON {
@@ -55,6 +65,30 @@ func (a *app) doctorCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable output")
 	return cmd
+}
+
+func userName() string {
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		return u.Username
+	}
+	return os.Getenv("USER")
+}
+
+func helperNetworks(_ context.Context, socket string) ([]string, error) {
+	c, err := netd.Dial(socket)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	infos, err := c.Networks()
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(infos))
+	for i, n := range infos {
+		names[i] = n.Name
+	}
+	return names, nil
 }
 
 // levelWord is a check's level in a column five wide, coloured by what it means.

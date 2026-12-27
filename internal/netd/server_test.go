@@ -26,10 +26,11 @@ type fakeSystem struct {
 	nat     []network.NATRule
 	netns   map[int]uint32 // pid -> owner of its namespace
 	failBr  map[string]bool
+	dhcp    map[string]string // the address of each DHCP socket handed out -> its interface
 }
 
 func newFake() *fakeSystem {
-	return &fakeSystem{bridges: map[string]netip.Prefix{}, taps: map[string]uint32{}, other: map[string]bool{}, links: map[string]network.ContainerLink{}, netns: map[int]uint32{}, failBr: map[string]bool{}}
+	return &fakeSystem{bridges: map[string]netip.Prefix{}, taps: map[string]uint32{}, other: map[string]bool{}, links: map[string]network.ContainerLink{}, netns: map[int]uint32{}, failBr: map[string]bool{}, dhcp: map[string]string{}}
 }
 
 // The fake is used by the server's goroutines and by the test: its state is read and written through these, under its lock.
@@ -129,8 +130,24 @@ func (f *fakeSystem) SetNAT(r []network.NATRule) error {
 	f.mu.Unlock()
 	return nil
 }
-func (f *fakeSystem) ListenDHCP(string) (net.PacketConn, error) {
-	return net.ListenPacket("udp4", "127.0.0.1:0")
+func (f *fakeSystem) ListenDHCP(iface string) (net.PacketConn, error) {
+	c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err == nil {
+		f.mu.Lock()
+		f.dhcp[c.LocalAddr().String()] = iface
+		f.mu.Unlock()
+	}
+	return c, err
+}
+func (f *fakeSystem) OwnsDHCP(file *os.File, iface string) bool {
+	c, err := net.FilePacketConn(file)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.dhcp[c.LocalAddr().String()] == iface
 }
 func (f *fakeSystem) ListenDNS(netip.Addr) (net.PacketConn, net.Listener, error) {
 	u, err := net.ListenPacket("udp4", "127.0.0.1:0")
@@ -201,9 +218,11 @@ type harness struct {
 	sys  *fakeSystem
 	srv  *Server
 
-	mu   sync.Mutex
-	cred Cred
-	logs []string
+	mu    sync.Mutex
+	cred  Cred
+	logs  []string
+	l     *net.UnixListener
+	conns []*net.UnixConn
 }
 
 func start(t *testing.T, policy string) *harness {
@@ -218,17 +237,25 @@ func start(t *testing.T, policy string) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, sock: filepath.Join(dir, "netd.sock"), sys: newFake()}
-	h.srv = &Server{Policy: p, Sys: h.sys, Accounts: accounts, Logf: func(f string, a ...any) {
+	h.serve(p)
+	t.Cleanup(func() { h.l.Close() })
+	return h
+}
+
+// serve starts a helper on the socket.
+func (h *harness) serve(p *Policy) {
+	h.t.Helper()
+	srv := &Server{Policy: p, Sys: h.sys, Accounts: accounts, Logf: func(f string, a ...any) {
 		h.mu.Lock()
 		h.logs = append(h.logs, fmt.Sprintf(f, a...))
 		h.mu.Unlock()
 	}}
-	h.srv.Setup()
+	srv.Setup()
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: h.sock, Net: "unix"})
 	if err != nil {
-		t.Fatal(err)
+		h.t.Fatal(err)
 	}
-	t.Cleanup(func() { l.Close() })
+	h.srv, h.l = srv, l
 	go func() {
 		for {
 			c, err := l.AcceptUnix()
@@ -237,11 +264,24 @@ func start(t *testing.T, policy string) *harness {
 			}
 			h.mu.Lock()
 			cred := h.cred
+			h.conns = append(h.conns, c)
 			h.mu.Unlock()
-			go h.srv.ServeConn(c, cred)
+			go srv.ServeConn(c, cred)
 		}
 	}()
-	return h
+}
+
+// restart ends the helper with its connections and starts another on the same host: what an upgrade does.
+func (h *harness) restart() {
+	h.t.Helper()
+	h.l.Close() // removes the socket
+	h.mu.Lock()
+	for _, c := range h.conns {
+		c.Close()
+	}
+	h.conns = nil
+	h.mu.Unlock()
+	h.serve(h.srv.Policy)
 }
 
 // as connects as the user.

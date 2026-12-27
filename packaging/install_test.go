@@ -7,9 +7,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/htcosta/bunk/internal/netd"
 )
 
 // fakeBunk is a stand-in binary: the script only runs `config show --defaults` and `doctor` on it.
@@ -272,6 +275,149 @@ func TestTheReleaseTarballInstallsFromWhereItUnpacks(t *testing.T) {
 	for _, f := range []string{"opt/bunk/bin/bunk", "etc/bunk/config.yaml", "etc/systemd/system/bunk.service"} {
 		if !exists(t, dest, f) {
 			t.Errorf("%s not installed", f)
+		}
+	}
+	dest = t.TempDir()
+	cmd = exec.Command("sh", "install.sh", "--user-mode")
+	cmd.Dir = tree
+	cmd.Env = append(os.Environ(), "DESTDIR="+dest)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("user mode from the tarball: %v\n%s", err, out)
+	}
+	for _, f := range userModeFiles {
+		if !exists(t, dest, f) {
+			t.Errorf("%s not installed", f)
+		}
+	}
+}
+
+func read(t *testing.T, dest, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dest, path))
+	if err != nil {
+		t.Error(err)
+	}
+	return string(b)
+}
+
+var userModeFiles = []string{
+	"etc/systemd/system/bunk-netd.socket", "etc/systemd/system/bunk-netd.service",
+	"etc/systemd/user/bunk.socket", "etc/systemd/user/bunk.service",
+	"etc/udev/rules.d/60-bunk.rules", "etc/modules-load.d/bunk.conf",
+}
+
+func TestUserModeInstallsTheHelperTheUserUnitsAndAPolicy(t *testing.T) {
+	dest, binary := stage(t)
+	if out, err := script(t, dest, "--user-mode", "--binary", binary, "--prefix", "/opt/bunk", "--add-user", "ana"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, f := range userModeFiles {
+		if !exists(t, dest, f) {
+			t.Errorf("%s not installed", f)
+		}
+	}
+	// nothing of the system daemon
+	for _, f := range []string{"etc/systemd/system/bunk.service", "etc/bunk/config.yaml", "var/lib/bunk"} {
+		if exists(t, dest, f) {
+			t.Errorf("user mode installed %s", f)
+		}
+	}
+	for unit, exec := range map[string]string{"etc/systemd/system/bunk-netd.service": "netd", "etc/systemd/user/bunk.service": "daemon"} {
+		if got := read(t, dest, unit); !strings.Contains(got, "\nExecStart=/opt/bunk/bin/bunk "+exec+"\n") || strings.Contains(got, "@BINDIR@") {
+			t.Errorf("%s: %q", unit, got)
+		}
+	}
+	// what was written is a policy the helper takes
+	p, err := netd.ParsePolicy([]byte(read(t, dest, "etc/bunk/networks.yaml")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if users := p.Networks["default"].Users; len(p.Networks) != 1 || !slices.Equal(users, []string{"@wheel", "ana"}) {
+		t.Errorf("policy: %+v", p.Networks)
+	}
+	if st, err := os.Stat(filepath.Join(dest, "etc/bunk/networks.yaml")); err != nil || st.Mode().Perm() != 0o644 {
+		t.Errorf("the helper refuses a policy others can write: %v, %v", st, err)
+	}
+}
+
+func TestUserModeUpgradesInPlaceAndKeepsThePolicy(t *testing.T) {
+	dest, binary := stage(t)
+	if out, err := script(t, dest, "--user-mode", "--binary", binary, "--bindir", "/opt/bunk/bin"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	policy := filepath.Join(dest, "etc/bunk/networks.yaml")
+	os.WriteFile(policy, []byte("# mine\n"), 0o644)
+	// without saying --user-mode or where: it stays what it was
+	out, err := script(t, dest, "--binary", binary)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := read(t, dest, "etc/bunk/networks.yaml"); got != "# mine\n" {
+		t.Errorf("the policy was replaced: %q", got)
+	}
+	if exists(t, dest, "etc/systemd/system/bunk.service") || exists(t, dest, "usr/local/bin/bunk") {
+		t.Errorf("the upgrade changed the way bunk is installed:\n%s", out)
+	}
+}
+
+func TestTheTwoWaysOfRunningBunkDoNotMix(t *testing.T) {
+	dest, binary := stage(t)
+	if out, err := script(t, dest, "--binary", binary); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := script(t, dest, "--user-mode", "--binary", binary)
+	if err == nil || !strings.Contains(out, "one of the two") {
+		t.Fatalf("want a refusal: %v\n%s", err, out)
+	}
+	for _, f := range userModeFiles {
+		if exists(t, dest, f) {
+			t.Errorf("%s was installed although the install was refused", f)
+		}
+	}
+}
+
+func TestUserModeUninstallKeepsThePolicyUnlessPurged(t *testing.T) {
+	dest, binary := stage(t)
+	if out, err := script(t, dest, "--user-mode", "--binary", binary, "--prefix", "/opt/bunk"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := script(t, dest, "--uninstall"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, f := range append([]string{"opt/bunk/bin/bunk", "etc/profile.d/bunk.sh"}, userModeFiles...) {
+		if exists(t, dest, f) {
+			t.Errorf("%s survived the uninstall", f)
+		}
+	}
+	if !exists(t, dest, "etc/bunk/networks.yaml") {
+		t.Error("the policy was removed without --purge")
+	}
+	if out, err := script(t, dest, "--uninstall", "--purge", "--yes"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if exists(t, dest, "etc/bunk") {
+		t.Error("etc/bunk survived --purge")
+	}
+}
+
+// The clients look for these sockets, and a unit that listens anywhere else makes a daemon nobody finds.
+func TestTheUnitsOfUserModeListenWhereTheClientsLook(t *testing.T) {
+	for unit, wants := range map[string][]string{
+		"bunk-netd.socket": {"ListenStream=" + netd.DefaultSocket, "SocketMode=0666"},
+		"user/bunk.socket": {"ListenStream=%t/bunk/bunk.sock", "SocketMode=0600", "DirectoryMode=0700"},
+		// guests keep running across a restart of the daemon
+		"user/bunk.service": {"KillMode=process", "TimeoutStopSec=90"},
+		// what the helper needs of a sandbox: its devices, its sysctl, another user's network namespace
+		"bunk-netd.service": {"DeviceAllow=/dev/net/tun rw", "CAP_SYS_PTRACE", "RestrictNamespaces=net"},
+	} {
+		got := read(t, ".", unit)
+		for _, want := range wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s lacks %q", unit, want)
+			}
+		}
+		if unit == "bunk-netd.service" && strings.Contains(got, "\nProtectKernelTunables=") {
+			t.Error("the helper turns on net.ipv4.ip_forward: ProtectKernelTunables would stop it")
 		}
 	}
 }

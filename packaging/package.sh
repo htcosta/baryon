@@ -5,8 +5,8 @@
 #   packaging/package.sh VERSION [ARCH...]
 #
 # Each tarball unpacks into bunk-VERSION-linux-ARCH/ with the static binary (bin/bunk), the install script and the
-# unit it installs (packaging/), a top-level install.sh that runs it, and the README, licence, docs and third-party notices. So
-# on the target host: tar -xzf bunk-*.tar.gz && cd bunk-*/ && sudo ./install.sh --add-user $USER
+# units it installs (packaging/), a top-level install.sh that runs it, and the README, licence, docs and third-party notices. So
+# on the target host: tar -xzf bunk-*.tar.gz && cd bunk-*/ && sudo ./install.sh --user-mode (or without it, for a server)
 # The tarball is reproducible: the same commit and VERSION give the same bytes. That needs GNU tar, and the script refuses
 # to build without it rather than make a release whose checksum differs from build to build; BUNK_ALLOW_NONREPRODUCIBLE=1
 # (for a local build on a host with another tar, never for a release) builds anyway.
@@ -46,7 +46,10 @@ for arch in "$@"; do
 
 	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$d/bin/bunk" ./cmd/bunk
 	install -m 0755 packaging/install.sh "$d/packaging/install.sh"
-	install -m 0644 packaging/bunk.service "$d/packaging/bunk.service"
+	mkdir -p "$d/packaging/user"
+	for u in bunk.service bunk-netd.service bunk-netd.socket user/bunk.service user/bunk.socket; do
+		install -m 0644 "packaging/$u" "$d/packaging/$u"
+	done
 	cp README.md LICENSE NOTICE CHANGELOG.md THIRD_PARTY_NOTICES "$d/"
 	cp docs/*.md "$d/docs/"
 	cp -R docs/assets docs/spikes "$d/docs/"

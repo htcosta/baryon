@@ -32,6 +32,44 @@ func (SysSystem) SetTapOwner(name string, uid, gid uint32) error {
 	return network.SetTapOwner(name, uid, gid)
 }
 
+// dhcpPort is the port a socket of ListenDHCP is bound to.
+const dhcpPort = 67
+
+// OwnsDHCP checks that f is a UDP socket on the DHCP port, bound to iface, in the helper's network namespace. Binding that port
+// there takes a capability no user has, so whoever holds such a socket was given it by the helper.
+func (SysSystem) OwnsDHCP(f *os.File, iface string) (owns bool) {
+	rc, err := f.SyscallConn()
+	if err != nil {
+		return false
+	}
+	own, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer unix.Close(own)
+	here, err := unix.GetsockoptUint64(own, unix.SOL_SOCKET, unix.SO_NETNS_COOKIE)
+	if err != nil {
+		return false
+	}
+	rc.Control(func(fd uintptr) {
+		s := int(fd)
+		typ, err := unix.GetsockoptInt(s, unix.SOL_SOCKET, unix.SO_TYPE)
+		if err != nil || typ != unix.SOCK_DGRAM {
+			return
+		}
+		sa, err := unix.Getsockname(s)
+		if in, ok := sa.(*unix.SockaddrInet4); err != nil || !ok || in.Port != dhcpPort {
+			return
+		}
+		if dev, err := unix.GetsockoptString(s, unix.SOL_SOCKET, unix.SO_BINDTODEVICE); err != nil || dev != iface {
+			return
+		}
+		there, err := unix.GetsockoptUint64(s, unix.SOL_SOCKET, unix.SO_NETNS_COOKIE)
+		owns = err == nil && there == here
+	})
+	return owns
+}
+
 // sysNet is where the kernel lists the network devices.
 var sysNet = "/sys/class/net"
 
@@ -118,8 +156,9 @@ func (SysSystem) OpenNetns(pid int) (*Netns, error) {
 		return nil, err
 	}
 	// Had the process ended and the pid been reused between pidfd_open and the open, the signal that tests for it would have failed:
-	// a pidfd is of the process it was made for.
-	if err := unix.PidfdSendSignal(pidfd, 0, nil, 0); err != nil {
+	// a pidfd is of the process it was made for. "Not permitted" is said of a process that is there (the helper's unit gives it no
+	// CAP_KILL), "no such process" of one that is gone.
+	if err := unix.PidfdSendSignal(pidfd, 0, nil, 0); err != nil && !errors.Is(err, unix.EPERM) {
 		f.Close()
 		return nil, fmt.Errorf("the process is gone: %w", err)
 	}

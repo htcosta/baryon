@@ -49,6 +49,8 @@ type System interface {
 	// OpenNetns pins the network namespace of a process, so that what is checked about it is what is used. A process that is
 	// gone, or that a descriptor cannot be made for, is an error.
 	OpenNetns(pid int) (*Netns, error)
+	// OwnsDHCP says whether f is a socket such as ListenDHCP(iface) makes: one that only the helper can have made.
+	OwnsDHCP(f *os.File, iface string) bool
 }
 
 // ActualTap is the name of the tap device of a user for a logical name (network.TapName): the helper's, not the user's, so that one
@@ -182,14 +184,20 @@ func (s *Server) ServeConn(c *net.UnixConn, cred Cred) {
 	defer s.release(sess)
 	for {
 		var req Request
-		if _, err := readMsg(c, &req, 0); err != nil {
+		proof, err := readMsg(c, &req, 1)
+		if err == nil && len(proof) > 0 && !(req.Op == OpOpen && req.Lease) {
+			err = fmt.Errorf("a descriptor with %q, which takes none", req.Op)
+		}
+		if err != nil {
+			closeAll(proof)
 			if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
 				s.logf("uid %d pid %d: %v", cred.UID, cred.PID, err)
 			}
 			return
 		}
-		resp, files := s.handle(sess, req)
-		err := writeMsg(c, resp, files)
+		resp, files := s.handle(sess, req, proof)
+		closeAll(proof)
+		err = writeMsg(c, resp, files)
 		for _, f := range files {
 			f.Close()
 		}
@@ -197,6 +205,12 @@ func (s *Server) ServeConn(c *net.UnixConn, cred Cred) {
 			s.logf("uid %d pid %d: %v", cred.UID, cred.PID, err)
 			return
 		}
+	}
+}
+
+func closeAll(files []*os.File) {
+	for _, f := range files {
+		f.Close()
 	}
 }
 
@@ -215,12 +229,12 @@ func fail(code, format string, a ...any) (Response, []*os.File) {
 }
 
 // handle does one request. Nothing the request names is used before it has been checked against the policy and the caller.
-func (s *Server) handle(sess *session, r Request) (Response, []*os.File) {
+func (s *Server) handle(sess *session, r Request, proof []*os.File) (Response, []*os.File) {
 	switch r.Op {
 	case OpNetworks:
 		return s.networks(sess), nil
 	case OpOpen:
-		return s.open(sess, r)
+		return s.open(sess, r, proof)
 	case OpTap:
 		return s.tap(sess, r)
 	case OpUntap:
@@ -278,13 +292,18 @@ func (s *Server) usable(sess *session, op, name string) (PolicyNetwork, *Respons
 	return s.Policy.Networks[name], nil
 }
 
-func (s *Server) open(sess *session, r Request) (Response, []*os.File) {
+func (s *Server) open(sess *session, r Request, proof []*os.File) (Response, []*os.File) {
 	n, refused := s.usable(sess, OpOpen, r.Network)
 	if refused != nil {
 		return *refused, nil
 	}
 	if n.Mode == config.ModeBridged {
 		return Response{OK: true}, nil // a bridge of the administrator's has nothing of ours to serve
+	}
+	// A lease without the proof would let a second user of the policy onto a segment somebody else is serving.
+	if r.Lease && (len(proof) != 1 || !s.Sys.OwnsDHCP(proof[0], n.Bridge)) {
+		s.logf("uid %d pid %d: taking %q again refused: not its DHCP socket", sess.cred.UID, sess.cred.PID, r.Network)
+		return fail(CodeDenied, "to take network %q again, send the DHCP socket it was opened with", r.Network)
 	}
 	s.mu.Lock()
 	if h := s.holders[r.Network]; h != nil && h != sess {
@@ -294,6 +313,10 @@ func (s *Server) open(sess *session, r Request) (Response, []*os.File) {
 	}
 	s.holders[r.Network] = sess
 	s.mu.Unlock()
+	if r.Lease {
+		s.logf("uid %d pid %d: holds %q again", sess.cred.UID, sess.cred.PID, r.Network)
+		return Response{OK: true}, nil
+	}
 
 	var files []*os.File
 	undo := func() {

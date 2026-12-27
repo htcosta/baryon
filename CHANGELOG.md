@@ -28,6 +28,11 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
   (only a container whose namespace belongs to the caller: a rootless Podman's is its user's, a rootful one is root's), with limits per user.
   A user's daemon asks it for its networks, so VMs and containers of a user without root share one private segment. `daemon.helper` names
   its socket.
+- **A package for user mode:** `install.sh --user-mode` installs the helper (`bunk-netd.socket` and a sandboxed
+  `bunk-netd.service`), the user units (`bunk.socket`, `bunk.service`), a first `/etc/bunk/networks.yaml` for the group `wheel`
+  and access to `/dev/vhost-vsock`, and `--uninstall` takes it away. `bunk daemon` and `bunk netd` can be started by systemd
+  socket activation. `bunk doctor` checks a user's own setup: the helper, what it lets them use, KVM, vsock, their Podman socket
+  and lingering.
 - The daemon, the CLI and the guest agent as one binary; the daemon API on a unix socket, authorised by group.
 - VMs on QEMU driven through QMP: UEFI (OVMF), Secure Boot, TPM 2.0 (swtpm), hot-plugged memory, disks and network interfaces,
   snapshots with memory, ISO attach and eject, linked clones, taking over running VMs after a daemon restart.

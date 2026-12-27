@@ -33,6 +33,9 @@ type Request struct {
 	MAC     string `json:"mac,omitempty"`
 	Addr    string `json:"addr,omitempty"` // link: the container's address with the network's prefix length
 	Gateway string `json:"gateway,omitempty"`
+	// Lease, on open, takes a network again without new sockets, after the helper was restarted. The DHCP socket the helper gave for
+	// it comes with the request, as the proof that the caller is the one serving the network.
+	Lease bool `json:"lease,omitempty"`
 }
 
 // Error codes of an answer.
@@ -109,6 +112,15 @@ const maxFDs = 4
 
 // writeMsg sends v as a frame (4 bytes of length, then JSON), with files as descriptors on its first byte.
 func writeMsg(c *net.UnixConn, v any, files []*os.File) error {
+	fds := make([]int, len(files))
+	for i, f := range files {
+		fds[i] = int(f.Fd())
+	}
+	return writeFDs(c, v, fds)
+}
+
+// writeFDs is writeMsg for descriptors that are not files of their own: File.Fd would make a socket that is being served blocking.
+func writeFDs(c *net.UnixConn, v any, fds []int) error {
 	body, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -120,11 +132,7 @@ func writeMsg(c *net.UnixConn, v any, files []*os.File) error {
 	binary.BigEndian.PutUint32(buf, uint32(len(body)))
 	copy(buf[4:], body)
 	var oob []byte
-	if len(files) > 0 {
-		fds := make([]int, len(files))
-		for i, f := range files {
-			fds[i] = int(f.Fd())
-		}
+	if len(fds) > 0 {
 		oob = unix.UnixRights(fds...)
 	}
 	n, _, err := c.WriteMsgUnix(buf, oob, nil)

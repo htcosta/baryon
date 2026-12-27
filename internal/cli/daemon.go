@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/htcosta/bunk/internal/activation"
 	"github.com/htcosta/bunk/internal/api"
 	"github.com/htcosta/bunk/internal/backend"
 	"github.com/htcosta/bunk/internal/config"
@@ -82,7 +84,8 @@ func (a *app) daemonCmd() *cobra.Command {
 			"emulation, which works but is slow. Run it as root (e.g. from systemd) for a host that several\n" +
 			"people use, or as yourself: then its socket, storage and configuration are in your own XDG directories\n" +
 			"($XDG_RUNTIME_DIR/bunk/bunk.sock, ~/.local/share/bunk, ~/.config/bunk/config.yaml), guests run as you,\n" +
-			"and bunk networks are not available yet (user networking is). You need access to /dev/kvm (the kvm group).",
+			"and bunk networks come from the network helper (bunk netd), without which only user networking works. You need\n" +
+			"access to /dev/kvm (the kvm group). Started by a systemd socket unit, it serves the socket it was handed.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := a.loadConfig()
@@ -90,6 +93,11 @@ func (a *app) daemonCmd() *cobra.Command {
 				return err
 			}
 			logger := log.New(a.Stderr, "bunkd: ", log.LstdFlags)
+			// Taken before anything runs another program, which must not inherit the socket or the variables that announce it.
+			activated, err := activation.Listener(cfg.Daemon.Socket)
+			if err != nil {
+				return err
+			}
 
 			// One daemon per host, decided before anything is touched: a second one would find the first one's
 			// bridge, NAT rules and socket "stale", and take them down with the guests' network.
@@ -188,11 +196,13 @@ func (a *app) daemonCmd() *cobra.Command {
 			containers := container.New(container.Config{StopGrace: cfg.Daemon.StopTimeout, StorageRoot: cfg.Storage.Path, Socket: cfg.Podman.Socket, Networks: nets, Logf: logger.Printf})
 			router := &backend.Router{VMs: mgr, Containers: containers, Store: &instance.Store{Root: cfg.Storage.Path}, Nets: nets, Logf: logger.Printf, KeepVMs: cfg.Daemon.KeepInstances}
 
-			l, err := api.Listen(cfg.Daemon.Socket, cfg.Daemon.Group)
-			if err != nil {
-				return err
+			var l net.Listener = activated // systemd's: left in place, so that the next command starts a daemon again
+			if activated == nil {
+				if l, err = api.Listen(cfg.Daemon.Socket, cfg.Daemon.Group); err != nil {
+					return err
+				}
+				defer os.Remove(cfg.Daemon.Socket)
 			}
-			defer os.Remove(cfg.Daemon.Socket)
 			logger.Printf("version %s listening on %s (storage %s)", a.Version, cfg.Daemon.Socket, cfg.Storage.Path)
 
 			if names := router.Adopt(cmd.Context()); len(names) > 0 {
