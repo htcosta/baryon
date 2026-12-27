@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/htcosta/baryon/internal/client"
+	"github.com/htcosta/baryon/internal/config"
 	"github.com/htcosta/baryon/internal/doctor"
 	"github.com/htcosta/baryon/internal/netd"
 	"github.com/htcosta/baryon/internal/ui"
@@ -32,14 +33,9 @@ func (a *app) doctorCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			d := doctor.SysDeps()
+			d := a.doctorDeps(cfg)
 			d.Daemon = func(ctx context.Context, socket string) (string, error) {
 				return client.New(socket).Version(ctx)
-			}
-			// somebody who is not root and does not use the system daemon's socket is checking their own daemon
-			if a.UserDirs != nil && cfg.Daemon.Socket != a.systemSocket() {
-				d.User = userName()
-				d.Helper = helperNetworks
 			}
 			results := doctor.Run(cmd.Context(), cfg, d)
 			if asJSON {
@@ -72,6 +68,17 @@ func userName() string {
 		return u.Username
 	}
 	return os.Getenv("USER")
+}
+
+// doctorDeps is the host as the checks of doctor and status see it: somebody who is not root and does not use the system
+// daemon's socket is checking their own daemon.
+func (a *app) doctorDeps(cfg *config.Config) doctor.Deps {
+	d := doctor.SysDeps()
+	if a.UserDirs != nil && cfg.Daemon.Socket != a.systemSocket() {
+		d.User = userName()
+		d.Helper = helperNetworks
+	}
+	return d
 }
 
 func helperNetworks(_ context.Context, socket string) ([]string, error) {

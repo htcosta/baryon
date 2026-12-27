@@ -7,6 +7,8 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Fixed
 
+- `bn status` of a user's own daemon sums up the same checks as `bn doctor`: it no longer reports the firewall (which is the
+  network helper's) as something to look at.
 - Installing on an SELinux host into `/var/lib/baryon/bin` (quarkos, where `/usr/local/bin` cannot be written to) no longer
   leaves a denial in the journal: `install.sh` labels the binary before it asks systemd to run it, and `--uninstall` removes
   the labelling rule again.

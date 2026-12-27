@@ -79,7 +79,7 @@ func (a *app) statusCmd() *cobra.Command {
 				fmt.Fprintf(out, "%s%s %s  %s\n", label(l), u.Cyan(n.Name), state, u.Dim(detail))
 			}
 
-			d := doctor.SysDeps()
+			d := a.doctorDeps(cfg)
 			d.Daemon = func(ctx context.Context, socket string) (string, error) { return version, nil }
 			var bad []string
 			var worst doctor.Level = doctor.OK

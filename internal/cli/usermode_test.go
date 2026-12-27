@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/htcosta/baryon/internal/client"
 	"github.com/htcosta/baryon/internal/config"
+	"github.com/htcosta/baryon/internal/doctor"
 	"github.com/htcosta/baryon/internal/netd"
 	"github.com/htcosta/baryon/internal/podman/podmantest"
 )
@@ -82,8 +84,27 @@ func TestADaemonRunByAUserIsPrivateAndFoundWithoutFlags(t *testing.T) {
 	if r := run(t, o, "list"); r.err != nil || !strings.Contains(r.out, "c1") {
 		t.Errorf("list with no flags: %v\n%s", r.err, r.out)
 	}
-	if r := run(t, o, "status"); r.err != nil || !strings.Contains(r.out, d.Socket()) {
-		t.Errorf("status: %v\n%s", r.err, r.out)
+	status := run(t, o, "status")
+	if status.err != nil || !strings.Contains(status.out, d.Socket()) {
+		t.Errorf("status: %v\n%s", status.err, status.out)
+	}
+	// status sums up what doctor finds for the same daemon: the checks of a user are not those of the system daemon
+	var checks []doctor.Result
+	if err := json.Unmarshal([]byte(run(t, o, "doctor", "--json").out), &checks); err != nil {
+		t.Fatal(err)
+	}
+	var bad []string
+	for _, c := range checks {
+		if c.Level == doctor.Fail || c.Level == doctor.Warn {
+			bad = append(bad, c.Name)
+		}
+	}
+	want := strings.Join(bad, ", ")
+	if want == "" {
+		want = "all checks pass"
+	}
+	if !strings.Contains(status.out, want) {
+		t.Errorf("status does not sum up doctor (%q):\n%s", want, status.out)
 	}
 }
 
