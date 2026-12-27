@@ -68,7 +68,7 @@ type netState struct {
 	name    string
 	cfg     config.Network
 	pool    *Pool // nat only
-	created bool  // bunk made the bridge and removes it again
+	created bool  // baryon made the bridge and removes it again
 	dhcp    net.PacketConn
 	dns     *DNSServer
 	err     error
@@ -168,7 +168,7 @@ func (n *Networks) bringUp(st *netState) error {
 		return err
 	}
 	created, err := h.EnsureBridge(st.cfg.Bridge, netip.PrefixFrom(pool.Gateway(), prefix.Bits()))
-	// A bridge bunk made stays bunk's across a daemon that left it in place (Leave): a marker says so.
+	// A bridge baryon made stays baryon's across a daemon that left it in place (Leave): a marker says so.
 	marker := filepath.Join(dir, createdMarker)
 	if created && err == nil {
 		os.WriteFile(marker, nil, 0o640)
@@ -241,7 +241,7 @@ func (n *Networks) upstream(st *netState) []string {
 	return up
 }
 
-// takeDown stops the services of a network and removes a bridge bunk created. It is safe on a
+// takeDown stops the services of a network and removes a bridge baryon created. It is safe on a
 // network that only came up halfway.
 func (n *Networks) takeDown(st *netState) {
 	if st.dns != nil {
@@ -261,7 +261,7 @@ func (n *Networks) takeDown(st *netState) {
 	}
 }
 
-// createdMarker is the file in a network's directory that records bunk made its bridge.
+// createdMarker is the file in a network's directory that records baryon made its bridge.
 const createdMarker = "bridge-created"
 
 // Leave stops the DHCP and DNS services but leaves the bridges, taps and NAT rules where they are, for a
@@ -282,7 +282,7 @@ func (n *Networks) Leave() {
 	}
 }
 
-// Close stops every network and removes the NAT rules and the bridges bunk created.
+// Close stops every network and removes the NAT rules and the bridges baryon created.
 func (n *Networks) Close() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -351,7 +351,7 @@ type ContainerAttachment struct {
 // container's network namespace (reached through pid, a process of the container) to the bridge with a veth
 // pair, giving it the address, the default route through the bridge and the network's DNS. It is safe to call
 // again for the same container, e.g. after a daemon restart. Only nat networks can do this: on a bridged one
-// bunk does not assign addresses.
+// baryon does not assign addresses.
 func (n *Networks) AttachContainer(network, instance, mac string, pid int) (ContainerAttachment, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -360,7 +360,7 @@ func (n *Networks) AttachContainer(network, instance, mac string, pid int) (Cont
 		return ContainerAttachment{}, err
 	}
 	if st.pool == nil {
-		return ContainerAttachment{}, fmt.Errorf("network %s is bridged to the host's network: bunk does not assign addresses there, so a container cannot join it (use a nat network)", network)
+		return ContainerAttachment{}, fmt.Errorf("network %s is bridged to the host's network: baryon does not assign addresses there, so a container cannot join it (use a nat network)", network)
 	}
 	lease, err := st.pool.Allocate(instance, mac)
 	if err != nil {
@@ -393,7 +393,7 @@ func (n *Networks) Resolver(network string) (gateway netip.Addr, domain string, 
 		return netip.Addr{}, "", err
 	}
 	if st.pool == nil {
-		return netip.Addr{}, "", fmt.Errorf("network %s is bridged to the host's network: bunk does not serve DNS there", network)
+		return netip.Addr{}, "", fmt.Errorf("network %s is bridged to the host's network: baryon does not serve DNS there", network)
 	}
 	domain = st.cfg.Domain
 	if domain == "" {

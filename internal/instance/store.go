@@ -24,7 +24,7 @@ const specFile = "instance.yaml"
 // Store keeps one directory per instance below <root>/instances. instance.yaml in it is the
 // source of truth; the disk and other files of the instance live next to it.
 type Store struct {
-	Root string // storage root, e.g. /var/lib/bunk
+	Root string // storage root, e.g. /var/lib/baryon
 }
 
 func (s *Store) dir() string { return filepath.Join(s.Root, "instances") }

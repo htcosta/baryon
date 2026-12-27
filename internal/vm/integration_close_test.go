@@ -17,12 +17,12 @@ import (
 // the stop timeout, and leave it stopped.
 func TestRealCloseShutsTheGuestDownBeforeTheDaemonExits(t *testing.T) {
 	m, storage := realManager(t)
-	golden(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"))
+	golden(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"))
 	m.cfg.StopGrace = time.Minute // what daemon.stop_timeout allows at most
 	ctx := context.Background()
 	if _, err := m.Create(ctx, instance.Spec{
 		Name: "down1", Kind: instance.KindMicroVM, Image: "debian-13", Clone: instance.CloneLinked,
-		CPUs: 2, Memory: 1 * instance.GiB, Kernel: needEnv(t, "BUNK_KERNEL"), Initrd: needEnv(t, "BUNK_INITRD"),
+		CPUs: 2, Memory: 1 * instance.GiB, Kernel: needEnv(t, "BARYON_KERNEL"), Initrd: needEnv(t, "BARYON_INITRD"),
 		Cmdline: "console=ttyS0 root=/dev/vda1 rootwait ro",
 	}); err != nil {
 		t.Fatal(err)

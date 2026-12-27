@@ -23,7 +23,7 @@ func (a *app) applyCmd() *cobra.Command {
 		Long: "Create the instances that do not exist and update the ones that do, so they match the manifests.\n" +
 			"Running it again with the same files changes nothing.\n\n" +
 			"A manifest is YAML with one instance per document (separate them with ---); the fields are the\n" +
-			"ones `bunk export` prints, plus an optional `state: running|stopped`:\n\n" +
+			"ones `bn export` prints, plus an optional `state: running|stopped`:\n\n" +
 			"  name: web1\n  image: debian-13\n  cpus: 2\n  memory: 2GiB\n  network: default\n  state: running\n" +
 			"  cloud_init:\n    ssh_keys: [ssh-ed25519 AAAA... me@laptop]\n\n" +
 			"New instances are started unless the state says stopped (or --no-start). Existing ones keep their\n" +
@@ -144,7 +144,7 @@ func (a *app) applyOne(ctx context.Context, c *client.Client, r manifest.Resourc
 		if r.State != manifest.StateStopped && !noStart {
 			if !dryRun {
 				if _, err := c.Start(ctx, name); err != nil {
-					return "", fmt.Errorf("created, but did not start (bunk start %s to retry): %w", name, err)
+					return "", fmt.Errorf("created, but did not start (bn start %s to retry): %w", name, err)
 				}
 			}
 			parts = append(parts, would("start"))
@@ -191,8 +191,8 @@ func (a *app) applyOne(ctx context.Context, c *client.Client, r manifest.Resourc
 func (a *app) exportCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "export NAME...",
-		Short: "Print instances as a manifest that bunk apply accepts",
-		Long:  "Print the definition of instances as manifest documents, e.g. to keep them in version control:\n  bunk export web1 web2 > vms.yaml",
+		Short: "Print instances as a manifest that bn apply accepts",
+		Long:  "Print the definition of instances as manifest documents, e.g. to keep them in version control:\n  bn export web1 web2 > vms.yaml",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()

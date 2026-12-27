@@ -1,14 +1,14 @@
-# bunk daemon configuration. Every key is optional; a key you set replaces the default.
+# baryon daemon configuration. Every key is optional; a key you set replaces the default.
 
 daemon:
-  socket: /run/bunk/bunk.sock
-  group: bunk
-  helper: /run/bunk/netd.sock   # the network helper a daemon run by a user asks for networks (bunk netd); not used by a daemon that is root
+  socket: /run/baryon/baryon.sock
+  group: baryon
+  helper: /run/baryon/netd.sock   # the network helper a daemon run by a user asks for networks (bn netd); not used by a daemon that is root
   keep_instances: false  # leave VMs and containers running when the daemon exits (a later daemon takes them over); then use KillMode=process under systemd
-  stop_timeout: 1m       # how long a guest or container gets to shut down before it is killed, on bunk stop and when the host goes down (5s to 1m)
+  stop_timeout: 1m       # how long a guest or container gets to shut down before it is killed, on bn stop and when the host goes down (5s to 1m)
 
 storage:
-  path: /var/lib/bunk
+  path: /var/lib/baryon
 
 qemu:
   binary: qemu-system-x86_64
@@ -21,19 +21,19 @@ qemu:
     secure_vars: ""      # e.g. /usr/share/OVMF/OVMF_VARS_4M.ms.fd: the template with Microsoft's keys, for secure_boot VMs (needs a *.secboot.fd code)
   swtpm: swtpm           # the software TPM that VMs with tpm: true get
 
-# bunk runs containers on Podman and on nothing else.
+# baryon runs containers on Podman and on nothing else.
 podman:
   socket: ""            # Podman's API socket, unix:///path. Empty: /run/podman/podman.sock for root, $XDG_RUNTIME_DIR/podman/podman.sock for a user
 
-firewall: auto           # auto: trust the bunk bridges in firewalld and ufw when they are active; off: do it yourself
+firewall: auto           # auto: trust the baryon bridges in firewalld and ufw when they are active; off: do it yourself
 
 networks:
   default:
     mode: nat              # nat | bridged
     subnet: 10.88.0.0/24
-    bridge: bunk0
-    # isolated: true          # guests reach only DHCP, DNS and ping on the host, and none of the other bunk networks
-    # domain: bunk.internal   # instances resolve as <name>.<domain>
+    bridge: baryon0
+    # isolated: true          # guests reach only DHCP, DNS and ping on the host, and none of the other baryon networks
+    # domain: baryon.internal   # instances resolve as <name>.<domain>
     # dns: [9.9.9.9]          # forward other names here instead of to the host's resolvers
 
 images:

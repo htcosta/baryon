@@ -36,7 +36,7 @@ type Stat struct {
 }
 
 const (
-	clockTicks   = 100 // USER_HZ: the unit of /proc/PID/stat's times, 100 on every Linux architecture bunk runs on
+	clockTicks   = 100 // USER_HZ: the unit of /proc/PID/stat's times, 100 on every Linux architecture baryon runs on
 	statsTimeout = 2 * time.Second
 	sysClassNet  = "/sys/class/net"
 )

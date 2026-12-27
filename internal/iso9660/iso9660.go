@@ -1,5 +1,5 @@
 // Package iso9660 writes small ISO 9660 images with Joliet names, the filesystem cloud-init reads a
-// "cidata" volume from. It exists so bunk can hand a guest its cloud-init data on hosts whose QEMU lacks
+// "cidata" volume from. It exists so baryon can hand a guest its cloud-init data on hosts whose QEMU lacks
 // the vvfat driver. It writes only what that needs: one flat directory of files, whose real names (up to 64
 // characters, any case, hyphens) are the Joliet ones; the plain ISO 9660 names are an 8.3 shadow of them.
 package iso9660
@@ -366,7 +366,7 @@ func volumeDescriptor(typ byte, label string, joliet bool, blocks, pathSize, lPa
 	str(190, 128, "") // volume set, publisher, preparer, application
 	str(318, 128, "")
 	str(446, 128, "")
-	str(574, 128, "bunk")
+	str(574, 128, "baryon")
 	for _, off := range []int{702, 739, 776} { // file identifiers: none
 		if joliet {
 			continue

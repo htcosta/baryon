@@ -20,7 +20,7 @@ import (
 	"github.com/htcosta/bunk/internal/vm"
 )
 
-// waitEvery is how often `bunk wait` and `bunk launch` look at an instance that is coming up. Tests shorten it.
+// waitEvery is how often `bn wait` and `bn launch` look at an instance that is coming up. Tests shorten it.
 var waitEvery = time.Second
 
 // defaultUser is the login of an image's cloud-init default user.
@@ -33,7 +33,7 @@ func defaultUser(image string) string {
 	return "root"
 }
 
-// sshAddr is where to reach a guest's ssh: its address on a bunk network, or the host port published to its
+// sshAddr is where to reach a guest's ssh: its address on a baryon network, or the host port published to its
 // port 22 (a VM on the user network has no address of its own).
 func sshAddr(i *vm.Info) (host string, port int, ok bool) {
 	if i.IP != "" {
@@ -57,7 +57,7 @@ func (a *app) sshCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ssh NAME [-- COMMAND [ARG...]]",
 		Short: "SSH into a VM",
-		Long: "Open an ssh session to a running VM, at its address on a bunk network (or the host port published to its\n" +
+		Long: "Open an ssh session to a running VM, at its address on a baryon network (or the host port published to its\n" +
 			"port 22). The user is the image's default one (debian, almalinux ...); --user overrides it.\n\n" +
 			"Host keys are not checked or remembered, because a VM that is deleted and made again comes back with the\n" +
 			"same address and a new key; --strict makes ssh check them as usual.",
@@ -87,9 +87,9 @@ func (a *app) sshCmd() *cobra.Command {
 			}
 			switch {
 			case i.Kind == instance.KindContainer:
-				return withHint(fmt.Errorf("%s is a container: it has no ssh", i.Name), "run a shell in it: bunk exec "+i.Name+" sh")
+				return withHint(fmt.Errorf("%s is a container: it has no ssh", i.Name), "run a shell in it: bn exec "+i.Name+" sh")
 			case i.State != vm.StateRunning:
-				return withHint(fmt.Errorf("%s is not running", i.Name), "start it: bunk start "+i.Name)
+				return withHint(fmt.Errorf("%s is not running", i.Name), "start it: bn start "+i.Name)
 			}
 			host, port, ok := sshAddr(i)
 			if !ok {
@@ -188,7 +188,7 @@ func (a *app) waitCmd() *cobra.Command {
 		Use:   "wait NAME",
 		Short: "Wait until an instance is up",
 		Long: "Block until the instance is running and has an address, then print it. With --ssh, until its ssh port\n" +
-			"answers too. For scripts: bunk launch web1 ... && bunk wait --ssh web1 && bunk ssh web1 -- uptime\n" +
+			"answers too. For scripts: bn launch web1 ... && bn wait --ssh web1 && bn ssh web1 -- uptime\n" +
 			"Exit status 1 when the time runs out.",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: a.completeInstances(nil),
@@ -203,7 +203,7 @@ func (a *app) waitCmd() *cobra.Command {
 			if err != nil {
 				t.Finish(u.Result(ui.Bad, args[0], "is not up"))
 				if i != nil && i.State != vm.StateRunning {
-					return withHint(fmt.Errorf("%s is %s", args[0], i.State), "start it: bunk start "+args[0])
+					return withHint(fmt.Errorf("%s is %s", args[0], i.State), "start it: bn start "+args[0])
 				}
 				return fmt.Errorf("%s was not up after %s: %w", args[0], timeout, err)
 			}

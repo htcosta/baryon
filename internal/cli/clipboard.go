@@ -25,7 +25,7 @@ const maxClipboard = 1 << 20
 // guestClipboard runs one of wl-clipboard's tools ($1) in the guest, in the Wayland session of the user it is run as: the agent
 // is a system service, and the clipboard belongs to the person's desktop session, which is found by its socket.
 const guestClipboard = `uid=$(id -u)
-XDG_RUNTIME_DIR=${BUNK_RUNTIME_DIR:-/run/user/$uid}; export XDG_RUNTIME_DIR
+XDG_RUNTIME_DIR=${BARYON_RUNTIME_DIR:-/run/user/$uid}; export XDG_RUNTIME_DIR
 if [ -z "$WAYLAND_DISPLAY" ]; then
 	for s in "$XDG_RUNTIME_DIR"/wayland-*; do
 		case $s in *.lock) ;; *) if [ -S "$s" ]; then WAYLAND_DISPLAY=${s##*/}; break; fi ;; esac
@@ -68,10 +68,10 @@ func (a *app) clipboardCmd() *cobra.Command {
 		Short: "Move text between your clipboard and a guest's",
 		Long: "Copy and paste between this machine's Wayland clipboard and the clipboard of a guest that runs a Wayland desktop.\n" +
 			"Nothing moves unless you ask: a guest can never change what you paste on the host by itself.\n\n" +
-			"  bunk clipboard send web1    # what you copied here is now on the guest's clipboard\n" +
-			"  bunk clipboard get web1     # what the guest copied is now on yours (or on stdout with --stdout)\n\n" +
-			"It needs the bunk agent in the guest (bunk launch --agent) and wl-clipboard on both sides. Text only, up to 1 MiB.\n" +
-			"Bind both to keys in sway, for instance:  bindsym $mod+Shift+c exec bunk clipboard get web1",
+			"  bn clipboard send web1    # what you copied here is now on the guest's clipboard\n" +
+			"  bn clipboard get web1     # what the guest copied is now on yours (or on stdout with --stdout)\n\n" +
+			"It needs the baryon agent in the guest (bn launch --agent) and wl-clipboard on both sides. Text only, up to 1 MiB.\n" +
+			"Bind both to keys in sway, for instance:  bindsym $mod+Shift+c exec bn clipboard get web1",
 	}
 	cmd.AddCommand(a.clipboardSend(), a.clipboardGet())
 	return cmd
@@ -91,7 +91,7 @@ func (a *app) guestUser(ctx context.Context, name, user string) (string, error) 
 	case i.Kind == instance.KindContainer:
 		return "", fmt.Errorf("%s is a container: it has no desktop session", i.Name)
 	case i.State != vm.StateRunning:
-		return "", withHint(fmt.Errorf("%s is not running", i.Name), "start it: bunk start "+i.Name)
+		return "", withHint(fmt.Errorf("%s is not running", i.Name), "start it: bn start "+i.Name)
 	}
 	if user == "" {
 		user = defaultUser(i.Image)
@@ -108,10 +108,10 @@ func (a *app) inGuest(ctx context.Context, name, user, runtimeDir string, stdin 
 	if err != nil {
 		return nil, err
 	}
-	req := agent.Request{Argv: append([]string{"sh", "-c", guestClipboard, "bunk-clipboard"}, tool...), User: user, Version: agent.Version}
+	req := agent.Request{Argv: append([]string{"sh", "-c", guestClipboard, "baryon-clipboard"}, tool...), User: user, Version: agent.Version}
 	req.Env = append(req.Env, guestEnv...)
 	if runtimeDir != "" {
-		req.Env = append(req.Env, "BUNK_RUNTIME_DIR="+runtimeDir)
+		req.Env = append(req.Env, "BARYON_RUNTIME_DIR="+runtimeDir)
 	}
 	if err := req.Validate(); err != nil {
 		return nil, err

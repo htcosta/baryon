@@ -46,7 +46,7 @@ func TestNetworkList(t *testing.T) {
 		t.Errorf("no networks: %q", r.out)
 	}
 	b.NetStatus = []network.Status{
-		{Name: "default", Mode: "nat", Bridge: "bunk0", Subnet: "10.88.0.0/24", Gateway: "10.88.0.1", Domain: "bunk.internal", Up: true,
+		{Name: "default", Mode: "nat", Bridge: "baryon0", Subnet: "10.88.0.0/24", Gateway: "10.88.0.1", Domain: "baryon.internal", Up: true,
 			Leases: []network.Lease{{Name: "web1", MAC: "52:54:00:00:00:01", Addr: netip.MustParseAddr("10.88.0.2")}}},
 		{Name: "lan", Mode: "bridged", Bridge: "br0", Up: false, Error: "bridge br0: Link not found"},
 	}

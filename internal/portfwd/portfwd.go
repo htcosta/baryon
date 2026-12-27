@@ -1,5 +1,5 @@
 // Package portfwd forwards ports of the host to an address of a guest, in userspace. It is how a
-// published port reaches an instance on a bunk network: the daemon listens, and each connection (TCP)
+// published port reaches an instance on a baryon network: the daemon listens, and each connection (TCP)
 // or conversation (UDP) is relayed to the instance's address. Listening happens before the guest starts,
 // so a port that is already taken is an error at launch, not a surprise later.
 package portfwd

@@ -23,14 +23,14 @@ func verdictOf(t *testing.T, r []expr.Any) expr.VerdictKind {
 }
 
 func TestNoIsolationMeansNoRulesAtAll(t *testing.T) {
-	in, fwd := isolationRules([]NATRule{natRule("bunk0", "10.88.0.0/24", false), natRule("bunk1", "10.89.0.0/24", false)})
+	in, fwd := isolationRules([]NATRule{natRule("baryon0", "10.88.0.0/24", false), natRule("baryon1", "10.89.0.0/24", false)})
 	if len(in)+len(fwd) != 0 {
 		t.Errorf("networks that are not isolated got %d input and %d forward rules", len(in), len(fwd))
 	}
 }
 
 func TestAnIsolatedNetworkAcceptsOnlyWhatGuestsNeedFromTheHostAndDropsTheRest(t *testing.T) {
-	in, fwd := isolationRules([]NATRule{natRule("bunk0", "10.88.0.0/24", true)})
+	in, fwd := isolationRules([]NATRule{natRule("baryon0", "10.88.0.0/24", true)})
 	if len(in) != 6 || len(fwd) != 0 {
 		t.Fatalf("%d input and %d forward rules, want 6 and 0 (replies, dhcp, dns udp, dns tcp, ping, drop; one network crosses nothing)", len(in), len(fwd))
 	}
@@ -47,14 +47,14 @@ func TestAnIsolatedNetworkAcceptsOnlyWhatGuestsNeedFromTheHostAndDropsTheRest(t 
 	}
 	for i, r := range in {
 		cmp, ok := r[1].(*expr.Cmp)
-		if !ok || string(cmp.Data) != "bunk0\x00" {
+		if !ok || string(cmp.Data) != "baryon0\x00" {
 			t.Errorf("input rule %d does not start by matching the bridge: %#v", i, r[:2])
 		}
 	}
 }
 
 func TestIsolationCutsTheBridgesFromEachOtherBothWaysOnceEach(t *testing.T) {
-	_, fwd := isolationRules([]NATRule{natRule("bunk0", "10.88.0.0/24", true), natRule("bunk1", "10.89.0.0/24", true), natRule("bunk2", "10.90.0.0/24", false)})
+	_, fwd := isolationRules([]NATRule{natRule("baryon0", "10.88.0.0/24", true), natRule("baryon1", "10.89.0.0/24", true), natRule("baryon2", "10.90.0.0/24", false)})
 	// pairs: 0<->1, 0<->2, 1<->2, each in both directions, none twice
 	if len(fwd) != 6 {
 		t.Fatalf("%d forward rules, want 6", len(fwd))
@@ -76,12 +76,12 @@ func TestIsolationCutsTheBridgesFromEachOtherBothWaysOnceEach(t *testing.T) {
 }
 
 func TestOnlyTheIsolatedNetworkIsCutOffFromTheOthers(t *testing.T) {
-	in, fwd := isolationRules([]NATRule{natRule("bunk0", "10.88.0.0/24", true), natRule("bunk1", "10.89.0.0/24", false)})
+	in, fwd := isolationRules([]NATRule{natRule("baryon0", "10.88.0.0/24", true), natRule("baryon1", "10.89.0.0/24", false)})
 	if len(in) != 6 {
 		t.Errorf("%d input rules: the other network is not isolated and gets none", len(in))
 	}
 	if len(fwd) != 2 {
-		t.Errorf("%d forward rules, want 2 (bunk0 to bunk1 and back)", len(fwd))
+		t.Errorf("%d forward rules, want 2 (baryon0 to baryon1 and back)", len(fwd))
 	}
 }
 

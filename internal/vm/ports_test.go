@@ -88,7 +88,7 @@ func TestPortsOnTheUserNetworkAreQEMUsHostForwards(t *testing.T) {
 	}
 }
 
-func TestPortsOnABunkNetworkAreRelayedByTheDaemonToTheInstance(t *testing.T) {
+func TestPortsOnABaryonNetworkAreRelayedByTheDaemonToTheInstance(t *testing.T) {
 	e := newEnv(t, "")
 	e.m.cfg.Networks = loopbackNetworks(t, config.ModeNAT)
 	port := freePort(t)

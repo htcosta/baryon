@@ -1,4 +1,4 @@
-/* Starlight in the quarkos look (graphite and cream, iris). Every colour is a token of bunk-tokens.css; this file only
+/* Starlight in the quarkos look (graphite and cream, iris). Every colour is a token of baryon-tokens.css; this file only
    decides which token plays which Starlight role. Dark is the default, [data-theme='light'] is the cream paper. */
 
 :root {

@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// The test binary doubles as a fake QEMU: when BUNK_FAKE_QEMU is set it speaks QMP on the
-// socket named by -qmp instead of running tests. BUNK_FAKE_MODE selects a behaviour:
+// The test binary doubles as a fake QEMU: when BARYON_FAKE_QEMU is set it speaks QMP on the
+// socket named by -qmp instead of running tests. BARYON_FAKE_MODE selects a behaviour:
 //
 //	(empty)            power down gracefully on system_powerdown
 //	ignore-powerdown   acknowledge system_powerdown but keep running
@@ -23,9 +23,9 @@ import (
 //	empty-drive        blockdev-remove-medium says the drive has no medium
 //	fail-start         print an error and exit 1 before opening any socket
 //
-// BUNK_FAKE_LOG names a file that receives the arguments and every command received.
+// BARYON_FAKE_LOG names a file that receives the arguments and every command received.
 func TestMain(m *testing.M) {
-	if os.Getenv("BUNK_FAKE_QEMU") == "1" {
+	if os.Getenv("BARYON_FAKE_QEMU") == "1" {
 		runFakeQEMU()
 		return
 	}
@@ -84,9 +84,9 @@ func runFakeQEMU() {
 			memBase = int64(atoiOr(strings.TrimSuffix(first, "M"), 128)) << 20
 		}
 	}
-	mode := os.Getenv("BUNK_FAKE_MODE")
+	mode := os.Getenv("BARYON_FAKE_MODE")
 	record := func(format string, a ...any) {
-		if f := os.Getenv("BUNK_FAKE_LOG"); f != "" {
+		if f := os.Getenv("BARYON_FAKE_LOG"); f != "" {
 			if fh, err := os.OpenFile(f, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
 				fmt.Fprintf(fh, format+"\n", a...)
 				fh.Close()
@@ -323,7 +323,7 @@ func shortDir(t *testing.T) string {
 	if len(d) < 60 {
 		return d
 	}
-	d, err := os.MkdirTemp("/dev/shm", "bkvm")
+	d, err := os.MkdirTemp("/dev/shm", "bnvm")
 	if err != nil {
 		t.Skipf("no short temp dir for unix sockets: %v", err)
 	}

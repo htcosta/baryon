@@ -168,7 +168,7 @@ func (r *Router) Console(name string, history bool) (vm.ConsoleViewer, error) {
 		return nil, err
 	}
 	if k == instance.KindContainer {
-		return nil, fmt.Errorf("%w: %s is a container and has no serial console (see 'bunk logs')", vm.ErrInvalid, name)
+		return nil, fmt.Errorf("%w: %s is a container and has no serial console (see 'bn logs')", vm.ErrInvalid, name)
 	}
 	s, err := r.VMs.Console(name, history)
 	if err != nil {
@@ -243,7 +243,7 @@ func (r *Router) Stats(ctx context.Context) ([]vm.Stat, error) {
 	return out, nil
 }
 
-// Adopt takes over the VMs an earlier daemon left running, and reports their names. Containers on a bunk
+// Adopt takes over the VMs an earlier daemon left running, and reports their names. Containers on a baryon
 // network are joined to it again, in the background: Podman may be slow to answer.
 func (r *Router) Adopt(ctx context.Context) []string {
 	go r.Containers.Reattach(ctx)

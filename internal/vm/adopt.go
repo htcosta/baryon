@@ -25,7 +25,7 @@ const (
 type runState struct {
 	CID    uint32 `json:"cid,omitempty"`     // vsock context id
 	TPMPID int    `json:"tpm_pid,omitempty"` // the swtpm of the instance, stopped with it
-	// Pending are changes made while it runs that only apply at its next start, so `bunk info` can say so after
+	// Pending are changes made while it runs that only apply at its next start, so `bn info` can say so after
 	// the daemon that was told about them is gone.
 	Pending []string `json:"pending,omitempty"`
 }
@@ -163,7 +163,7 @@ func (m *Manager) adopt(ctx context.Context, inst *instance.Instance) error {
 // zombie, and was started with that name (so a reused pid is not mistaken for it).
 func processAlive(pid int, name string) bool {
 	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
-	if err != nil || !bytes.Contains(cmdline, []byte(name+",process=bunk-"+name)) {
+	if err != nil || !bytes.Contains(cmdline, []byte(name+",process=baryon-"+name)) {
 		return false
 	}
 	if stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid)); err == nil {

@@ -1,12 +1,12 @@
 [Unit]
-Description=bunk: VMs, microVMs and containers on this host
+Description=baryon: VMs, microVMs and containers on this host
 Documentation=https://github.com/htcosta/bunk
 After=network-online.target podman.socket
 Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=@BINDIR@/bunk daemon
+ExecStart=@BINDIR@/bn daemon
 Restart=on-failure
 RestartSec=2
 
@@ -18,12 +18,12 @@ RestartSec=2
 KillMode=process
 TimeoutStopSec=90
 
-# /run/bunk holds the API socket and, per running instance, the monitor and console sockets and the pid file a
+# /run/baryon holds the API socket and, per running instance, the monitor and console sockets and the pid file a
 # new daemon finds its guests by: it must survive the service stopping.
-RuntimeDirectory=bunk
+RuntimeDirectory=baryon
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
-StateDirectory=bunk
+StateDirectory=baryon
 StateDirectoryMode=0750
 
 # Many guests mean many sockets and disk images open at once.

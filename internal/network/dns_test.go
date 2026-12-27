@@ -87,7 +87,7 @@ func testDNS(t *testing.T, upstream ...string) (*DNS, string) {
 	p := mustPool(t, "10.88.0.0/24", "")
 	p.Allocate("web", "52:54:00:00:00:01")
 	// the tests ask from the loopback, which is no address of the network: they are let in
-	d := &DNS{Pool: p, Domain: "bunk.internal", Upstream: upstream, Allow: func(netip.Addr) bool { return true }}
+	d := &DNS{Pool: p, Domain: "baryon.internal", Upstream: upstream, Allow: func(netip.Addr) bool { return true }}
 	return d, startDNS(t, d, d.Serve)
 }
 
@@ -104,22 +104,22 @@ func aRecords(r *dns.Msg) []string {
 func TestInstanceNamesResolveOverUDPAndTCP(t *testing.T) {
 	_, addr := testDNS(t)
 	for _, network := range []string{"udp", "tcp"} {
-		r := query(t, addr, network, "web.bunk.internal.", dns.TypeA)
+		r := query(t, addr, network, "web.baryon.internal.", dns.TypeA)
 		if r.Rcode != dns.RcodeSuccess || !r.Authoritative || len(aRecords(r)) != 1 || aRecords(r)[0] != "10.88.0.2" {
 			t.Errorf("%s: %v", network, r)
 		}
 	}
-	if got := aRecords(query(t, addr, "udp", "WEB.Bunk.Internal.", dns.TypeA)); len(got) != 1 {
+	if got := aRecords(query(t, addr, "udp", "WEB.Baryon.Internal.", dns.TypeA)); len(got) != 1 {
 		t.Errorf("names are case-insensitive, got %v", got)
 	}
-	if got := aRecords(query(t, addr, "udp", "gateway.bunk.internal.", dns.TypeA)); len(got) != 1 || got[0] != "10.88.0.1" {
+	if got := aRecords(query(t, addr, "udp", "gateway.baryon.internal.", dns.TypeA)); len(got) != 1 || got[0] != "10.88.0.1" {
 		t.Errorf("gateway = %v", got)
 	}
 }
 
 func TestUnknownNamesInTheZoneAreNXDOMAINWithASOA(t *testing.T) {
 	_, addr := testDNS(t)
-	for _, name := range []string{"nope.bunk.internal.", "a.b.bunk.internal."} {
+	for _, name := range []string{"nope.baryon.internal.", "a.b.baryon.internal."} {
 		r := query(t, addr, "udp", name, dns.TypeA)
 		if r.Rcode != dns.RcodeNameError || len(r.Ns) != 1 || r.Ns[0].Header().Rrtype != dns.TypeSOA {
 			t.Errorf("%s: %v", name, r)
@@ -129,7 +129,7 @@ func TestUnknownNamesInTheZoneAreNXDOMAINWithASOA(t *testing.T) {
 
 func TestKnownNameWithoutThatRecordTypeIsNODATA(t *testing.T) {
 	_, addr := testDNS(t)
-	r := query(t, addr, "udp", "web.bunk.internal.", dns.TypeAAAA)
+	r := query(t, addr, "udp", "web.baryon.internal.", dns.TypeAAAA)
 	if r.Rcode != dns.RcodeSuccess || len(r.Answer) != 0 || len(r.Ns) != 1 {
 		t.Errorf("AAAA = %v", r)
 	}
@@ -138,13 +138,13 @@ func TestKnownNameWithoutThatRecordTypeIsNODATA(t *testing.T) {
 func TestReverseLookupOfInstanceAddresses(t *testing.T) {
 	_, addr := testDNS(t)
 	r := query(t, addr, "udp", "2.0.88.10.in-addr.arpa.", dns.TypePTR)
-	if len(r.Answer) != 1 || r.Answer[0].(*dns.PTR).Ptr != "web.bunk.internal." {
+	if len(r.Answer) != 1 || r.Answer[0].(*dns.PTR).Ptr != "web.baryon.internal." {
 		t.Errorf("PTR = %v", r)
 	}
 	if r := query(t, addr, "udp", "9.0.88.10.in-addr.arpa.", dns.TypePTR); r.Rcode != dns.RcodeNameError {
 		t.Errorf("unleased address: rcode %d", r.Rcode)
 	}
-	if r := query(t, addr, "udp", "1.0.88.10.in-addr.arpa.", dns.TypePTR); len(r.Answer) != 1 || r.Answer[0].(*dns.PTR).Ptr != "gateway.bunk.internal." {
+	if r := query(t, addr, "udp", "1.0.88.10.in-addr.arpa.", dns.TypePTR); len(r.Answer) != 1 || r.Answer[0].(*dns.PTR).Ptr != "gateway.baryon.internal." {
 		t.Errorf("gateway PTR = %v", r)
 	}
 }
@@ -195,13 +195,13 @@ func TestNoUpstreamRefusesAndDeadUpstreamsFail(t *testing.T) {
 
 func TestMalformedQueries(t *testing.T) {
 	_, addr := testDNS(t)
-	two := new(dns.Msg).SetQuestion("a.bunk.internal.", dns.TypeA)
-	two.Question = append(two.Question, dns.Question{Name: "b.bunk.internal.", Qtype: dns.TypeA, Qclass: dns.ClassINET})
+	two := new(dns.Msg).SetQuestion("a.baryon.internal.", dns.TypeA)
+	two.Question = append(two.Question, dns.Question{Name: "b.baryon.internal.", Qtype: dns.TypeA, Qclass: dns.ClassINET})
 	c := &dns.Client{Timeout: 3 * time.Second}
 	if r, _, err := c.Exchange(two, addr); err != nil || r.Rcode != dns.RcodeFormatError {
 		t.Errorf("two questions: %v, %v", r, err)
 	}
-	notify := new(dns.Msg).SetNotify("bunk.internal.")
+	notify := new(dns.Msg).SetNotify("baryon.internal.")
 	if r, _, err := c.Exchange(notify, addr); err != nil || r.Rcode != dns.RcodeNotImplemented {
 		t.Errorf("notify: %v, %v", r, err)
 	}

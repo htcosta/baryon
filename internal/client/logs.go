@@ -24,7 +24,7 @@ func (c *Client) Logs(ctx context.Context, name string, follow bool, tail int, s
 	if tail >= 0 {
 		q.Set("tail", strconv.Itoa(tail))
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://bunk/v1/instances/"+url.PathEscape(name)+"/logs?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://baryon/v1/instances/"+url.PathEscape(name)+"/logs?"+q.Encode(), nil)
 	if err != nil {
 		return err
 	}

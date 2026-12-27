@@ -17,8 +17,8 @@ func (a *app) agentCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "agent",
 		Short: "Run the guest agent (inside a guest, not on the host)",
-		Long: "Run the guest agent: it listens on virtio-vsock and runs the commands that 'bunk exec' on the\n" +
-			"host asks for. It belongs inside the guest, normally as a service that bunk installs through\n" +
+		Long: "Run the guest agent: it listens on virtio-vsock and runs the commands that 'bn exec' on the\n" +
+			"host asks for. It belongs inside the guest, normally as a service that baryon installs through\n" +
 			"cloud-init when the instance is created with --agent. It runs commands as the user it runs as\n" +
 			"(root, as a service) and only accepts connections from the host.",
 		Args: cobra.NoArgs,
@@ -36,9 +36,9 @@ func (a *app) agentCmd() *cobra.Command {
 func (a *app) serveAgent(ctx context.Context, l net.Listener) error {
 	srv := &agent.Server{
 		Allow: agent.FromHostPeer,
-		Logf:  func(f string, args ...any) { fmt.Fprintf(a.Stderr, "bunk agent: "+f+"\n", args...) },
+		Logf:  func(f string, args ...any) { fmt.Fprintf(a.Stderr, "bn agent: "+f+"\n", args...) },
 	}
 	go func() { <-ctx.Done(); l.Close() }()
-	fmt.Fprintf(a.Stderr, "bunk agent: listening for the host (protocol %d)\n", agent.Version)
+	fmt.Fprintf(a.Stderr, "bn agent: listening for the host (protocol %d)\n", agent.Version)
 	return srv.Serve(l)
 }

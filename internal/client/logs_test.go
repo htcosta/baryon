@@ -100,7 +100,7 @@ func TestLogsRejectsBadParameters(t *testing.T) {
 	c, _, _, _ := start(t)
 	runningContainer(t, c, "db1")
 	for _, q := range []string{"tail=abc", "tail=-3", "follow=maybe"} {
-		resp, err := c.http.Get("http://bunk/v1/instances/db1/logs?" + q)
+		resp, err := c.http.Get("http://baryon/v1/instances/db1/logs?" + q)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,4 +1,4 @@
-// Command bunk manages VMs, microVMs and containers on a single host.
+// Command baryon manages VMs, microVMs and containers on a single host.
 package main
 
 import (
@@ -17,7 +17,7 @@ var version = "dev"
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	o := cli.Options{Version: version, Build: cli.BuildInfoFromRuntime()}
-	if os.Geteuid() != 0 { // a user's bunk lives in the user's own directories (docs/user-mode.md)
+	if os.Geteuid() != 0 { // a user's baryon lives in the user's own directories (docs/user-mode.md)
 		home, _ := os.UserHomeDir()
 		if d, err := config.UserDirsFor(os.Getenv, os.Geteuid(), home); err == nil {
 			o.UserDirs = &d

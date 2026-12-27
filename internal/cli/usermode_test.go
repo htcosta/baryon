@@ -23,13 +23,13 @@ func userDirs(t *testing.T) config.UserDirs {
 	return config.UserDirs{Config: t.TempDir(), Data: t.TempDir(), Runtime: rt}
 }
 
-func TestAUsersBunkReadsOnlyTheUsersOwnFile(t *testing.T) {
+func TestAUsersBaryonReadsOnlyTheUsersOwnFile(t *testing.T) {
 	d := userDirs(t)
 	r := run(t, Options{UserDirs: &d}, "config", "show")
-	if r.err != nil || !strings.Contains(r.out, d.Socket()) || !strings.Contains(r.out, d.Storage()) || strings.Contains(r.out, "/var/lib/bunk") {
+	if r.err != nil || !strings.Contains(r.out, d.Socket()) || !strings.Contains(r.out, d.Storage()) || strings.Contains(r.out, "/var/lib/baryon") {
 		t.Fatalf("defaults of a user: %v\n%s", r.err, r.out)
 	}
-	if !strings.Contains(r.out, "group: \"\"") || strings.Contains(r.out, "bunk0") {
+	if !strings.Contains(r.out, "group: \"\"") || strings.Contains(r.out, "baryon0") {
 		t.Errorf("a user's defaults have no group and no networks yet:\n%s", r.out)
 	}
 
@@ -40,9 +40,9 @@ func TestAUsersBunkReadsOnlyTheUsersOwnFile(t *testing.T) {
 		t.Errorf("the user's file goes on top of the user's defaults: %v\n%s", r.err, r.out)
 	}
 
-	// root's bunk (no UserDirs) is what it was
+	// root's baryon (no UserDirs) is what it was
 	r = run(t, Options{}, "--config", writeConfig(t, ""), "config", "show")
-	if r.err != nil || !strings.Contains(r.out, "/var/lib/bunk") || !strings.Contains(r.out, "group: bunk") {
+	if r.err != nil || !strings.Contains(r.out, "/var/lib/baryon") || !strings.Contains(r.out, "group: baryon") {
 		t.Errorf("the system defaults changed: %v\n%s", r.err, r.out)
 	}
 }
@@ -118,7 +118,7 @@ func TestAUsersClientFallsBackToTheSystemDaemonAndNamesItsOwnSocketOtherwise(t *
 // A user's networks are the helper's, with the domain and resolvers the user chose: their own configuration cannot change what a network is.
 func TestUserNetworksAreTheHelpersWithTheUsersDomain(t *testing.T) {
 	infos := []netd.NetworkInfo{
-		{Name: "default", Mode: "nat", Bridge: "bunk0", Subnet: "10.10.0.0/24", Isolated: true, Up: true},
+		{Name: "default", Mode: "nat", Bridge: "baryon0", Subnet: "10.10.0.0/24", Isolated: true, Up: true},
 		{Name: "lan", Mode: "bridged", Bridge: "br0", Up: true},
 	}
 	own := map[string]config.Network{
@@ -129,7 +129,7 @@ func TestUserNetworksAreTheHelpersWithTheUsersDomain(t *testing.T) {
 	var said []string
 	got := userNetworks(infos, own, func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
 	d := got["default"]
-	if d.Mode != "nat" || d.Bridge != "bunk0" || d.Subnet != "10.10.0.0/24" || !d.Isolated || d.Domain != "lab.test" || d.DNS[0] != "9.9.9.9" {
+	if d.Mode != "nat" || d.Bridge != "baryon0" || d.Subnet != "10.10.0.0/24" || !d.Isolated || d.Domain != "lab.test" || d.DNS[0] != "9.9.9.9" {
 		t.Errorf("default: %+v", d)
 	}
 	if l := got["lan"]; l.Domain != "" || l.Mode != "bridged" {

@@ -23,7 +23,7 @@ var ErrConsoleClosed = errors.New("the instance stopped")
 
 // console owns the single connection QEMU's serial socket allows. It keeps the recent output
 // and shares it with any number of viewers, so a boot can be watched from the start and a
-// second `bunk console` does not have to wait for the first.
+// second `bn console` does not have to wait for the first.
 type console struct {
 	conn net.Conn
 	log  *logFile // every byte is also kept on disk; nil when the log could not be opened

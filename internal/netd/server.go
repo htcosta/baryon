@@ -55,7 +55,7 @@ type System interface {
 
 // ActualTap is the name of the tap device of a user for a logical name (network.TapName): the helper's, not the user's, so that one
 // user cannot take the name another's guest is to use. The daemon computes the same, for the name QEMU opens.
-func ActualTap(uid uint32, logical string) string { return "bk" + nameHash(uid, logical) }
+func ActualTap(uid uint32, logical string) string { return "bn" + nameHash(uid, logical) }
 
 // ActualLink is the name of the host end of a container's link.
 func ActualLink(uid uint32, logical string) string { return "bv" + nameHash(uid, logical) }
@@ -66,7 +66,7 @@ func nameHash(uid uint32, logical string) string {
 }
 
 var (
-	logicalRe = regexp.MustCompile(`^bk[0-9a-f]{10}$`)      // what network.TapName makes
+	logicalRe = regexp.MustCompile(`^bn[0-9a-f]{10}$`)      // what network.TapName makes
 	ifNameRe  = regexp.MustCompile(`^[a-z][a-z0-9]{0,14}$`) // the name inside the container
 )
 
@@ -447,7 +447,7 @@ func (s *Server) link(sess *session, r Request) (Response, []*os.File) {
 		return *refused, nil
 	}
 	if n.Mode != config.ModeNAT {
-		return fail(CodeInvalid, "a container joins a nat network: %q is bridged to the host's network, where bunk assigns no addresses", r.Network)
+		return fail(CodeInvalid, "a container joins a nat network: %q is bridged to the host's network, where baryon assigns no addresses", r.Network)
 	}
 	if !s.holds(sess, r.Network, n) {
 		return fail(CodeDenied, "open network %q before linking containers to it", r.Network)

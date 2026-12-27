@@ -72,7 +72,7 @@ func healthy() host {
 	return host{
 		root: true, free: 100 << 30, podman: "/run/podman/podman.sock", daemon: "1.2.3", vvfat: true,
 		have: map[string]bool{"bin:qemu-system-x86_64": true, "bin:qemu-img": true, "bin:swtpm": true, "/dev/kvm": true, "/dev/vhost-vsock": true,
-			"/dev/net/tun": true, "/var/lib/bunk": true, "/run/bunk/bunk.sock": true},
+			"/dev/net/tun": true, "/var/lib/baryon": true, "/run/baryon/baryon.sock": true},
 		cmds: map[string]string{
 			"/usr/bin/qemu-system-x86_64 --version":     "QEMU emulator version 9.1.0\nCopyright",
 			"/usr/bin/qemu-system-x86_64 -machine help": "microvm  MicroVM\nq35  Standard PC",
@@ -166,14 +166,14 @@ func TestActiveFirewallsAreReportedAsHandledOrNot(t *testing.T) {
 	h.cmds["ufw status"] = "Status: active\n"
 	got := run(t, h, nil)
 	for _, b := range []string{"firewalld", "ufw"} {
-		if r := got["firewall "+b]; r.Level != OK || !strings.Contains(r.Detail, "trusts the bunk bridges") {
+		if r := got["firewall "+b]; r.Level != OK || !strings.Contains(r.Detail, "trusts the baryon bridges") {
 			t.Errorf("%s: %+v", b, r)
 		}
 	}
 	got = run(t, h, func(c *config.Config) { c.Firewall = "off" })
 	for _, b := range []string{"firewalld", "ufw"} {
 		r := got["firewall "+b]
-		if r.Level != Warn || r.Fix == "" || !strings.Contains(r.Fix, "bunk0") {
+		if r.Level != Warn || r.Fix == "" || !strings.Contains(r.Fix, "baryon0") {
 			t.Errorf("%s with firewall off: %+v", b, r)
 		}
 	}
@@ -203,7 +203,7 @@ func TestTheDaemonIsRunningNotRunningOrOutOfReach(t *testing.T) {
 	if r := run(t, h, nil)["daemon"]; r.Level != Warn || !strings.Contains(r.Fix, "group") {
 		t.Errorf("socket there, not usable: %+v", r)
 	}
-	delete(h.have, "/run/bunk/bunk.sock")
+	delete(h.have, "/run/baryon/baryon.sock")
 	if r := run(t, h, nil)["daemon"]; r.Level != Info || !strings.Contains(r.Detail, "not running") {
 		t.Errorf("not running: %+v", r)
 	}
@@ -226,7 +226,7 @@ func userRun(t *testing.T, h host, nets []string, helperErr error) map[string]Re
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Daemon.Helper = "/run/bunk/netd.sock"
+	cfg.Daemon.Helper = "/run/baryon/netd.sock"
 	d := h.deps()
 	d.User = "ana"
 	d.Helper = func(context.Context, string) ([]string, error) { return nets, helperErr }
@@ -257,7 +257,7 @@ func TestAUserIsToldWhatTheirOwnSetupLacks(t *testing.T) {
 	got := userRun(t, h, nil, nil)
 	for name, want := range map[string]string{
 		"kvm": "usermod -aG kvm ana", "vsock": "usermod -aG kvm ana", "Podman": "systemctl --user enable --now podman.socket",
-		"network helper": "add ana to", "lingering": "enable-linger", "daemon": "systemctl --user start bunk.socket",
+		"network helper": "add ana to", "lingering": "enable-linger", "daemon": "systemctl --user start baryon.socket",
 	} {
 		if r := got[name]; !strings.Contains(r.Fix, want) {
 			t.Errorf("%s: %+v, want a fix with %q", name, r, want)
@@ -267,8 +267,8 @@ func TestAUserIsToldWhatTheirOwnSetupLacks(t *testing.T) {
 	if r := userRun(t, h, nil, refused)["network helper"]; r.Level != Warn || !strings.Contains(r.Fix, "install.sh --user-mode") {
 		t.Errorf("no helper: %+v", r)
 	}
-	h.have["/run/bunk/netd.sock"] = true
-	if r := userRun(t, h, nil, refused)["network helper"]; r.Level != Warn || !strings.Contains(r.Fix, "journalctl -u bunk-netd") {
+	h.have["/run/baryon/netd.sock"] = true
+	if r := userRun(t, h, nil, refused)["network helper"]; r.Level != Warn || !strings.Contains(r.Fix, "journalctl -u baryon-netd") {
 		t.Errorf("broken helper: %+v", r)
 	}
 }

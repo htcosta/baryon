@@ -20,12 +20,12 @@ func start(t *testing.T) (*Client, *apitest.Backend, context.CancelFunc, string)
 	d := t.TempDir()
 	if len(d) > 60 {
 		var err error
-		if d, err = os.MkdirTemp("/dev/shm", "bkcl"); err != nil {
+		if d, err = os.MkdirTemp("/dev/shm", "bncl"); err != nil {
 			t.Skip("no short dir for a unix socket")
 		}
 		t.Cleanup(func() { os.RemoveAll(d) })
 	}
-	sock := filepath.Join(d, "bunk.sock")
+	sock := filepath.Join(d, "baryon.sock")
 	l, err := api.Listen(sock, "")
 	if err != nil {
 		t.Fatal(err)

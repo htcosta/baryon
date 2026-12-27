@@ -14,9 +14,9 @@ import (
 	"github.com/htcosta/bunk/internal/qemu"
 )
 
-const tickLoop = "#cloud-config\nruncmd:\n  - [ sh, -c, \"(i=0; while :; do echo BUNKTICK $i end; i=$((i+1)); sleep 2; done) > /dev/console 2>&1 &\" ]\n"
+const tickLoop = "#cloud-config\nruncmd:\n  - [ sh, -c, \"(i=0; while :; do echo BARYONTICK $i end; i=$((i+1)); sleep 2; done) > /dev/console 2>&1 &\" ]\n"
 
-var tickRe = regexp.MustCompile(`BUNKTICK (\d+) end`)
+var tickRe = regexp.MustCompile(`BARYONTICK (\d+) end`)
 
 // ticks reads the console until what the guest has printed satisfies done, and returns the numbers it printed, in order.
 func ticks(t *testing.T, m *Manager, name string, d time.Duration, done func(seen []int) bool) []int {
@@ -54,7 +54,7 @@ func ticks(t *testing.T, m *Manager, name string, d time.Duration, done func(see
 // on, and restores it: the counter must go back, which only a restored memory can do. Then the same from a stopped VM.
 func TestRealSnapshotBringsTheGuestBackWhereItWas(t *testing.T) {
 	m, storage := realManager(t)
-	if os.Getenv("BUNK_TEST_FIRMWARE") != "uefi" { // BIOS by default: the snapshot is not about firmware
+	if os.Getenv("BARYON_TEST_FIRMWARE") != "uefi" { // BIOS by default: the snapshot is not about firmware
 		t.Log("BIOS")
 	} else {
 		fw, ok := qemu.FindFirmware(qemu.DataDirs(m.cfg.QEMUArgs)...)
@@ -63,7 +63,7 @@ func TestRealSnapshotBringsTheGuestBackWhereItWas(t *testing.T) {
 		}
 		m.cfg.Firmware = fw
 	}
-	golden(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"))
+	golden(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"))
 	ctx := context.Background()
 	if _, err := m.Create(ctx, instance.Spec{Name: "snap1", Image: "debian-13", Clone: instance.CloneLinked, CPUs: 1, Memory: 1 * instance.GiB,
 		CloudInit: &instance.CloudInit{UserData: tickLoop}}); err != nil {

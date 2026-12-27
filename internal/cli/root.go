@@ -1,4 +1,4 @@
-// Package cli implements the bunk command line.
+// Package cli implements the baryon command line.
 package cli
 
 import (
@@ -14,15 +14,15 @@ import (
 )
 
 // DefaultConfigPath is read when --config is not given and the file exists.
-const DefaultConfigPath = "/etc/bunk/config.yaml"
+const DefaultConfigPath = "/etc/baryon/config.yaml"
 
-// systemConfigPath is where a user's bunk looks for the system daemon's socket; a variable for the tests.
+// systemConfigPath is where a user's baryon looks for the system daemon's socket; a variable for the tests.
 var systemConfigPath = DefaultConfigPath
 
 // Options carries what the commands need from their environment, so tests can replace it.
 type Options struct {
 	Version string
-	// Build says how the binary was built, for `bunk version --long`. The zero value prints only what is known.
+	// Build says how the binary was built, for `bn version --long`. The zero value prints only what is known.
 	Build  BuildInfo
 	HTTP   *http.Client // nil: image.NewHTTPClient()
 	Stdin  io.Reader    // nil: os.Stdin
@@ -31,12 +31,12 @@ type Options struct {
 	// Terminal makes the commands behave as if stdin and stdout were a terminal (progress, prompts, glyphs), for
 	// tests that cannot have one.
 	Terminal bool
-	// Exec replaces this process with a program (bunk ssh). Nil: syscall.Exec. Tests replace it.
+	// Exec replaces this process with a program (bn ssh). Nil: syscall.Exec. Tests replace it.
 	Exec func(path string, argv []string) error
-	// SSHPath is the ssh program for bunk ssh. Empty: the one on the PATH.
+	// SSHPath is the ssh program for bn ssh. Empty: the one on the PATH.
 	SSHPath string
-	// UserDirs is set when bunk runs as a user and not as root: its daemon, and the client that talks to it, then live in the
-	// user's own directories (docs/user-mode.md). Nil: the system ones (/etc/bunk, /var/lib/bunk, /run/bunk).
+	// UserDirs is set when baryon runs as a user and not as root: its daemon, and the client that talks to it, then live in the
+	// user's own directories (docs/user-mode.md). Nil: the system ones (/etc/baryon, /var/lib/baryon, /run/baryon).
 	UserDirs *config.UserDirs
 }
 
@@ -62,7 +62,7 @@ func (a *app) interactive() bool {
 	return a.Terminal || (isTerminal(a.Stdin) && isTerminal(a.Stdout))
 }
 
-// NewRoot builds the bunk command tree.
+// NewRoot builds the baryon command tree.
 func NewRoot(o Options) *cobra.Command {
 	root, _ := build(o)
 	return root
@@ -81,14 +81,14 @@ func build(o Options) (*cobra.Command, *app) {
 	a := &app{Options: o}
 
 	root := &cobra.Command{
-		Use:           "bunk",
+		Use:           "bn",
 		Short:         "Manage VMs, microVMs and containers on this host",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
 	root.SetOut(o.Stdout)
 	root.SetErr(o.Stderr)
-	root.PersistentFlags().StringVar(&a.configFile, "config", "", "config file (default ~/.config/bunk/config.yaml as a user, "+DefaultConfigPath+" as root, if it exists, else built-in defaults)")
+	root.PersistentFlags().StringVar(&a.configFile, "config", "", "config file (default ~/.config/baryon/config.yaml as a user, "+DefaultConfigPath+" as root, if it exists, else built-in defaults)")
 	root.PersistentFlags().StringVar(&a.storage, "storage", "", "override storage.path from the config")
 	root.PersistentFlags().StringVar(&a.socket, "socket", "", "override daemon.socket from the config")
 	root.PersistentFlags().StringVar(&a.color, "color", "auto", "colour the output: auto (on a terminal), always or never; NO_COLOR is honoured")
@@ -104,8 +104,8 @@ func build(o Options) (*cobra.Command, *app) {
 func (a *app) loadConfig() (*config.Config, error) {
 	file := a.configFile
 	if file == "" {
-		// A user's own bunk reads the user's file and never the system's: that one is for a daemon that is root's, with its group
-		// and /var/lib/bunk.
+		// A user's own baryon reads the user's file and never the system's: that one is for a daemon that is root's, with its group
+		// and /var/lib/baryon.
 		own := DefaultConfigPath
 		if a.UserDirs != nil {
 			own = a.UserDirs.ConfigFile()
@@ -134,7 +134,7 @@ func (a *app) loadConfig() (*config.Config, error) {
 	return cfg, nil
 }
 
-// loadClientConfig is loadConfig for a command that talks to a daemon. A user's bunk looks for the daemon in this order: the socket of
+// loadClientConfig is loadConfig for a command that talks to a daemon. A user's baryon looks for the daemon in this order: the socket of
 // its own daemon, if there is one; then the system daemon's, for somebody in its group; and otherwise its own, so that the message
 // about a daemon that is not running names the socket to start it on. An explicit --socket, or a daemon.socket in the user's file,
 // is taken as it is.
@@ -152,7 +152,7 @@ func (a *app) loadClientConfig() (*config.Config, error) {
 	return cfg, nil
 }
 
-// systemSocket is where the system daemon listens: the default, or what /etc/bunk/config.yaml says if it says.
+// systemSocket is where the system daemon listens: the default, or what /etc/baryon/config.yaml says if it says.
 func (a *app) systemSocket() string {
 	if sys, err := config.Load(systemConfigPath); err == nil {
 		return sys.Daemon.Socket

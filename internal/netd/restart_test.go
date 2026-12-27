@@ -27,7 +27,7 @@ func TestAClientKeepsItsNetworkAcrossARestartOfTheHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.restart()
-	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bk0123456789"}); err != nil {
+	if err := call(a, Request{Op: OpTap, Network: "default", Name: "bn0123456789"}); err != nil {
 		t.Fatalf("a tap after the restart: %v", err)
 	}
 	if !h.logged(`holds "default" again`) {
@@ -55,7 +55,7 @@ func TestANetworkIsNotTakenAgainWithoutItsSocket(t *testing.T) {
 			t.Errorf("%s: %+v %v", name, resp, err)
 		}
 	}
-	if err := call(carol, Request{Op: OpTap, Network: "default", Name: "bk0123456789"}); !errors.Is(err, ErrDenied) {
+	if err := call(carol, Request{Op: OpTap, Network: "default", Name: "bn0123456789"}); !errors.Is(err, ErrDenied) {
 		t.Errorf("a tap on a network that is not theirs: %v", err)
 	}
 	// and a descriptor with a request that takes none ends the connection

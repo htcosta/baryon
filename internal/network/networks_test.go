@@ -136,16 +136,16 @@ func newHarness(t *testing.T, nets map[string]config.Network) *harness {
 	return h
 }
 
-var natNet = config.Network{Mode: config.ModeNAT, Subnet: "10.88.0.0/24", Bridge: "bunk0"}
+var natNet = config.Network{Mode: config.ModeNAT, Subnet: "10.88.0.0/24", Bridge: "baryon0"}
 
 func TestStartBringsANATNetworkUp(t *testing.T) {
 	h := newHarness(t, map[string]config.Network{"default": natNet})
 	h.Start()
 
-	if got := h.host.bridges["bunk0"]; got.String() != "10.88.0.1/24" {
+	if got := h.host.bridges["baryon0"]; got.String() != "10.88.0.1/24" {
 		t.Errorf("bridge address = %v, want the gateway with the prefix length", got)
 	}
-	if len(h.host.nat) != 1 || h.host.nat[0].Subnet.String() != "10.88.0.0/24" || h.host.nat[0].Bridge != "bunk0" {
+	if len(h.host.nat) != 1 || h.host.nat[0].Subnet.String() != "10.88.0.0/24" || h.host.nat[0].Bridge != "baryon0" {
 		t.Errorf("nat = %+v", h.host.nat)
 	}
 	st := h.Statuses()
@@ -165,8 +165,8 @@ func TestAttachGivesATapAndAStableAddress(t *testing.T) {
 	if a.Tap != TapName("default", "web") || a.Addr.String() != "10.88.0.2" {
 		t.Fatalf("attachment = %+v", a)
 	}
-	if h.host.taps[a.Tap] != "bunk0" {
-		t.Errorf("tap is on %q, want bunk0", h.host.taps[a.Tap])
+	if h.host.taps[a.Tap] != "baryon0" {
+		t.Errorf("tap is on %q, want baryon0", h.host.taps[a.Tap])
 	}
 	again, _ := h.Attach("default", "web", "52:54:00:00:00:01")
 	if again != a {
@@ -192,7 +192,7 @@ func TestNamesResolveThroughTheRunningDNS(t *testing.T) {
 	h.Start()
 	h.Attach("default", "web", "52:54:00:00:00:01")
 
-	m := new(dns.Msg).SetQuestion("web.bunk.internal.", dns.TypeA)
+	m := new(dns.Msg).SetQuestion("web.baryon.internal.", dns.TypeA)
 	r, _, err := new(dns.Client).Exchange(m, h.dnsAddr)
 	if err != nil || len(r.Answer) != 1 || r.Answer[0].(*dns.A).A.String() != "10.88.0.2" {
 		t.Fatalf("answer = %v, err %v", r, err)
@@ -202,7 +202,7 @@ func TestNamesResolveThroughTheRunningDNS(t *testing.T) {
 func TestUpstreamComesFromConfigOrResolvConf(t *testing.T) {
 	custom := natNet
 	custom.DNS = []string{"9.9.9.9"}
-	h := newHarness(t, map[string]config.Network{"a": natNet, "b": func() config.Network { n := custom; n.Bridge = "bunk1"; n.Subnet = "10.89.0.0/24"; return n }()})
+	h := newHarness(t, map[string]config.Network{"a": natNet, "b": func() config.Network { n := custom; n.Bridge = "baryon1"; n.Subnet = "10.89.0.0/24"; return n }()})
 	if got := h.upstream(&netState{cfg: custom}); len(got) != 1 || got[0] != "9.9.9.9:53" {
 		t.Errorf("configured upstream = %v", got)
 	}
@@ -232,10 +232,10 @@ func TestAStubResolverFallsBackToTheUpstreamsBehindIt(t *testing.T) {
 }
 
 func TestANetworkThatFailsIsUnavailableAndOthersAreUnaffected(t *testing.T) {
-	other := config.Network{Mode: config.ModeNAT, Subnet: "10.89.0.0/24", Bridge: "bunk1"}
+	other := config.Network{Mode: config.ModeNAT, Subnet: "10.89.0.0/24", Bridge: "baryon1"}
 	h := newHarness(t, map[string]config.Network{"good": natNet, "bad": other})
 	orig := h.host
-	h.Networks.cfg.Host = hostFailingFor{orig, "bunk1"} // only "bad" fails, as without the capability
+	h.Networks.cfg.Host = hostFailingFor{orig, "baryon1"} // only "bad" fails, as without the capability
 	h.Start()
 
 	st := h.Statuses()
@@ -248,7 +248,7 @@ func TestANetworkThatFailsIsUnavailableAndOthersAreUnaffected(t *testing.T) {
 	if _, err := h.Attach("good", "web", "52:54:00:00:00:01"); err != nil {
 		t.Errorf("attach to the working network: %v", err)
 	}
-	if len(orig.nat) != 1 || orig.nat[0].Bridge != "bunk0" {
+	if len(orig.nat) != 1 || orig.nat[0].Bridge != "baryon0" {
 		t.Errorf("only the working network is masqueraded, got %+v", orig.nat)
 	}
 }
@@ -274,8 +274,8 @@ func TestNATFailureTakesTheNATNetworksDown(t *testing.T) {
 	if st[0].Up || !strings.Contains(st[0].Error, "nat:") {
 		t.Fatalf("status = %+v", st[0])
 	}
-	if _, ok := h.host.bridges["bunk0"]; ok {
-		t.Error("the bridge bunk created was left behind")
+	if _, ok := h.host.bridges["baryon0"]; ok {
+		t.Error("the bridge baryon created was left behind")
 	}
 }
 
@@ -302,7 +302,7 @@ func TestBridgedNetworkOnlyAttachesTaps(t *testing.T) {
 		t.Errorf("attachment = %+v, taps = %v", a, h.host.taps)
 	}
 	if h.host.natCalls != 0 || len(h.dhcp) != 0 {
-		t.Error("a bridged network must not get NAT or DHCP from bunk")
+		t.Error("a bridged network must not get NAT or DHCP from baryon")
 	}
 	h.Close()
 	if _, ok := h.host.bridges["br0"]; !ok {
@@ -318,7 +318,7 @@ func TestBridgedNetworkWithoutItsBridgeIsUnavailable(t *testing.T) {
 	}
 }
 
-func TestCloseRemovesWhatBunkMade(t *testing.T) {
+func TestCloseRemovesWhatBaryonMade(t *testing.T) {
 	h := newHarness(t, map[string]config.Network{"default": natNet})
 	h.Start()
 	h.Close()
@@ -330,10 +330,10 @@ func TestCloseRemovesWhatBunkMade(t *testing.T) {
 
 func TestAnExistingBridgeIsKeptOnClose(t *testing.T) {
 	h := newHarness(t, map[string]config.Network{"default": natNet})
-	h.host.bridges["bunk0"] = netip.MustParsePrefix("10.88.0.1/24") // left by an earlier run
+	h.host.bridges["baryon0"] = netip.MustParsePrefix("10.88.0.1/24") // left by an earlier run
 	h.Start()
 	h.Close()
-	if _, ok := h.host.bridges["bunk0"]; !ok {
+	if _, ok := h.host.bridges["baryon0"]; !ok {
 		t.Error("removed a bridge it did not create")
 	}
 }
@@ -393,10 +393,10 @@ func TestNFTablesHelpers(t *testing.T) {
 	if got := maskBytes(netip.MustParsePrefix("10.0.0.0/13")); string(got) != "\xff\xf8\x00\x00" {
 		t.Errorf("mask = %v", got)
 	}
-	if got := ifnameBytes("bunk0"); string(got) != "bunk0\x00" {
+	if got := ifnameBytes("baryon0"); string(got) != "baryon0\x00" {
 		t.Errorf("ifname = %q", got)
 	}
-	if n := len(masqueradeExprs(NATRule{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "bunk0"})); n != 6 {
+	if n := len(masqueradeExprs(NATRule{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "baryon0"})); n != 6 {
 		t.Errorf("rule has %d expressions", n)
 	}
 }
@@ -415,7 +415,7 @@ func TestLeaveKeepsTheHostSideForGuestsThatKeepRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.Leave()
-	if _, ok := host.bridges["bunk0"]; !ok || len(host.nat) == 0 {
+	if _, ok := host.bridges["baryon0"]; !ok || len(host.nat) == 0 {
 		t.Fatalf("Leave removed the bridge or the NAT: bridges %v nat %v", host.bridges, host.nat)
 	}
 	if _, ok := host.taps[att.Tap]; !ok {
@@ -430,7 +430,7 @@ func TestLeaveKeepsTheHostSideForGuestsThatKeepRunning(t *testing.T) {
 	}
 	n2.Close()
 	if len(host.bridges) != 0 || len(host.nat) != 0 {
-		t.Errorf("a normal exit must clean up the bridge bunk made, even across a Leave: bridges %v nat %v", host.bridges, host.nat)
+		t.Errorf("a normal exit must clean up the bridge baryon made, even across a Leave: bridges %v nat %v", host.bridges, host.nat)
 	}
 }
 
@@ -448,7 +448,7 @@ func TestAContainerJoinsABridgeWithItsAddressRouteAndDNS(t *testing.T) {
 		t.Fatalf("links = %+v", h.host.links)
 	}
 	l := h.host.links[0]
-	if l.PID != 4242 || l.Bridge != "bunk0" || l.IfName != "eth0" || l.MAC != "52:54:00:aa:bb:cc" ||
+	if l.PID != 4242 || l.Bridge != "baryon0" || l.IfName != "eth0" || l.MAC != "52:54:00:aa:bb:cc" ||
 		l.Addr.String() != "10.88.0.2/24" || l.Gateway.String() != "10.88.0.1" || l.HostIf != TapName("default", "c1") {
 		t.Errorf("link = %+v", l)
 	}

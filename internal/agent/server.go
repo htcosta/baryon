@@ -411,7 +411,7 @@ func (s *Server) start(req *Request, fc FrameConn) (_ *session, msg string, err 
 			group = groupFile
 		}
 		if id, err = resolveUser(req.User, passwd, group); err != nil {
-			return nil, "bunk: " + err.Error(), nil
+			return nil, "baryon: " + err.Error(), nil
 		}
 		for _, kv := range []string{"HOME=" + id.home, "USER=" + id.name, "LOGNAME=" + id.name, "SHELL=" + id.shell} {
 			env = setEnv(env, kv)
@@ -437,7 +437,7 @@ func (s *Server) start(req *Request, fc FrameConn) (_ *session, msg string, err 
 	}
 	path, err := lookPath(argv[0], envValue(env, "PATH"))
 	if err != nil {
-		return nil, fmt.Sprintf("bunk: %s: %v", argv[0], err), nil
+		return nil, fmt.Sprintf("baryon: %s: %v", argv[0], err), nil
 	}
 
 	cwd := req.Cwd
@@ -527,9 +527,9 @@ func (s *Server) start(req *Request, fc FrameConn) (_ *session, msg string, err 
 	}
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, os.ErrPermission) {
-			return nil, fmt.Sprintf("bunk: %s: permission denied", argv[0]), nil
+			return nil, fmt.Sprintf("baryon: %s: permission denied", argv[0]), nil
 		}
-		return nil, fmt.Sprintf("bunk: %s: %v", argv[0], err), nil
+		return nil, fmt.Sprintf("baryon: %s: %v", argv[0], err), nil
 	}
 	return sess, "", nil
 }

@@ -179,7 +179,7 @@ func putIndex(entries []byte, i int, block int64) {
 }
 
 // An extent tree whose block points at itself would be walked for ever, then crash the process with a stack overflow
-// that cannot be recovered. This is the case of `bunk image pull` reading an image from a hostile source.
+// that cannot be recovered. This is the case of `bn image pull` reading an image from a hostile source.
 func TestAnExtentTreeThatPointsAtItselfIsAnErrorNotAStackOverflow(t *testing.T) {
 	b := ext4test.New(t)
 	ino := b.File(2, "loop", make([]byte, ext4test.Block))

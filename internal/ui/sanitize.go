@@ -5,7 +5,7 @@ import "io"
 // What a guest prints is text from somebody who is not trusted. A terminal does more than show it: an escape sequence can set the
 // window title, write to the clipboard (OSC 52), ask the terminal to answer (which types the answer into the shell), move the
 // cursor over what is already on screen or reset it. SafeTerminal passes the text, the line breaks and the colours (SGR) through
-// and drops the rest. It is for output that is shown to a person (bunk logs on a terminal); an interactive console is the
+// and drops the rest. It is for output that is shown to a person (bn logs on a terminal); an interactive console is the
 // guest's own terminal session and is not filtered.
 
 // maxStringSeq bounds what is swallowed after an unterminated string sequence (OSC, DCS, ...), so that one stray sequence cannot

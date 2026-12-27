@@ -251,7 +251,7 @@ func TestInfoExternalNamesWhatAnImageWouldOpen(t *testing.T) {
 		{"self-contained", `{"format":"qcow2","virtual-size":1,"format-specific":{"type":"qcow2","data":{"compat":"1.1"}}}`, ""},
 		{"backing file", `{"format":"qcow2","full-backing-filename":"/etc/shadow","backing-filename":"/etc/shadow"}`, "backing file /etc/shadow"},
 		{"backing file that cannot be resolved", `{"format":"qcow2","backing-filename":"../other/disk.qcow2"}`, "backing file ../other/disk.qcow2"},
-		{"external data file", `{"format":"qcow2","format-specific":{"type":"qcow2","data":{"data-file":"/var/lib/bunk/secret"}}}`, "data file /var/lib/bunk/secret"},
+		{"external data file", `{"format":"qcow2","format-specific":{"type":"qcow2","data":{"data-file":"/var/lib/baryon/secret"}}}`, "data file /var/lib/baryon/secret"},
 		{"no format details", `{"format":"raw","virtual-size":512}`, ""},
 		{"details that are not an object", `{"format":"luks","format-specific":{"type":"luks","data":[1,2]}}`, ""},
 	}

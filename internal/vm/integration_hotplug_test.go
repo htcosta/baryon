@@ -16,9 +16,9 @@ import (
 )
 
 // hwLoop is a cloud-init command that prints what the guest sees of its hardware to the console every few seconds.
-const hwLoop = "#cloud-config\nruncmd:\n  - [ sh, -c, \"(while :; do echo BUNKHW memkb=$(awk '/MemTotal/{print $2}' /proc/meminfo) disk=$(blockdev --getsize64 /dev/vda) data=$(ls /dev/disk/by-id 2>/dev/null | grep -c virtio-data) ifs=$(ls /sys/class/net | wc -l) end; sleep 4; done) > /dev/console 2>&1 &\" ]\n"
+const hwLoop = "#cloud-config\nruncmd:\n  - [ sh, -c, \"(while :; do echo BARYONHW memkb=$(awk '/MemTotal/{print $2}' /proc/meminfo) disk=$(blockdev --getsize64 /dev/vda) data=$(ls /dev/disk/by-id 2>/dev/null | grep -c virtio-data) ifs=$(ls /sys/class/net | wc -l) end; sleep 4; done) > /dev/console 2>&1 &\" ]\n"
 
-var hwRe = regexp.MustCompile(`BUNKHW memkb=(\d+) disk=(\d+) data=(\d+) ifs=(\d+) end`)
+var hwRe = regexp.MustCompile(`BARYONHW memkb=(\d+) disk=(\d+) data=(\d+) ifs=(\d+) end`)
 
 type hw struct{ memKB, disk, data, ifs int64 }
 
@@ -61,7 +61,7 @@ func seeHW(t *testing.T, m *Manager, name string, d time.Duration, ok func(hw) b
 // own kernel has to see every one of them. (CPUs are not here: this guest kernel does not take hot-added CPUs.)
 func TestRealGuestSeesHotPluggedMemoryDiskAndInterfaces(t *testing.T) {
 	m, storage := realManager(t)
-	if os.Getenv("BUNK_TEST_FIRMWARE") != "bios" {
+	if os.Getenv("BARYON_TEST_FIRMWARE") != "bios" {
 		fw, ok := qemu.FindFirmware(qemu.DataDirs(m.cfg.QEMUArgs)...)
 		if !ok {
 			t.Skip("no OVMF found")
@@ -69,7 +69,7 @@ func TestRealGuestSeesHotPluggedMemoryDiskAndInterfaces(t *testing.T) {
 		m.cfg.Firmware = fw
 		t.Logf("firmware %s (SMM: %v)", fw.Code, fw.SMM())
 	}
-	golden(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"))
+	golden(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"))
 	ctx := context.Background()
 	if _, err := m.Create(ctx, instance.Spec{Name: "hot1", Image: "debian-13", Clone: instance.CloneLinked, CPUs: 1, Memory: 1 * instance.GiB,
 		CloudInit: &instance.CloudInit{UserData: hwLoop}}); err != nil {

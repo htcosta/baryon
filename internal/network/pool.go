@@ -1,5 +1,5 @@
 // Package network gives instances addresses and names: a persisted address pool, a DHCPv4
-// server that only answers for instances bunk knows, and a DNS server for their names.
+// server that only answers for instances baryon knows, and a DNS server for their names.
 // Plumbing on the host (bridges, taps, NAT) lives in the same package but behind Host.
 package network
 

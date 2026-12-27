@@ -1,4 +1,4 @@
-# The checks that need network: the vulnerabilities that are reachable from bunk's code (govulncheck) and the health gate for every
+# The checks that need network: the vulnerabilities that are reachable from baryon's code (govulncheck) and the health gate for every
 # compiled-in dependency (archived, stale, licence, advisories). The workflow's token lifts GitHub's rate limit, so no run is
 # turned away by it. Also weekly: a dependency can go stale or get an advisory without any change here.
 name: security
@@ -29,7 +29,7 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          path: ~/.cache/bunk-depcheck
+          path: ~/.cache/baryon-depcheck
           key: depcheck-${{ github.run_id }}
           restore-keys: depcheck-
       - run: mise run security

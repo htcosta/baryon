@@ -11,7 +11,7 @@ import (
 
 func pair(t *testing.T) (a, b *net.UnixConn) {
 	t.Helper()
-	dir, err := os.MkdirTemp("/dev/shm", "bknd")
+	dir, err := os.MkdirTemp("/dev/shm", "bnnd")
 	if err != nil {
 		dir = t.TempDir()
 	}

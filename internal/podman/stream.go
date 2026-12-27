@@ -67,7 +67,7 @@ func (c *Client) Logs(ctx context.Context, id string, o LogsOptions, stdout, std
 		return err
 	}
 	defer resp.Body.Close()
-	// bunk never creates a container with a terminal, so the stream is always multiplexed.
+	// baryon never creates a container with a terminal, so the stream is always multiplexed.
 	if err := Demux(resp.Body, stdout, stderr); err != nil && ctx.Err() == nil {
 		return err
 	}

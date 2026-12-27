@@ -452,7 +452,7 @@ func (fw frameWriter) Write(p []byte) (int, error) {
 	fw.s.mu.Lock()
 	defer fw.s.mu.Unlock()
 	if !fw.s.wrote {
-		fw.s.w.Header().Set("Content-Type", "application/x-bunk-frames")
+		fw.s.w.Header().Set("Content-Type", "application/x-baryon-frames")
 		fw.s.wrote = true
 	}
 	n := 0

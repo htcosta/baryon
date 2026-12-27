@@ -196,7 +196,7 @@ func (m *Manager) Update(ctx context.Context, name string, spec instance.Spec, d
 	return res, nil
 }
 
-// notePending remembers which changes a running guest has not got yet, for `bunk info`, and keeps them with its other
+// notePending remembers which changes a running guest has not got yet, for `bn info`, and keeps them with its other
 // run state so a daemon that takes the guest over knows too.
 func (m *Manager) notePending(name string, changed, applied []string) {
 	var waiting []string

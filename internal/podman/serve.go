@@ -18,7 +18,7 @@ const (
 )
 
 // ServeExec answers one agent-protocol session on fc by running the command in a container
-// through Podman, the way the guest agent does in a VM: so `bunk exec` is the same for both.
+// through Podman, the way the guest agent does in a VM: so `bn exec` is the same for both.
 // It closes fc when done.
 //
 // Differences from the agent in a VM: signals sent by the client are ignored (Podman has no

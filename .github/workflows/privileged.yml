@@ -1,5 +1,5 @@
-# The tests that need root: the network helper (bunk netd) with callers that are other users, and the host network layer (bridges, taps, nftables, the isolated-network rules) run for real, each in a
-# network namespace of its own so that the runner is not touched. This is the check that the kernel accepts what bunk sends it.
+# The tests that need root: the network helper (bn netd) with callers that are other users, and the host network layer (bridges, taps, nftables, the isolated-network rules) run for real, each in a
+# network namespace of its own so that the runner is not touched. This is the check that the kernel accepts what baryon sends it.
 name: privileged
 
 on:

@@ -51,7 +51,7 @@ func TestISOErrorsAreTypedByStatus(t *testing.T) {
 		}
 	}
 	// A body with a field the API does not know is refused, like every other request.
-	resp, err := c.http.Do(mustReq(t, http.MethodPut, "http://bunk/v1/instances/web1/iso", `{"path":"/x.iso","force":true}`))
+	resp, err := c.http.Do(mustReq(t, http.MethodPut, "http://baryon/v1/instances/web1/iso", `{"path":"/x.iso","force":true}`))
 	if err != nil {
 		t.Fatal(err)
 	}

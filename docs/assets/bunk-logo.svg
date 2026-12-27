@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 76" width="290" height="76" role="img">
-  <title>bunk</title>
-  <rect x="0" y="4" width="64" height="16" rx="5" fill="#1b6b7f"/><rect x="5" y="9" width="16" height="6" rx="3" fill="#f6b73c"/><rect x="0" y="30" width="46" height="16" rx="5" fill="#1b6b7f"/><rect x="0" y="56" width="64" height="16" rx="5" fill="#1b6b7f"/>
-  <g transform="translate(89.5 8.2) scale(.93)" fill="none" stroke="#0e2230" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><path d="M5 0V64M5 20H29Q45 20 45 36V48Q45 64 29 64H5"/><path d="M63 20V48Q63 64 79 64H103M103 20V64M121 20V64M121 36Q121 20 137 20H145Q161 20 161 36V64M181 0V64M207 20L181 44M192 36L209 64"/></g>
-</svg>

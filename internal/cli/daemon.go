@@ -74,7 +74,7 @@ func userNetworks(infos []netd.NetworkInfo, own map[string]config.Network, logf 
 func (a *app) daemonCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "daemon",
-		Short: "Run the bunk daemon",
+		Short: "Run the baryon daemon",
 		Long: "Run the daemon that owns all instances. It listens on the unix socket from the configuration\n" +
 			"(mode 0660, group daemon.group; with no group, mode 0600 for its owner alone), starts instances marked autostart, and on SIGINT or SIGTERM\n" +
 			"shuts every running VM and container down gracefully before it exits (each gets daemon.stop_timeout, at most\n" +
@@ -83,8 +83,8 @@ func (a *app) daemonCmd() *cobra.Command {
 			"It needs access to /dev/kvm for hardware acceleration; without it guests run under software\n" +
 			"emulation, which works but is slow. Run it as root (e.g. from systemd) for a host that several\n" +
 			"people use, or as yourself: then its socket, storage and configuration are in your own XDG directories\n" +
-			"($XDG_RUNTIME_DIR/bunk/bunk.sock, ~/.local/share/bunk, ~/.config/bunk/config.yaml), guests run as you,\n" +
-			"and bunk networks come from the network helper (bunk netd), without which only user networking works. You need\n" +
+			"($XDG_RUNTIME_DIR/baryon/baryon.sock, ~/.local/share/baryon, ~/.config/baryon/config.yaml), guests run as you,\n" +
+			"and baryon networks come from the network helper (bn netd), without which only user networking works. You need\n" +
 			"access to /dev/kvm (the kvm group). Started by a systemd socket unit, it serves the socket it was handed.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -92,7 +92,7 @@ func (a *app) daemonCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			logger := log.New(a.Stderr, "bunkd: ", log.LstdFlags)
+			logger := log.New(a.Stderr, "baryond: ", log.LstdFlags)
 			// Taken before anything runs another program, which must not inherit the socket or the variables that announce it.
 			activated, err := activation.Listener(cfg.Daemon.Socket)
 			if err != nil {
@@ -123,7 +123,7 @@ func (a *app) daemonCmd() *cobra.Command {
 				// A daemon of a user makes no bridge and no tap itself: the helper does, for the networks of its policy that this user may use.
 				helper, err := dialHelper(cfg, &netCfg, logger.Printf)
 				if err != nil {
-					logger.Printf("no bunk networks: %v (--network user still works)", err)
+					logger.Printf("no baryon networks: %v (--network user still works)", err)
 				} else if helper != nil {
 					defer helper.Close()
 				}
@@ -140,7 +140,7 @@ func (a *app) daemonCmd() *cobra.Command {
 			if cfg.Firewall != "off" {
 				fwall := &firewall.Firewall{Logf: logger.Printf}
 				fwCtx, stopFirewall := context.WithCancel(context.Background())
-				natBridges := func() []string { // the bridges bunk made and runs DHCP and DNS on; a bridged one is the admin's own
+				natBridges := func() []string { // the bridges baryon made and runs DHCP and DNS on; a bridged one is the admin's own
 					var out []string
 					for _, s := range nets.Statuses() {
 						if s.Up && s.Mode == config.ModeNAT {

@@ -20,8 +20,8 @@ import (
 func withAgent(t *testing.T, e *env) (binary string) {
 	t.Helper()
 	dir := t.TempDir()
-	binary = filepath.Join(dir, "bunk")
-	if err := os.WriteFile(binary, []byte("not really bunk"), 0o755); err != nil {
+	binary = filepath.Join(dir, "baryon")
+	if err := os.WriteFile(binary, []byte("not really baryon"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	dev := filepath.Join(dir, "vhost-vsock")
@@ -61,11 +61,11 @@ func TestInstanceWithAgentGetsAVsockDeviceAndTheInstallScript(t *testing.T) {
 		t.Errorf("no vsock device:\n%s", e.fakeLogText())
 	}
 	seed := filepath.Join(dir, "seed")
-	if b, _ := os.ReadFile(filepath.Join(seed, "vendor-data")); !strings.HasPrefix(string(b), "#!/bin/sh") || !strings.Contains(string(b), "systemctl enable --now bunk-agent.service") {
+	if b, _ := os.ReadFile(filepath.Join(seed, "vendor-data")); !strings.HasPrefix(string(b), "#!/bin/sh") || !strings.Contains(string(b), "systemctl enable --now baryon-agent.service") {
 		t.Errorf("vendor-data = %q", b)
 	}
-	if got, err := os.Readlink(filepath.Join(seed, "bunk-agent")); err != nil || got != binary {
-		t.Errorf("bunk-agent -> %q, %v; want %q", got, err, binary)
+	if got, err := os.Readlink(filepath.Join(seed, "baryon-agent")); err != nil || got != binary {
+		t.Errorf("baryon-agent -> %q, %v; want %q", got, err, binary)
 	}
 	if b, _ := os.ReadFile(filepath.Join(seed, "user-data")); string(b) != userData {
 		t.Errorf("the user's user-data was changed: %q", b) // the install is vendor-data so it cannot replace this
@@ -79,7 +79,7 @@ func TestAgentWithoutAnyCloudInitStillGetsASeed(t *testing.T) {
 	if err := e.m.Start(context.Background(), "web1"); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"vendor-data", "meta-data", "user-data", "bunk-agent"} {
+	for _, f := range []string{"vendor-data", "meta-data", "user-data", "baryon-agent"} {
 		if _, err := os.Lstat(filepath.Join(dir, "seed", f)); err != nil {
 			t.Errorf("seed lacks %s: %v", f, err)
 		}
@@ -119,7 +119,7 @@ func TestDisablingTheAgentRemovesItFromTheSeed(t *testing.T) {
 	if err := e.m.Start(ctx, "web1"); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"vendor-data", "bunk-agent"} {
+	for _, f := range []string{"vendor-data", "baryon-agent"} {
 		if _, err := os.Lstat(filepath.Join(dir, "seed", f)); err == nil {
 			t.Errorf("%s is still in the seed", f)
 		}
@@ -298,7 +298,7 @@ func TestDialAgentWaitsForTheGuestToBoot(t *testing.T) {
 	}
 	// Without waiting the first refusal is the answer, and it says what to look at.
 	_, err := e.m.DialAgent(ctx, "a1", 0)
-	if !errors.Is(err, ErrAgentUnreachable) || !strings.Contains(err.Error(), "does not answer") || !strings.Contains(err.Error(), "bunk console a1") || !strings.Contains(err.Error(), "--wait") {
+	if !errors.Is(err, ErrAgentUnreachable) || !strings.Contains(err.Error(), "does not answer") || !strings.Contains(err.Error(), "bn console a1") || !strings.Contains(err.Error(), "--wait") {
 		t.Fatalf("got %v", err)
 	}
 	attempts.Store(0)

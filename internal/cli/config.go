@@ -34,7 +34,7 @@ func (a *app) configCmd() *cobra.Command {
 			return err
 		},
 	}
-	show.Flags().BoolVar(&defaults, "defaults", false, "print the commented default config file, suitable for /etc/bunk/config.yaml")
+	show.Flags().BoolVar(&defaults, "defaults", false, "print the commented default config file, suitable for /etc/baryon/config.yaml")
 
 	validate := &cobra.Command{
 		Use:   "validate",

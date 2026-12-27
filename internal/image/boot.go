@@ -78,7 +78,7 @@ func (s *Store) BootFiles(name, tag string) (*BootFiles, error) {
 	if meta.Boot == nil {
 		why := meta.BootNote
 		if why == "" {
-			why = "its kernel has not been extracted yet: run bunk image pull " + name
+			why = "its kernel has not been extracted yet: run bn image pull " + name
 		}
 		return nil, fmt.Errorf("image %s has no kernel for a microVM (%s); pass --kernel and --initrd", name, why)
 	}

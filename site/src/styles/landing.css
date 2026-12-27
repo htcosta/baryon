@@ -1,4 +1,4 @@
-/* The landing page, laid out as quarkos's is. Colours are tokens of bunk-tokens.css only. */
+/* The landing page, laid out as quarkos's is. Colours are tokens of baryon-tokens.css only. */
 :root { --wrap: 68rem; }
 * { box-sizing: border-box; }
 html { background: var(--canvas); }

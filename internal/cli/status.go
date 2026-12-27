@@ -17,7 +17,7 @@ func (a *app) statusCmd() *cobra.Command {
 		Use:   "status",
 		Short: "One-screen summary of the daemon, instances and networks",
 		Long: "The daemon and its version, how many instances are running, which networks are up and, from the same checks\n" +
-			"as bunk doctor, what is wrong with this host (nothing is listed when all is well).",
+			"as bn doctor, what is wrong with this host (nothing is listed when all is well).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := a.loadClientConfig()
@@ -34,7 +34,7 @@ func (a *app) statusCmd() *cobra.Command {
 				fmt.Fprintf(out, "%s%s\n", label("Daemon"), u.Red("not running")+u.Dim("  ("+cfg.Daemon.Socket+")"))
 				return err
 			}
-			fmt.Fprintf(out, "%s%s  %s\n", label("Daemon"), u.State("running"), u.Dim("bunk "+version+" · "+cfg.Daemon.Socket))
+			fmt.Fprintf(out, "%s%s  %s\n", label("Daemon"), u.State("running"), u.Dim("baryon "+version+" · "+cfg.Daemon.Socket))
 
 			all, err := c.List(cmd.Context())
 			if err != nil {
@@ -55,7 +55,7 @@ func (a *app) statusCmd() *cobra.Command {
 				parts = append(parts, u.Red(fmt.Sprintf("%d unknown", n)))
 			}
 			if len(parts) == 0 {
-				parts = append(parts, u.Dim("none yet: bunk launch NAME --image debian-13"))
+				parts = append(parts, u.Dim("none yet: bn launch NAME --image debian-13"))
 			}
 			fmt.Fprintf(out, "%s%s\n", label("Instances"), strings.Join(parts, u.Dim(" · ")))
 
@@ -98,9 +98,9 @@ func (a *app) statusCmd() *cobra.Command {
 			case len(bad) == 0:
 				fmt.Fprintf(out, "%s%s\n", label("Host"), u.Green("all checks pass"))
 			case worst == doctor.Fail:
-				fmt.Fprintf(out, "%s%s  %s\n", label("Host"), u.Red(strings.Join(bad, ", ")), u.Dim("bunk doctor says what to do"))
+				fmt.Fprintf(out, "%s%s  %s\n", label("Host"), u.Red(strings.Join(bad, ", ")), u.Dim("bn doctor says what to do"))
 			default:
-				fmt.Fprintf(out, "%s%s  %s\n", label("Host"), u.Yellow(strings.Join(bad, ", ")), u.Dim("bunk doctor says what to do"))
+				fmt.Fprintf(out, "%s%s  %s\n", label("Host"), u.Yellow(strings.Join(bad, ", ")), u.Dim("bn doctor says what to do"))
 			}
 			return nil
 		},

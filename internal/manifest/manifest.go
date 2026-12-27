@@ -1,6 +1,6 @@
 // Package manifest reads declarative instance definitions: YAML files, optionally several
 // documents separated by "---", each describing one VM or microVM. The fields are those of
-// instance.Spec (what `bunk export` prints), plus an optional desired state.
+// instance.Spec (what `bn export` prints), plus an optional desired state.
 package manifest
 
 import (

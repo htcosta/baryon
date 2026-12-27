@@ -1,18 +1,18 @@
 [Unit]
-Description=bunk daemon (your virtual machines and containers)
+Description=baryon daemon (your virtual machines and containers)
 Documentation=https://github.com/htcosta/bunk/blob/main/docs/user-mode.md
-Requires=bunk.socket
+Requires=baryon.socket
 Wants=podman.socket
-After=bunk.socket podman.socket
+After=baryon.socket podman.socket
 ConditionUser=!root
 
 [Service]
-ExecStart=@BINDIR@/bunk daemon
+ExecStart=@BINDIR@/bn daemon
 Restart=on-failure
 # Guests may keep running across a restart of the daemon (daemon.keep_instances): only the daemon itself is signalled.
 KillMode=process
 TimeoutStopSec=90
 
 [Install]
-# `systemctl --user enable bunk.service` starts the daemon, and its autostart instances, without waiting for a first command.
+# `systemctl --user enable baryon.service` starts the daemon, and its autostart instances, without waiting for a first command.
 WantedBy=default.target

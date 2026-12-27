@@ -1,4 +1,4 @@
-// Package qemu builds QEMU command lines for bunk instances.
+// Package qemu builds QEMU command lines for baryon instances.
 package qemu
 
 import (
@@ -306,7 +306,7 @@ func (s *Spec) Args() ([]string, error) {
 	}
 
 	a := []string{
-		"-name", s.Name + ",process=bunk-" + s.Name,
+		"-name", s.Name + ",process=baryon-" + s.Name,
 		"-nodefaults", "-no-user-config", "-display", displayArg(s),
 		"-machine", machine + ",accel=" + accel + smmArg(s),
 		"-cpu", cpu,
@@ -457,7 +457,7 @@ func HasVVFAT(ctx context.Context, bin string, extra ...string) (bool, error) {
 }
 
 // displayArg is what -display says: nothing, or a GTK window that scales the picture to its size and does not close the VM
-// when it is closed (a VM is stopped with `bunk stop`, not by a click on the corner of a window).
+// when it is closed (a VM is stopped with `bn stop`, not by a click on the corner of a window).
 func displayArg(s *Spec) string {
 	if s.Window {
 		return "gtk,show-menubar=off,zoom-to-fit=on,window-close=off"

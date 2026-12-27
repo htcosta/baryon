@@ -21,7 +21,7 @@ import (
 	"github.com/htcosta/bunk/internal/podman/podmantest"
 )
 
-const managed = "bunk.managed=true"
+const managed = "baryon.managed=true"
 
 func fixture(t *testing.T) (*Client, *podmantest.Server) {
 	t.Helper()
@@ -40,7 +40,7 @@ func ctx(t *testing.T) context.Context {
 func running(t *testing.T, c *Client, e *podmantest.Server, name string) string {
 	t.Helper()
 	e.Local["alpine:3"] = true
-	id, err := c.Create(ctx(t), CreateOptions{Name: name, Image: "alpine:3", Labels: map[string]string{"bunk.managed": "true"}})
+	id, err := c.Create(ctx(t), CreateOptions{Name: name, Image: "alpine:3", Labels: map[string]string{"baryon.managed": "true"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestConnectUsesTheSocketAndSaysWhyNot(t *testing.T) {
 	}
 }
 
-// Docker answers the same API; it is not what bunk is built on, and says so.
+// Docker answers the same API; it is not what baryon is built on, and says so.
 func TestAnotherEngineBehindTheSocketIsRefused(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "docker.sock")
 	l, err := net.Listen("unix", sock)
@@ -178,7 +178,7 @@ func TestPull(t *testing.T) {
 	if has, _ := c.HasImage(ctx(t), "alpine:3"); !has {
 		t.Error("the image is not there after pulling it")
 	}
-	// Podman's default is to pull again whatever is there; bunk asks only for what is missing.
+	// Podman's default is to pull again whatever is there; baryon asks only for what is missing.
 	if len(e.Pulls) != 1 || e.Pulls[0] != "alpine:3 policy=missing" {
 		t.Errorf("the pull asked %v", e.Pulls)
 	}
@@ -201,17 +201,17 @@ func TestContainerLifecycle(t *testing.T) {
 	e.Local["alpine:3"] = true
 	id, err := c.Create(ctx(t), CreateOptions{
 		Name: "web1", Image: "alpine:3", Cmd: []string{"sleep", "60"}, Env: []string{"A=b"}, NetworkMode: "none",
-		MemoryBytes: 256 << 20, NanoCPUs: 2_000_000_000, Labels: map[string]string{"bunk.managed": "true", "bunk.instance": "web1"},
+		MemoryBytes: 256 << 20, NanoCPUs: 2_000_000_000, Labels: map[string]string{"baryon.managed": "true", "baryon.instance": "web1"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ := e.Get(id)
-	if got.Name != "web1" || got.NetworkMode != "none" || got.MemoryBytes != 256<<20 || got.NanoCPUs != 2e9 || strings.Join(got.Cmd, " ") != "sleep 60" || got.Labels["bunk.instance"] != "web1" {
+	if got.Name != "web1" || got.NetworkMode != "none" || got.MemoryBytes != 256<<20 || got.NanoCPUs != 2e9 || strings.Join(got.Cmd, " ") != "sleep 60" || got.Labels["baryon.instance"] != "web1" {
 		t.Fatalf("Podman got %+v", got)
 	}
 	ct, err := c.Inspect(ctx(t), "web1") // by name
-	if err != nil || ct.State.Status != "created" || ct.State.Running || ct.Name != "web1" || ct.Config.Labels["bunk.managed"] != "true" {
+	if err != nil || ct.State.Status != "created" || ct.State.Running || ct.Name != "web1" || ct.Config.Labels["baryon.managed"] != "true" {
 		t.Fatalf("inspect: %+v, %v", ct, err)
 	}
 	if err := c.Start(ctx(t), id); err != nil {
@@ -599,7 +599,7 @@ func TestCreateSendsPodmansSpecGenerator(t *testing.T) {
 
 	id, err := New(sock).Create(ctx(t), CreateOptions{
 		Name: "web1", Image: "docker.io/library/nginx:1.27", Cmd: []string{"sleep", "60"}, Env: []string{"A=b", "C=d=e", "A=z"},
-		Labels: map[string]string{"bunk.managed": "true"}, WorkingDir: "/srv", NetworkMode: "none",
+		Labels: map[string]string{"baryon.managed": "true"}, WorkingDir: "/srv", NetworkMode: "none",
 		MemoryBytes: 256 << 20, NanoCPUs: 2_500_000_000,
 		Ports: []PortBinding{{HostIP: "127.0.0.1", HostPort: 8080, ContainerPort: 80, Proto: "tcp"}},
 		Binds: []string{"/srv/site:/usr/share/nginx/html:ro,Z", "data:/var/lib/data"},
@@ -609,7 +609,7 @@ func TestCreateSendsPodmansSpecGenerator(t *testing.T) {
 	}
 	want := map[string]string{ // each value is JSON, compared as data, so key order does not matter
 		"name": `"web1"`, "hostname": `"web1"`, "image": `"docker.io/library/nginx:1.27"`, "command": `["sleep","60"]`,
-		"env": `{"A":"z","C":"d=e"}`, "labels": `{"bunk.managed":"true"}`, "work_dir": `"/srv"`, "netns": `{"nsmode":"none"}`, "utsns": `{"nsmode":"private"}`,
+		"env": `{"A":"z","C":"d=e"}`, "labels": `{"baryon.managed":"true"}`, "work_dir": `"/srv"`, "netns": `{"nsmode":"none"}`, "utsns": `{"nsmode":"private"}`,
 		"portmappings":    `[{"host_ip":"127.0.0.1","host_port":8080,"container_port":80,"range":1,"protocol":"tcp"}]`,
 		"mounts":          `[{"destination":"/usr/share/nginx/html","type":"bind","source":"/srv/site","options":["rbind","ro","Z"]}]`,
 		"volumes":         `[{"Name":"data","Dest":"/var/lib/data"}]`,

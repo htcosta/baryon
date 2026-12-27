@@ -18,7 +18,7 @@ func must(t *testing.T, sock string, args ...string) string {
 	t.Helper()
 	r := cmd(t, sock, args...)
 	if r.err != nil {
-		t.Fatalf("bunk %s: %v", strings.Join(args, " "), r.err)
+		t.Fatalf("baryon %s: %v", strings.Join(args, " "), r.err)
 	}
 	return r.out
 }
@@ -96,7 +96,7 @@ func TestLogsCommand(t *testing.T) {
 		t.Errorf("calls = %v", calls)
 	}
 
-	if r := cmd(t, sock, "logs", "v1"); r.err == nil || !strings.Contains(r.err.Error(), "bunk console") {
+	if r := cmd(t, sock, "logs", "v1"); r.err == nil || !strings.Contains(r.err.Error(), "bn console") {
 		t.Errorf("a VM: %v", r.err)
 	}
 	if r := cmd(t, sock, "logs", "nope"); r.err == nil || !strings.Contains(r.err.Error(), "nope") {
@@ -128,7 +128,7 @@ func TestLogsFollowEndsWithTheContext(t *testing.T) {
 	}
 }
 
-// startDaemon runs `bunk daemon` in-process with a config that points at the given Podman socket.
+// startDaemon runs `bn daemon` in-process with a config that points at the given Podman socket.
 func startDaemon(t *testing.T, engineSocket string) (sock string) {
 	t.Helper()
 	sock = shortSock(t)
@@ -158,13 +158,13 @@ func TestRealDaemonRunsContainersOnPodman(t *testing.T) {
 	if out != "c1: created\nc1: started\n" {
 		t.Fatalf("out = %q", out)
 	}
-	if c, ok := e.Get("bunk-c1"); !ok || c.Status != "running" || c.NanoCPUs != 2e9 || c.MemoryBytes != 128<<20 || strings.Join(c.Cmd, " ") != "sleep 60" {
+	if c, ok := e.Get("baryon-c1"); !ok || c.Status != "running" || c.NanoCPUs != 2e9 || c.MemoryBytes != 128<<20 || strings.Join(c.Cmd, " ") != "sleep 60" {
 		t.Fatalf("Podman has %+v", c)
 	}
 	if list := must(t, sock, "list"); !strings.Contains(list, "c1") || !strings.Contains(list, "container") || !strings.Contains(list, "running") {
 		t.Errorf("list:\n%s", list)
 	}
-	if got := must(t, sock, "logs", "c1"); got != "hello from bunk-c1\n" {
+	if got := must(t, sock, "logs", "c1"); got != "hello from baryon-c1\n" {
 		t.Errorf("logs = %q", got)
 	}
 	// exec goes through Podman's exec, not a guest agent.
@@ -189,7 +189,7 @@ func TestRealDaemonRunsContainersOnPodman(t *testing.T) {
 	must(t, sock, "start", "c1")
 	must(t, sock, "stop", "--force", "c1")
 	must(t, sock, "delete", "c1")
-	if _, ok := e.Get("bunk-c1"); ok {
+	if _, ok := e.Get("baryon-c1"); ok {
 		t.Error("the container survived delete")
 	}
 	if list := must(t, sock, "list"); strings.Contains(list, "c1") {
@@ -225,7 +225,7 @@ memory: 64MiB
 	if out := applied(t, sock, "-f", f); !strings.Contains(out, "web") {
 		t.Fatalf("apply: %q", out)
 	}
-	if c, ok := e.Get("bunk-web"); !ok || c.Status != "running" || c.MemoryBytes != 64<<20 {
+	if c, ok := e.Get("baryon-web"); !ok || c.Status != "running" || c.MemoryBytes != 64<<20 {
 		t.Fatalf("Podman has %+v", c)
 	}
 	if out := applied(t, sock, "-f", f); out != "web: unchanged\n" {
@@ -255,7 +255,7 @@ func TestPublishedPortsReachPodmanAndChangesRecreateTheContainer(t *testing.T) {
 	e := podmantest.Start(t)
 	sock := startDaemon(t, e.Socket)
 	must(t, sock, "launch", "c1", "--container", "--image", "alpine:3", "-p", "8080:80", "-p", "0.0.0.0:5353:53/udp", "--", "sleep", "60")
-	c, ok := e.Get("bunk-c1")
+	c, ok := e.Get("baryon-c1")
 	if !ok {
 		t.Fatal("no container")
 	}
@@ -274,7 +274,7 @@ func TestPublishedPortsReachPodmanAndChangesRecreateTheContainer(t *testing.T) {
 	}
 	must(t, sock, "stop", "c1")
 	must(t, sock, "start", "c1")
-	if c, _ := e.Get("bunk-c1"); strings.Join(c.Ports, ",") != "127.0.0.1:9090->80/tcp" {
+	if c, _ := e.Get("baryon-c1"); strings.Join(c.Ports, ",") != "127.0.0.1:9090->80/tcp" {
 		t.Errorf("after the update: %v", c.Ports)
 	}
 }
@@ -283,7 +283,7 @@ func TestVolumesReachPodmanAsBinds(t *testing.T) {
 	e := podmantest.Start(t)
 	sock := startDaemon(t, e.Socket)
 	must(t, sock, "launch", "c1", "--container", "--image", "alpine:3", "-v", "/srv/data:/data:ro,Z", "-v", "pgdata:/var/lib/pg", "--", "sleep", "60")
-	c, _ := e.Get("bunk-c1")
+	c, _ := e.Get("baryon-c1")
 	if got, want := strings.Join(c.Binds, " "), "/srv/data:/data:ro,Z pgdata:/var/lib/pg"; got != want {
 		t.Errorf("binds = %q, want %q", got, want)
 	}
@@ -296,7 +296,7 @@ func TestVolumesReachPodmanAsBinds(t *testing.T) {
 	}
 	must(t, sock, "stop", "c1")
 	must(t, sock, "start", "c1")
-	if c, _ := e.Get("bunk-c1"); strings.Join(c.Binds, " ") != "/srv/other:/data" {
+	if c, _ := e.Get("baryon-c1"); strings.Join(c.Binds, " ") != "/srv/other:/data" {
 		t.Errorf("after the update: %v", c.Binds)
 	}
 }

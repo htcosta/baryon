@@ -64,7 +64,7 @@ func TestEachKindGoesToItsOwnManager(t *testing.T) {
 	if err := r.Start(ctx(t), "db1"); err != nil {
 		t.Fatal(err)
 	}
-	if c, ok := e.Get("bunk-db1"); !ok || c.Status != "running" {
+	if c, ok := e.Get("baryon-db1"); !ok || c.Status != "running" {
 		t.Fatalf("the container was not started in Podman: %+v", c)
 	}
 	if i, err := r.Get("db1"); err != nil || i.State != vm.StateRunning || i.Kind != instance.KindContainer {
@@ -88,7 +88,7 @@ func TestEachKindGoesToItsOwnManager(t *testing.T) {
 	if err := r.Delete("vm1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := e.Get("bunk-db1"); ok {
+	if _, ok := e.Get("baryon-db1"); ok {
 		t.Error("the container is still in Podman")
 	}
 }
@@ -148,7 +148,7 @@ func TestOperationsThatDoNotApplyToTheKindSayWhatToUseInstead(t *testing.T) {
 	r, _ := setup(t)
 	addVM(t, r, "vm1")
 	r.Create(ctx(t), instance.Spec{Name: "db1", Kind: instance.KindContainer, Image: "alpine:3"})
-	if _, err := r.Console("db1", true); !errors.Is(err, vm.ErrInvalid) || !strings.Contains(err.Error(), "bunk logs") {
+	if _, err := r.Console("db1", true); !errors.Is(err, vm.ErrInvalid) || !strings.Contains(err.Error(), "bn logs") {
 		t.Errorf("console of a container: %v", err)
 	}
 	// A VM's logs are its serial console log: an instance that never ran has none, which is not an error.
@@ -178,7 +178,7 @@ func TestExecAndLogsOfAContainer(t *testing.T) {
 		t.Fatalf("exec: %q %+v %v", out.String(), exit, err)
 	}
 	var so, se bytes.Buffer
-	if err := r.Logs(ctx(t), "db1", podman.LogsOptions{Tail: -1}, &so, &se); err != nil || !strings.Contains(so.String(), "hello from bunk-db1") {
+	if err := r.Logs(ctx(t), "db1", podman.LogsOptions{Tail: -1}, &so, &se); err != nil || !strings.Contains(so.String(), "hello from baryon-db1") {
 		t.Fatalf("logs: %q %v", so.String(), err)
 	}
 }
@@ -217,7 +217,7 @@ func TestAutostartStartsContainers(t *testing.T) {
 	r.StartAutostart(ctx(t))
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if c, ok := e.Get("bunk-db1"); ok && c.Status == "running" {
+		if c, ok := e.Get("baryon-db1"); ok && c.Status == "running" {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -236,7 +236,7 @@ func TestClosingStopsContainersAsWellAsVMsUnlessInstancesAreKept(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Close(ctx(t))
-		c, _ := e.Get("bunk-db1")
+		c, _ := e.Get("baryon-db1")
 		if running := c.Status == "running"; running != keep {
 			t.Errorf("keep_instances=%v: the container is %q after the daemon closed", keep, c.Status)
 		}

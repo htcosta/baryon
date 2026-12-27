@@ -51,12 +51,12 @@ func TestVersion(t *testing.T) {
 func TestVersionLongListsOnlyWhatIsKnown(t *testing.T) {
 	full := Options{Version: "1.2.3", Build: BuildInfo{Commit: "0123456789abcdef0123", Time: "2026-12-24T10:00:00Z", Modified: true, Go: "go1.27.5", Platform: "linux/amd64"}}
 	r := run(t, full, "version", "--long")
-	want := "bunk 1.2.3\ncommit   0123456789ab (modified)\nbuilt    2026-12-24T10:00:00Z\ngo       go1.27.5 linux/amd64\n"
+	want := "baryon 1.2.3\ncommit   0123456789ab (modified)\nbuilt    2026-12-24T10:00:00Z\ngo       go1.27.5 linux/amd64\n"
 	if r.err != nil || r.out != want {
 		t.Errorf("out=%q err=%v", r.out, r.err)
 	}
 	r = run(t, Options{Version: "dev"}, "version", "--long")
-	if r.err != nil || r.out != "bunk dev\n" {
+	if r.err != nil || r.out != "baryon dev\n" {
 		t.Errorf("an empty build info should print the version only: out=%q err=%v", r.out, r.err)
 	}
 	r = run(t, full, "version")
@@ -73,7 +73,7 @@ func TestConfigShowDefaultsIsTheShippedFile(t *testing.T) {
 }
 
 func TestConfigShowEffectiveRoundTrips(t *testing.T) {
-	f := writeConfig(t, "storage:\n  path: /data/bunk\n")
+	f := writeConfig(t, "storage:\n  path: /data/baryon\n")
 	r := run(t, Options{}, "--config", f, "config", "show")
 	if r.err != nil {
 		t.Fatal(r.err)
@@ -82,7 +82,7 @@ func TestConfigShowEffectiveRoundTrips(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(r.out), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Storage.Path != "/data/bunk" || got.Daemon.Group != "bunk" || len(got.Images.Sources) != 4 {
+	if got.Storage.Path != "/data/baryon" || got.Daemon.Group != "baryon" || len(got.Images.Sources) != 4 {
 		t.Errorf("effective config = %+v", got)
 	}
 }

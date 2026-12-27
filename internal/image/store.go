@@ -289,7 +289,7 @@ func (s *Store) Disk(name string) (string, *Meta, error) {
 			return filepath.Join(s.imagesDir(), name, all[i].Tag, diskFile), &all[i], nil
 		}
 	}
-	return "", nil, fmt.Errorf("%w: %q (try: bunk image pull %s)", ErrNotFound, name, name)
+	return "", nil, fmt.Errorf("%w: %q (try: bn image pull %s)", ErrNotFound, name, name)
 }
 
 func readMeta(dir string) (*Meta, error) {
@@ -321,7 +321,7 @@ func vetImage(ctx context.Context, qemuImg, path string) error {
 		return fmt.Errorf("the download is not a readable qcow2 image: %w", err)
 	}
 	if ext := info.External(); ext != "" {
-		return fmt.Errorf("the download is a qcow2 image with a %s, which bunk will not open", ext)
+		return fmt.Errorf("the download is a qcow2 image with a %s, which baryon will not open", ext)
 	}
 	return nil
 }

@@ -106,7 +106,7 @@ func (SysSystem) CountTaps(uid uint32) (int, error) {
 	}
 	n := 0
 	for _, e := range ents {
-		if !strings.HasPrefix(e.Name(), "bk") {
+		if !strings.HasPrefix(e.Name(), "bn") {
 			continue
 		}
 		dir := filepath.Join(sysNet, e.Name())

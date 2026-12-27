@@ -1,4 +1,4 @@
-// Package vm supervises bunk instances: it creates their disks, runs QEMU as a child
+// Package vm supervises baryon instances: it creates their disks, runs QEMU as a child
 // process, follows its QMP events and stops it again.
 package vm
 
@@ -49,8 +49,8 @@ const (
 
 // Config configures a Manager.
 type Config struct {
-	StorageRoot string // e.g. /var/lib/bunk
-	RuntimeDir  string // e.g. /run/bunk: sockets and pid files live below it
+	StorageRoot string // e.g. /var/lib/baryon
+	RuntimeDir  string // e.g. /run/baryon: sockets and pid files live below it
 
 	QEMUBin   string        // default qemu-system-x86_64
 	QEMUImg   disk.QemuImg  // default qemu-img
@@ -64,8 +64,8 @@ type Config struct {
 	// instance with cloud_init is started, and the answer is remembered. Default: ask the QEMU binary.
 	HasVVFAT func(ctx context.Context) (bool, error)
 
-	// AgentBinary returns the bunk executable that instances with agent: true are given, as the
-	// file their guests run as "bunk agent". It is called each time such an instance starts and
+	// AgentBinary returns the baryon executable that instances with agent: true are given, as the
+	// file their guests run as "bn agent". It is called each time such an instance starts and
 	// should return a copy that stays put while the daemon runs. Nil means no instance can have
 	// an agent.
 	AgentBinary func() (string, error)
@@ -82,7 +82,7 @@ type Config struct {
 	// SetTapOwner lets a user open a tap device (the QEMU of a VM with a window runs as them). Nil leaves taps as they are.
 	SetTapOwner func(tap string, uid, gid uint32) error
 
-	// Networks connects instances to bunk networks. Nil leaves only QEMU's built-in
+	// Networks connects instances to baryon networks. Nil leaves only QEMU's built-in
 	// user-mode networking, which needs no privileges.
 	Networks Networks
 
@@ -103,7 +103,7 @@ type Info struct {
 	*instance.Instance
 	State State  `json:"state"`
 	PID   int    `json:"pid,omitempty"`
-	IP    string `json:"ip,omitempty"` // address on its bunk network, if it has one
+	IP    string `json:"ip,omitempty"` // address on its baryon network, if it has one
 	// Pending are the fields changed while it runs that it will only get at its next start (cpus, ports ...).
 	Pending []string `json:"pending,omitempty"`
 }

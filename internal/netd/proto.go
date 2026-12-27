@@ -77,7 +77,7 @@ type Error struct {
 	Msg  string
 }
 
-func (e *Error) Error() string { return "bunk netd: " + e.Msg }
+func (e *Error) Error() string { return "bn netd: " + e.Msg }
 
 // Sentinels for errors.Is.
 var (

@@ -18,15 +18,15 @@ import (
 // TestRealUEFIBoot boots the Debian cloud image under QEMU's own OVMF through the Manager: the
 // default for a VM when the host has OVMF. It checks that the guest really came up through UEFI (its
 // kernel says so), and that the VM's own variable store was written, as a firmware does on a first
-// boot. Same environment as TestRealCloudInit; OVMF is looked for in BUNK_QEMU_DATADIR.
+// boot. Same environment as TestRealCloudInit; OVMF is looked for in BARYON_QEMU_DATADIR.
 func TestRealUEFIBoot(t *testing.T) {
 	m, storage := realManager(t)
 	fw, ok := qemu.FindFirmware(qemu.DataDirs(m.cfg.QEMUArgs)...)
 	if !ok {
-		t.Skip("no OVMF found (BUNK_QEMU_DATADIR should hold edk2-x86_64-code.fd and -vars.fd)")
+		t.Skip("no OVMF found (BARYON_QEMU_DATADIR should hold edk2-x86_64-code.fd and -vars.fd)")
 	}
 	m.cfg.Firmware = fw
-	golden(t, storage, "debian-13", needEnv(t, "BUNK_GOLDEN"))
+	golden(t, storage, "debian-13", needEnv(t, "BARYON_GOLDEN"))
 	ctx := context.Background()
 
 	inst, err := m.Create(ctx, instance.Spec{Name: "uefi1", Image: "debian-13", Clone: instance.CloneLinked, CPUs: 4, Memory: 1 * instance.GiB,

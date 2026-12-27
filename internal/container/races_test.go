@@ -83,7 +83,7 @@ func TestStartAndDeleteTogetherNeverLeaveAContainerOfADeletedInstance(t *testing
 		go func() { defer wg.Done(); m.Delete(ctx(t), name) }()
 		wg.Wait()
 		if _, err := m.Get(ctx(t), name); err != nil { // the record is gone: so must the container be
-			if c, ok := e.Get("bunk-" + name); ok && c.Status == "running" {
+			if c, ok := e.Get("baryon-" + name); ok && c.Status == "running" {
 				t.Fatalf("round %d: the instance %s was deleted and its container is running", i, name)
 			}
 		} else {
@@ -93,7 +93,7 @@ func TestStartAndDeleteTogetherNeverLeaveAContainerOfADeletedInstance(t *testing
 	}
 }
 
-// A stop Podman refuses leaves the container running: its ports must stay open, and its eventual exit is not one that bunk
+// A stop Podman refuses leaves the container running: its ports must stay open, and its eventual exit is not one that baryon
 // asked for.
 func TestAFailedStopKeepsThePortsAndTheNextExitIsStillACrash(t *testing.T) {
 	m, e := setup(t)
@@ -131,7 +131,7 @@ func TestAFailedStopKeepsThePortsAndTheNextExitIsStillACrash(t *testing.T) {
 			t.Errorf("force=%v: the stop is marked as asked for although it failed", force)
 		}
 	}
-	e.Crash("bunk-web1", 3)
+	e.Crash("baryon-web1", 3)
 	deadline := time.After(10 * time.Second)
 	for {
 		select {
@@ -189,7 +189,7 @@ func TestPodmanThatCameBackIsFollowedOnce(t *testing.T) {
 	for len(ch) > 0 {
 		<-ch
 	}
-	e.Crash("bunk-web1", 3)
+	e.Crash("baryon-web1", 3)
 	crashed := 0
 	timeout := time.After(1500 * time.Millisecond)
 loop:

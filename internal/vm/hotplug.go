@@ -256,7 +256,7 @@ func hotAddCPUs(ctx context.Context, mon qmpClient, want int, dryRun bool) (bool
 		return true, nil
 	}
 	for n, i := range free[:need] {
-		args := map[string]any{"driver": slots[i].Type, "id": fmt.Sprintf("bunk-cpu-%d-%d", len(online)+n, time.Now().UnixNano()%1e6)}
+		args := map[string]any{"driver": slots[i].Type, "id": fmt.Sprintf("baryon-cpu-%d-%d", len(online)+n, time.Now().UnixNano()%1e6)}
 		for k, v := range slots[i].Props {
 			args[k] = v
 		}
@@ -304,21 +304,21 @@ func hotAddMemory(ctx context.Context, mon qmpClient, want int64, dryRun bool) (
 	for { // an id no device has
 		used := false
 		for _, d := range devs {
-			used = used || d.Data.ID == fmt.Sprintf("bunk-dimm-%d", n)
+			used = used || d.Data.ID == fmt.Sprintf("baryon-dimm-%d", n)
 		}
 		if !used {
 			break
 		}
 		n++
 	}
-	if err := mon.Execute(cctx, "object-add", map[string]any{"qom-type": "memory-backend-ram", "id": fmt.Sprintf("bunk-mem-%d", n), "size": delta}, nil); err != nil {
+	if err := mon.Execute(cctx, "object-add", map[string]any{"qom-type": "memory-backend-ram", "id": fmt.Sprintf("baryon-mem-%d", n), "size": delta}, nil); err != nil {
 		if isNoRoom(err) {
 			return false, nil
 		}
 		return false, err
 	}
-	if err := mon.Execute(cctx, "device_add", map[string]any{"driver": "pc-dimm", "id": fmt.Sprintf("bunk-dimm-%d", n), "memdev": fmt.Sprintf("bunk-mem-%d", n)}, nil); err != nil {
-		mon.Execute(cctx, "object-del", map[string]any{"id": fmt.Sprintf("bunk-mem-%d", n)}, nil)
+	if err := mon.Execute(cctx, "device_add", map[string]any{"driver": "pc-dimm", "id": fmt.Sprintf("baryon-dimm-%d", n), "memdev": fmt.Sprintf("baryon-mem-%d", n)}, nil); err != nil {
+		mon.Execute(cctx, "object-del", map[string]any{"id": fmt.Sprintf("baryon-mem-%d", n)}, nil)
 		if isNoRoom(err) {
 			return false, nil
 		}

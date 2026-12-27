@@ -87,7 +87,7 @@ func TestAWindowVMStartsAsItsOwnerInTheirDesktopSession(t *testing.T) {
 			t.Errorf("QEMU's environment lacks %q: %s", want, env)
 		}
 	}
-	for _, leaked := range []string{"BUNK_FAKE", "TOKEN", "SSH_"} {
+	for _, leaked := range []string{"BARYON_FAKE", "TOKEN", "SSH_"} {
 		if strings.Contains(env, leaked) {
 			t.Errorf("the daemon's environment leaks into QEMU's: %s", env)
 		}
@@ -295,7 +295,7 @@ func TestGiveToChangesEverythingBelowTheRootAndFollowsNoLink(t *testing.T) {
 
 func TestTheAgentIsCopiedForAWindowVMToItsOwnDirectory(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(t.TempDir(), "bunk")
+	src := filepath.Join(t.TempDir(), "baryon")
 	os.WriteFile(src, []byte("agent"), 0o700)
 	dst, err := agentCopy(dir, src)
 	if err != nil || filepath.Dir(dst) != dir {
@@ -325,7 +325,7 @@ func TestAWindowVMGetsItsOwnCopyOfTheAgentInItsSeed(t *testing.T) {
 	if err := w.m.Start(context.Background(), "win1"); err != nil {
 		t.Fatal(err)
 	}
-	link, err := os.Readlink(filepath.Join(dir, "seed", "bunk-agent"))
+	link, err := os.Readlink(filepath.Join(dir, "seed", "baryon-agent"))
 	if err != nil {
 		t.Fatalf("the seed has no agent link: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestAWindowVMGetsItsOwnCopyOfTheAgentInItsSeed(t *testing.T) {
 	if err := w2.m.Start(context.Background(), "web1"); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := os.Readlink(filepath.Join(dir2, "seed", "bunk-agent")); l != binary2 {
+	if l, _ := os.Readlink(filepath.Join(dir2, "seed", "baryon-agent")); l != binary2 {
 		t.Errorf("a plain VM's seed links to %q, want %q", l, binary2)
 	}
 }

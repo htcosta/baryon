@@ -14,19 +14,19 @@ import (
 	"github.com/htcosta/bunk/internal/podman"
 )
 
-// The claim the user-mode design stands on, against a real Podman 6.2: the helper (root) puts a container on a bunk network for the user
+// The claim the user-mode design stands on, against a real Podman 6.2: the helper (root) puts a container on a baryon network for the user
 // whose container it is, and for nobody else. In the rootless job the container is the Podman user's (uid 1000), in the rootful job it is
 // root's, and the answers are the opposite for that user: a rootless container is its user's to link, a root's is nobody's but root's.
 //
 // It needs root, and a Podman in the pid namespace the test runs in (how podman.yml runs it, in the container that holds Podman):
 //
-//	sudo env BUNK_PODMAN_SOCKET=unix:///... BUNK_ITEST_SHARED_PIDNS=1 [BUNK_ITEST_ROOTLESS=1] ./netd.test -test.run TestRealPodmanContainer
+//	sudo env BARYON_PODMAN_SOCKET=unix:///... BARYON_ITEST_SHARED_PIDNS=1 [BARYON_ITEST_ROOTLESS=1] ./netd.test -test.run TestRealPodmanContainer
 func TestRealPodmanContainerIsLinkedForItsOwnerOnly(t *testing.T) {
-	psock := os.Getenv("BUNK_PODMAN_SOCKET")
-	if psock == "" || os.Getenv("BUNK_ITEST_SHARED_PIDNS") == "" {
-		t.Skip("needs a Podman in this pid namespace (BUNK_PODMAN_SOCKET, BUNK_ITEST_SHARED_PIDNS)")
+	psock := os.Getenv("BARYON_PODMAN_SOCKET")
+	if psock == "" || os.Getenv("BARYON_ITEST_SHARED_PIDNS") == "" {
+		t.Skip("needs a Podman in this pid namespace (BARYON_PODMAN_SOCKET, BARYON_ITEST_SHARED_PIDNS)")
 	}
-	rootless := os.Getenv("BUNK_ITEST_ROOTLESS") != ""
+	rootless := os.Getenv("BARYON_ITEST_ROOTLESS") != ""
 	sock, _ := realHelper(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -39,8 +39,8 @@ func TestRealPodmanContainerIsLinkedForItsOwnerOnly(t *testing.T) {
 	if err := pc.Pull(ctx, image, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, err := pc.Create(ctx, podman.CreateOptions{Name: "bunk-itest-netd", Image: image, Cmd: []string{"sleep", "300"}, NetworkMode: "none",
-		Labels: map[string]string{"bunk.managed": "true"}})
+	id, err := pc.Create(ctx, podman.CreateOptions{Name: "baryon-itest-netd", Image: image, Cmd: []string{"sleep", "300"}, NetworkMode: "none",
+		Labels: map[string]string{"baryon.managed": "true"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestRealPodmanContainerIsLinkedForItsOwnerOnly(t *testing.T) {
 	}
 
 	link := func(uid uint32, name string) []string {
-		c := startCaller(t, sock, uid, "link-pid", "BUNK_NAME="+name, "BUNK_PID="+pid)
+		c := startCaller(t, sock, uid, "link-pid", "BARYON_NAME="+name, "BARYON_PID="+pid)
 		return c.finish()
 	}
 

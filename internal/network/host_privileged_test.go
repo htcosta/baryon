@@ -44,14 +44,14 @@ func TestSysHostBridgeAndTap(t *testing.T) {
 	h := SysHost{}
 	gw := netip.MustParsePrefix("10.88.0.1/24")
 
-	created, err := h.EnsureBridge("bunk0", gw)
+	created, err := h.EnsureBridge("baryon0", gw)
 	if err != nil || !created {
 		t.Fatalf("EnsureBridge = %v, %v", created, err)
 	}
-	if created, err = h.EnsureBridge("bunk0", gw); err != nil || created {
+	if created, err = h.EnsureBridge("baryon0", gw); err != nil || created {
 		t.Fatalf("second EnsureBridge = %v, %v; want it to be idempotent", created, err)
 	}
-	link, err := netlink.LinkByName("bunk0")
+	link, err := netlink.LinkByName("baryon0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestSysHostBridgeAndTap(t *testing.T) {
 	if link.Attrs().Flags&1 == 0 { // net.FlagUp
 		t.Error("bridge is not up")
 	}
-	if err := h.CheckBridge("bunk0"); err != nil {
+	if err := h.CheckBridge("baryon0"); err != nil {
 		t.Errorf("CheckBridge: %v", err)
 	}
 	if err := h.CheckBridge("missing0"); err == nil {
@@ -71,7 +71,7 @@ func TestSysHostBridgeAndTap(t *testing.T) {
 
 	tap := TapName("default", "web")
 	for i := 0; i < 2; i++ { // twice: a tap left by an earlier run is reused
-		if err := h.EnsureTap(tap, "bunk0"); err != nil {
+		if err := h.EnsureTap(tap, "baryon0"); err != nil {
 			t.Fatalf("EnsureTap #%d: %v", i, err)
 		}
 	}
@@ -88,10 +88,10 @@ func TestSysHostBridgeAndTap(t *testing.T) {
 	if err := h.DeleteTap(tap); err != nil {
 		t.Errorf("deleting a missing tap: %v", err)
 	}
-	if err := h.DeleteBridge("bunk0"); err != nil {
+	if err := h.DeleteBridge("baryon0"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := netlink.LinkByName("bunk0"); err == nil {
+	if _, err := netlink.LinkByName("baryon0"); err == nil {
 		t.Error("bridge still exists")
 	}
 }
@@ -99,7 +99,7 @@ func TestSysHostBridgeAndTap(t *testing.T) {
 func TestSysHostNAT(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
-	rules := []NATRule{{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "bunk0"}, {Subnet: netip.MustParsePrefix("10.89.0.0/24"), Bridge: "bunk1"}}
+	rules := []NATRule{{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "baryon0"}, {Subnet: netip.MustParsePrefix("10.89.0.0/24"), Bridge: "baryon1"}}
 
 	for i := 0; i < 2; i++ { // applying the same rules twice must not duplicate them
 		if err := h.SetNAT(rules); err != nil {
@@ -156,8 +156,8 @@ func TestSysHostIsolation(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
 	rules := []NATRule{
-		{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "bunk0", Isolated: true},
-		{Subnet: netip.MustParsePrefix("10.89.0.0/24"), Bridge: "bunk1"},
+		{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "baryon0", Isolated: true},
+		{Subnet: netip.MustParsePrefix("10.89.0.0/24"), Bridge: "baryon1"},
 	}
 	for i := 0; i < 2; i++ { // again: the rules are replaced, not added to
 		if err := h.SetNAT(rules); err != nil {
@@ -187,7 +187,7 @@ func TestSysHostIsolation(t *testing.T) {
 	if len(want) != 0 {
 		t.Errorf("chains missing: %v", want)
 	}
-	if err := h.SetNAT([]NATRule{{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "bunk0"}}); err != nil {
+	if err := h.SetNAT([]NATRule{{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "baryon0"}}); err != nil {
 		t.Fatal(err) // isolation switched off again: no rule is left that drops
 	}
 	for _, ch := range chains {
@@ -203,10 +203,10 @@ func TestSysHostIsolation(t *testing.T) {
 func TestSysHostSetTapOwner(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
-	if _, err := h.EnsureBridge("bunk0", netip.MustParsePrefix("10.88.0.1/24")); err != nil {
+	if _, err := h.EnsureBridge("baryon0", netip.MustParsePrefix("10.88.0.1/24")); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.EnsureTap("tapown", "bunk0"); err != nil {
+	if err := h.EnsureTap("tapown", "baryon0"); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetTapOwner("tapown", 4242, 4343); err != nil {
@@ -233,7 +233,7 @@ func TestSysHostContainerLink(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
 	gw := netip.MustParsePrefix("10.88.0.1/24")
-	if _, err := h.EnsureBridge("bunk0", gw); err != nil {
+	if _, err := h.EnsureBridge("baryon0", gw); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("sleep", "120")
@@ -244,14 +244,14 @@ func TestSysHostContainerLink(t *testing.T) {
 	defer func() { cmd.Process.Kill(); cmd.Wait() }()
 
 	link := ContainerLink{
-		HostIf: TapName("default", "c1"), Bridge: "bunk0", PID: cmd.Process.Pid, IfName: "eth0",
+		HostIf: TapName("default", "c1"), Bridge: "baryon0", PID: cmd.Process.Pid, IfName: "eth0",
 		MAC: "52:54:00:aa:bb:cc", Addr: netip.MustParsePrefix("10.88.0.2/24"), Gateway: gw.Addr(),
 	}
 	if err := h.EnsureContainerLink(link); err != nil {
 		t.Fatalf("EnsureContainerLink: %v", err)
 	}
 
-	br, _ := netlink.LinkByName("bunk0")
+	br, _ := netlink.LinkByName("baryon0")
 	host, err := netlink.LinkByName(link.HostIf)
 	if err != nil {
 		t.Fatalf("the host end is missing: %v", err)
@@ -304,16 +304,16 @@ func TestSysHostContainerLink(t *testing.T) {
 	}
 
 	// A daemon restart may make the bridge anew: the host end is enslaved to the new one.
-	if err := h.DeleteBridge("bunk0"); err != nil {
+	if err := h.DeleteBridge("baryon0"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.EnsureBridge("bunk0", gw); err != nil {
+	if _, err := h.EnsureBridge("baryon0", gw); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.EnsureContainerLink(link); err != nil {
 		t.Fatalf("EnsureContainerLink on a new bridge: %v", err)
 	}
-	br, _ = netlink.LinkByName("bunk0")
+	br, _ = netlink.LinkByName("baryon0")
 	host, _ = netlink.LinkByName(link.HostIf)
 	if host.Attrs().MasterIndex != br.Attrs().Index {
 		t.Errorf("host end not on the new bridge: master %d, want %d", host.Attrs().MasterIndex, br.Attrs().Index)

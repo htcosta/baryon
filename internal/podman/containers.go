@@ -39,7 +39,7 @@ type PortBinding struct {
 	Proto         string // "tcp" or "udp"
 }
 
-// A container is made from Podman's SpecGenerator (POST /libpod/containers/create). Only the fields bunk sets are here, with the
+// A container is made from Podman's SpecGenerator (POST /libpod/containers/create). Only the fields baryon sets are here, with the
 // names Podman gives them in JSON (pkg/specgen in Podman's source; docs/podman-api.md).
 type specGenerator struct {
 	Name           string            `json:"name"`
@@ -101,7 +101,7 @@ type cpuLimits struct {
 	Period uint64 `json:"period"`
 }
 
-// cpuPeriod is the CFS period bunk sets with a quota: 100 ms, the kernel's default. A limit of n CPUs is a quota of n periods.
+// cpuPeriod is the CFS period baryon sets with a quota: 100 ms, the kernel's default. A limit of n CPUs is a quota of n periods.
 const cpuPeriod = 100_000
 
 func limitsFor(memoryBytes, nanoCPUs int64) *resourceLimits {
@@ -154,7 +154,7 @@ func mountFor(bind string) (bm *ociMount, nv *namedVolume, err error) {
 // Create makes a container (it does not start it) and returns its id.
 func (c *Client) Create(ctx context.Context, o CreateOptions) (string, error) {
 	// The hostname needs a UTS namespace of its own, and the default is the host's containers.conf's to give (the official Podman image
-	// sets "host"): bunk asks for what it relies on.
+	// sets "host"): baryon asks for what it relies on.
 	b := specGenerator{Name: o.Name, Hostname: o.Hostname, Image: o.Image, Command: o.Cmd, Labels: o.Labels, WorkDir: o.WorkingDir, UtsNS: &namespace{NSMode: "private"}}
 	if b.Hostname == "" {
 		b.Hostname = o.Name
