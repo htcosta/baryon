@@ -322,7 +322,11 @@ func (n *Networks) Attach(network, instance, mac string) (Attachment, error) {
 	if err != nil {
 		return Attachment{}, err
 	}
-	att := Attachment{Network: network, Tap: TapName(network, instance)}
+	logical := TapName(network, instance)
+	att := Attachment{Network: network, Tap: logical}
+	if tn, ok := n.cfg.Host.(TapNamer); ok {
+		att.Tap = tn.ActualTap(logical)
+	}
 	if st.pool != nil {
 		lease, err := st.pool.Allocate(instance, mac)
 		if err != nil {
@@ -330,7 +334,7 @@ func (n *Networks) Attach(network, instance, mac string) (Attachment, error) {
 		}
 		att.Addr = lease.Addr
 	}
-	if err := n.cfg.Host.EnsureTap(att.Tap, st.cfg.Bridge); err != nil {
+	if err := n.cfg.Host.EnsureTap(logical, st.cfg.Bridge); err != nil {
 		return Attachment{}, fmt.Errorf("network %s: %w", network, err)
 	}
 	return att, nil

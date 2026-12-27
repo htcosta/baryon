@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The groups the top-level help shows, in order, and what is in each. A command that is in none (agent) is
+// The groups the top-level help shows, in order, and what is in each. A command that is in none (agent, netd) is
 // hidden: it is for guests and scripts, not for someone reading the help.
 var helpGroups = []struct {
 	id, title string
@@ -32,8 +32,10 @@ func (a *app) groupCommands(root *cobra.Command) {
 	root.SetHelpCommandGroupID("host")
 	root.SetCompletionCommandGroupID("host")
 	root.CompletionOptions.HiddenDefaultCmd = true
-	if c, _, err := root.Find([]string{"agent"}); err == nil {
-		c.Hidden = true
+	for _, name := range []string{"agent", "netd"} { // for guests and for systemd
+		if c, _, err := root.Find([]string{name}); err == nil {
+			c.Hidden = true
+		}
 	}
 
 	def := root.HelpFunc()

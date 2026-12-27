@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/htcosta/bunk/internal/client"
 	"github.com/htcosta/bunk/internal/config"
+	"github.com/htcosta/bunk/internal/netd"
 	"github.com/htcosta/bunk/internal/podman/podmantest"
 )
 
@@ -110,5 +112,30 @@ func TestAUsersClientFallsBackToTheSystemDaemonAndNamesItsOwnSocketOtherwise(t *
 	r = run(t, o, "--socket", filepath.Join(filepath.Dir(d.Socket()), "none.sock"), "status")
 	if r.err == nil || strings.Contains(r.out, sysSock) {
 		t.Errorf("--socket must be taken as given: %v\n%s", r.err, r.out)
+	}
+}
+
+// A user's networks are the helper's, with the domain and resolvers the user chose: their own configuration cannot change what a network is.
+func TestUserNetworksAreTheHelpersWithTheUsersDomain(t *testing.T) {
+	infos := []netd.NetworkInfo{
+		{Name: "default", Mode: "nat", Bridge: "bunk0", Subnet: "10.10.0.0/24", Isolated: true, Up: true},
+		{Name: "lan", Mode: "bridged", Bridge: "br0", Up: true},
+	}
+	own := map[string]config.Network{
+		"default": {Domain: "lab.test", DNS: []string{"9.9.9.9"}},
+		"lan":     {Domain: "ignored.test"}, // a bridged network has no DNS of ours
+		"gone":    {Domain: "x.test"},
+	}
+	var said []string
+	got := userNetworks(infos, own, func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+	d := got["default"]
+	if d.Mode != "nat" || d.Bridge != "bunk0" || d.Subnet != "10.10.0.0/24" || !d.Isolated || d.Domain != "lab.test" || d.DNS[0] != "9.9.9.9" {
+		t.Errorf("default: %+v", d)
+	}
+	if l := got["lan"]; l.Domain != "" || l.Mode != "bridged" {
+		t.Errorf("lan: %+v", l)
+	}
+	if _, ok := got["gone"]; ok || len(said) != 1 || !strings.Contains(said[0], "gone") {
+		t.Errorf("a network the helper does not offer: %v, said %v", got, said)
 	}
 }

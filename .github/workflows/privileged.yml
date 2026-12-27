@@ -1,17 +1,19 @@
-# The tests that need root: the host network layer (bridges, taps, nftables, the isolated-network rules) run for real, each in a
+# The tests that need root: the network helper (bunk netd) with callers that are other users, and the host network layer (bridges, taps, nftables, the isolated-network rules) run for real, each in a
 # network namespace of its own so that the runner is not touched. This is the check that the kernel accepts what bunk sends it.
 name: privileged
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
     paths:
       - 'internal/network/**'
+      - 'internal/netd/**'
       - 'internal/firewall/**'
       - '.github/workflows/privileged.yml'
   pull_request:
     paths:
       - 'internal/network/**'
+      - 'internal/netd/**'
       - 'internal/firewall/**'
       - '.github/workflows/privileged.yml'
   workflow_dispatch:
@@ -38,3 +40,9 @@ jobs:
           # built as the user (the toolchain is the user's), run as root
           mise exec -- go test -c -tags privileged -o /tmp/network.test ./internal/network
           sudo /tmp/network.test -test.count=1 -test.v -test.run TestSysHost
+      - name: The network helper, with callers that are other users
+        run: |
+          # The helper makes a user namespace for a caller's container: Ubuntu 24.04's AppArmor refuses that to a user without this
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mise exec -- go test -c -tags privileged -o /tmp/netd.test ./internal/netd
+          sudo /tmp/netd.test -test.count=1 -test.v

@@ -18,6 +18,7 @@ import (
 	"github.com/htcosta/bunk/internal/disk"
 	"github.com/htcosta/bunk/internal/firewall"
 	"github.com/htcosta/bunk/internal/instance"
+	"github.com/htcosta/bunk/internal/netd"
 	"github.com/htcosta/bunk/internal/network"
 	"github.com/htcosta/bunk/internal/qemu"
 	"github.com/htcosta/bunk/internal/vm"
@@ -25,6 +26,48 @@ import (
 
 // shutdownMargin is what the daemon allows itself beyond a guest's stop timeout to finish stopping everything.
 const shutdownMargin = 20 * time.Second
+
+// dialHelper connects to the network helper and makes netCfg use it: the networks are the helper's (with the domain and resolvers the
+// user's own configuration gives them), and so are the devices and the DHCP and DNS sockets. Without a helper there are no networks,
+// which is no error: it returns nil.
+func dialHelper(cfg *config.Config, netCfg *network.Config, logf func(string, ...any)) (*netd.Client, error) {
+	netCfg.Networks = map[string]config.Network{}
+	if _, err := os.Stat(cfg.Daemon.Helper); err != nil {
+		return nil, fmt.Errorf("the network helper is not there (%s)", cfg.Daemon.Helper)
+	}
+	c, err := netd.Dial(cfg.Daemon.Helper)
+	if err != nil {
+		return nil, err
+	}
+	infos, err := c.Networks()
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	netCfg.Networks = userNetworks(infos, cfg.Networks, logf)
+	host := c.Host()
+	netCfg.Host, netCfg.ListenDHCP, netCfg.ListenDNS = host, host.ListenDHCP, host.ListenDNS
+	return c, nil
+}
+
+// userNetworks are the networks of the helper that this user may use, each with the domain and resolvers the user's own configuration
+// gives it. A network the user's file names that the helper does not offer is said so and left out.
+func userNetworks(infos []netd.NetworkInfo, own map[string]config.Network, logf func(string, ...any)) map[string]config.Network {
+	out := map[string]config.Network{}
+	for _, i := range infos {
+		n := config.Network{Mode: i.Mode, Subnet: i.Subnet, Bridge: i.Bridge, Isolated: i.Isolated}
+		if o, ok := own[i.Name]; ok && i.Mode == config.ModeNAT {
+			n.Domain, n.DNS = o.Domain, o.DNS
+		}
+		out[i.Name] = n
+	}
+	for name := range own {
+		if _, ok := out[name]; !ok {
+			logf("network %s is in your configuration but the helper does not offer it to you: ignored", name)
+		}
+	}
+	return out
+}
 
 func (a *app) daemonCmd() *cobra.Command {
 	return &cobra.Command{
@@ -67,7 +110,17 @@ func (a *app) daemonCmd() *cobra.Command {
 			if err := os.MkdirAll(cfg.Storage.Path, dirMode); err != nil {
 				return err
 			}
-			nets := network.New(network.Config{Networks: cfg.Networks, Dir: cfg.Storage.Path, Logf: logger.Printf})
+			netCfg := network.Config{Networks: cfg.Networks, Dir: cfg.Storage.Path, Logf: logger.Printf}
+			if os.Geteuid() != 0 {
+				// A daemon of a user makes no bridge and no tap itself: the helper does, for the networks of its policy that this user may use.
+				helper, err := dialHelper(cfg, &netCfg, logger.Printf)
+				if err != nil {
+					logger.Printf("no bunk networks: %v (--network user still works)", err)
+				} else if helper != nil {
+					defer helper.Close()
+				}
+			}
+			nets := network.New(netCfg)
 			nets.Start()
 			defer func() { // after the guests are stopped: their taps go with them
 				if cfg.Daemon.KeepInstances {
