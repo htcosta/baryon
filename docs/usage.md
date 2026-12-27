@@ -50,8 +50,9 @@ VMs boot with UEFI (OVMF) when the host has it, else BIOS (`--firmware uefi|bios
 configuration names the files if baryon does not find them). MicroVMs use QEMU's `microvm` machine (`bn launch NAME --image debian-13 --microvm`): `bn image pull` takes the
 image's own kernel and initrd out of it (ext4 and XFS, so Debian and AlmaLinux images alike), and the microVM boots those
 with the right root partition. `--kernel`, `--initrd` and `--cmdline` override them. An image pulled by an older baryon gets
-its kernel with the next `bn image pull`. (Whether a distribution's kernel can boot on the `microvm` machine, which has no
-PCI and needs virtio-mmio drivers, is the image's business: Debian's does; AlmaLinux's has only been extracted, not booted.)
+its kernel with the next `bn image pull`. The `microvm` machine has no PCI, so the image's kernel needs the virtio-mmio
+driver: Debian's has it; AlmaLinux's is built without it, so `--microvm` with an AlmaLinux image is refused (run it as a
+VM).
 
 **Changing a running VM.** On a VM (the default q35 machine; not a microVM) `bn set`, `bn disk` and `bn nic`
 (or the same fields in a manifest, `bn apply`) take effect while it runs: more memory is hot-added

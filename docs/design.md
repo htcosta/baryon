@@ -417,7 +417,8 @@ Verified: unit tests with synthetic ext4 and GPT images, and, against the real D
 the same kernel and initrd as extracted by other means, and a microVM created without any kernel flag booting to its
 login prompt under QEMU; and the XFS reader against the real **AlmaLinux 9 cloud image** (a GPT with BIOS-boot, EFI,
 XFS `/boot` and XFS root): it found kernel 5.14.0-741.27.1.el9_9 and its initramfs, a kernel with the EFI stub header, and the
-root on partition 4. Not verified: booting that kernel as a microVM (AlmaLinux's may lack virtio-mmio), other
+root on partition 4. AlmaLinux builds that kernel without virtio-mmio, so it cannot boot as a microVM: the import reads
+`/boot/config-<version>` and `--microvm` is refused with that reason. Not verified: other
 distributions' images, images with an MBR partition table (a disk without a GPT is read as one file system), the XFS
 reader's B+tree and node-directory paths against real data (the AlmaLinux image's `/boot` is small, so it exercises
 short-form and block directories and extent lists; those paths have unit tests of the decoding only).

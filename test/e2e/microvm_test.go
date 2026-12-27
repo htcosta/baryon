@@ -34,11 +34,10 @@ func testMicroVM(t *testing.T) {
 	waitAgent(t, "micro-kernel")
 	contains(t, "--cmdline", guest(t, "micro-kernel", "cat /proc/cmdline"), "baryon.e2e=given")
 
-	bn(t, "launch", "micro-alma", "--microvm", "--image", "almalinux-9", "--agent")
-	waitAgent(t, "micro-alma")
-	contains(t, "almalinux", guest(t, "micro-alma", "uname -r"), "el9")
+	// AlmaLinux builds its kernel without virtio-mmio: a microVM of it is refused instead of left without a disk.
+	bnFail(t, "virtio-mmio", "launch", "micro-alma", "--microvm", "--image", "almalinux-9")
 
-	contains(t, "stop", bn(t, "stop", "micro", "micro-kernel", "micro-alma"), "micro-alma")
+	contains(t, "stop", bn(t, "stop", "micro", "micro-kernel"), "micro-kernel")
 	contains(t, "start", bn(t, "start", "micro"), "started")
 	bn(t, "exec", "--wait", "10m", "micro", "true")
 }
