@@ -218,6 +218,61 @@ func TestNotBeingRootIsSaidAndFirewallsAreNotGuessedAt(t *testing.T) {
 	}
 }
 
+// userRun is run for somebody's own daemon, whose helper gives them nets or fails with helperErr.
+func userRun(t *testing.T, h host, nets []string, helperErr error) map[string]Result {
+	t.Helper()
+	h.root = false
+	cfg, err := config.LoadFor("", &config.UserDirs{Config: "/home/ana/.config", Data: "/home/ana/.local/share", Runtime: "/run/user/1000"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Daemon.Helper = "/run/bunk/netd.sock"
+	d := h.deps()
+	d.User = "ana"
+	d.Helper = func(context.Context, string) ([]string, error) { return nets, helperErr }
+	return byName(Run(context.Background(), cfg, d))
+}
+
+func TestAUserWithAWorkingSetupHasNothingToFix(t *testing.T) {
+	h := healthy()
+	h.have["/var/lib/systemd/linger/ana"] = true
+	h.cmds["firewall-cmd --state"] = "running\n" // answers for any user, unlike ufw
+	got := userRun(t, h, []string{"default", "lab"}, nil)
+	for name, r := range got {
+		if name != "uefi firmware" && (r.Level == Warn || r.Level == Fail) {
+			t.Errorf("%s: %s %s", name, r.Level, r.Detail)
+		}
+	}
+	if r := got["network helper"]; r.Level != OK || !strings.Contains(r.Detail, "default, lab") {
+		t.Errorf("helper: %+v", r)
+	}
+	if r := got["lingering"]; r.Level != OK {
+		t.Errorf("lingering: %+v", r)
+	}
+}
+
+func TestAUserIsToldWhatTheirOwnSetupLacks(t *testing.T) {
+	h := healthy()
+	h.kvmDenied, h.podman, h.daemon = true, "", ""
+	got := userRun(t, h, nil, nil)
+	for name, want := range map[string]string{
+		"kvm": "usermod -aG kvm ana", "vsock": "usermod -aG kvm ana", "Podman": "systemctl --user enable --now podman.socket",
+		"network helper": "add ana to", "lingering": "enable-linger", "daemon": "systemctl --user start bunk.socket",
+	} {
+		if r := got[name]; !strings.Contains(r.Fix, want) {
+			t.Errorf("%s: %+v, want a fix with %q", name, r, want)
+		}
+	}
+	refused := errors.New("connection refused")
+	if r := userRun(t, h, nil, refused)["network helper"]; r.Level != Warn || !strings.Contains(r.Fix, "install.sh --user-mode") {
+		t.Errorf("no helper: %+v", r)
+	}
+	h.have["/run/bunk/netd.sock"] = true
+	if r := userRun(t, h, nil, refused)["network helper"]; r.Level != Warn || !strings.Contains(r.Fix, "journalctl -u bunk-netd") {
+		t.Errorf("broken helper: %+v", r)
+	}
+}
+
 func TestTPMAndSecureBootAreReportedAsTheyAre(t *testing.T) {
 	h := healthy()
 	got := run(t, h, nil)

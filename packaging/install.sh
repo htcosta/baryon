@@ -254,7 +254,8 @@ else
 		if [ -n "$add_user" ]; then users="$users, \"$add_user\""; fi
 		cat >"$policy.new" <<EOF
 # Which users may use which network of the network helper (bunk netd). Written by the bunk install script; yours to edit.
-# users: names, uids or @group. After a change: sudo systemctl try-restart bunk-netd
+# users: names, uids or @group (as /etc/passwd and /etc/group have them; somebody from LDAP or systemd-homed by uid).
+# After a change: sudo systemctl try-restart bunk-netd, and each user: systemctl --user try-restart bunk
 networks:
   default:
     mode: nat

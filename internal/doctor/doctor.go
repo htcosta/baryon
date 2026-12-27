@@ -46,6 +46,10 @@ type Deps struct {
 	Podman   func(ctx context.Context, socket string) (string, error) // the socket that answered
 	Daemon   func(ctx context.Context, socket string) (version string, err error)
 	HasVVFAT func(ctx context.Context, bin string, extra ...string) (bool, error)
+	// User is set when the daemon being checked is this user's own (docs/user-mode.md), to their name.
+	User string
+	// Helper asks the network helper which networks this user may use; only called when User is set.
+	Helper func(ctx context.Context, socket string) (networks []string, err error)
 }
 
 // SysDeps looks at the real host.
@@ -101,8 +105,11 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	var out []Result
 	add := func(name string, l Level, detail, fix string) { out = append(out, Result{name, l, detail, fix}) }
 	root := d.Euid() == 0
+	userMode := d.User != ""
 	if root {
 		add("privileges", OK, "running as root", "")
+	} else if userMode {
+		add("privileges", OK, "user mode: bunk runs as "+d.User+", and these checks see what your daemon sees", "")
 	} else {
 		add("privileges", Info, "not root: checks of firewalls, bridges and devices only say what this user can see", "run bunk doctor as root (sudo) for the picture the daemon has")
 	}
@@ -131,6 +138,8 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	switch {
 	case !d.Exists("/dev/kvm"):
 		add("kvm", Warn, "/dev/kvm is missing: guests run under software emulation, many times slower", "enable virtualization in the firmware setup; modprobe kvm_intel or kvm_amd; inside a VM, enable nested virtualization")
+	case d.OpenRW("/dev/kvm") != nil && userMode:
+		add("kvm", Warn, "/dev/kvm exists but you cannot open it: guests run under software emulation", "sudo usermod -aG kvm "+d.User+", then log out and in again")
 	case d.OpenRW("/dev/kvm") != nil:
 		add("kvm", Warn, "/dev/kvm exists but this user cannot open it (the daemon as root can)", "add the daemon's user to the kvm group, or run it as root")
 	default:
@@ -162,7 +171,9 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	} else {
 		add("tpm", Info, cfg.QEMU.Swtpm+" not found: VMs with tpm: true will not start (Windows 11 needs one)", "install swtpm (Debian, Ubuntu, AlmaLinux and Fedora call it swtpm)")
 	}
-	if d.Exists("/dev/vhost-vsock") {
+	if userMode && d.Exists("/dev/vhost-vsock") && d.OpenRW("/dev/vhost-vsock") != nil {
+		add("vsock", Warn, "you cannot open /dev/vhost-vsock: bunk exec will not reach VMs", "log in at the machine (install.sh --user-mode gives that seat the device), or sudo usermod -aG kvm "+d.User+" and log in again")
+	} else if d.Exists("/dev/vhost-vsock") {
 		add("vsock", OK, "/dev/vhost-vsock exists: bunk exec works in VMs", "")
 	} else {
 		add("vsock", Info, "no /dev/vhost-vsock: bunk exec will not reach VMs (containers are unaffected)", "modprobe vhost_vsock (and add it to /etc/modules-load.d/ to keep it)")
@@ -177,12 +188,16 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	f := &firewall.Firewall{Run: d.Run}
 	if active := f.Active(ctx); len(active) > 0 {
 		for _, a := range active {
-			if cfg.Firewall == "off" {
+			if userMode {
+				add("firewall "+a, Info, a+" is active: the network helper lets its bridges through, unless /etc/bunk/networks.yaml says firewall: off", "")
+			} else if cfg.Firewall == "off" {
 				add("firewall "+a, Warn, a+" is active and firewall is off in the configuration: bunk's bridges will be filtered (no DHCP, DNS or forwarding for guests)", fixFor(a))
 			} else {
 				add("firewall "+a, OK, a+" is active: the daemon trusts the bunk bridges in it while it runs (firewall: auto)", "")
 			}
 		}
+	} else if userMode {
+		add("firewall", Info, "the network helper looks after the firewall for its bridges", "")
 	} else if !root {
 		add("firewall", Info, "firewalls cannot be queried without root", "")
 	} else {
@@ -191,7 +206,11 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 
 	// Containers.
 	if sock, err := d.Podman(ctx, cfg.Podman.Socket); err != nil {
-		add("Podman", Info, "none answered: containers are unavailable ("+shorten(err.Error())+")", "install podman and systemctl enable --now podman.socket")
+		fix := "install podman and systemctl enable --now podman.socket"
+		if userMode {
+			fix = "install podman and systemctl --user enable --now podman.socket, then systemctl --user try-restart bunk"
+		}
+		add("Podman", Info, "none answered: containers are unavailable ("+shorten(err.Error())+")", fix)
 	} else {
 		add("Podman", OK, sock, "")
 	}
@@ -211,9 +230,21 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 	} else if !d.Exists(cfg.Storage.Path) {
 		add("storage", Info, cfg.Storage.Path+" does not exist yet (the daemon creates it)", "")
 	}
+	if userMode {
+		checkHelper(ctx, cfg, d, add)
+		if d.Exists("/var/lib/systemd/linger/" + d.User) {
+			add("lingering", OK, "on: your daemon and guests keep running when you log out", "")
+		} else {
+			add("lingering", Info, "off: logging out stops your daemon and its guests (locking the screen does not)", "loginctl enable-linger")
+		}
+	}
 	if d.Daemon != nil {
 		if v, err := d.Daemon(ctx, cfg.Daemon.Socket); err == nil {
 			add("daemon", OK, "running, version "+v, "")
+		} else if userMode && d.Exists(cfg.Daemon.Socket) {
+			add("daemon", Warn, "its socket exists but it does not answer ("+shorten(err.Error())+")", "journalctl --user -u bunk")
+		} else if userMode {
+			add("daemon", Info, "not running", "systemctl --user start bunk.socket (after install.sh --user-mode), or bunk daemon")
 		} else if d.Exists(cfg.Daemon.Socket) {
 			add("daemon", Warn, "its socket exists but cannot be used by this user ("+shorten(err.Error())+")", fmt.Sprintf("add yourself to the %q group and log in again, or use sudo", cfg.Daemon.Group))
 		} else {
@@ -221,6 +252,22 @@ func Run(ctx context.Context, cfg *config.Config, d Deps) []Result {
 		}
 	}
 	return out
+}
+
+// checkHelper asks the network helper, as this user, what it lets them use.
+func checkHelper(ctx context.Context, cfg *config.Config, d Deps, add func(string, Level, string, string)) {
+	const restart = "systemctl --user try-restart bunk (the daemon asks for its networks when it starts)"
+	nets, err := d.Helper(ctx, cfg.Daemon.Helper)
+	switch {
+	case err != nil && !d.Exists(cfg.Daemon.Helper):
+		add("network helper", Warn, "not there ("+cfg.Daemon.Helper+"): no bunk networks, no published container links", "sudo ./install.sh --user-mode, then "+restart)
+	case err != nil:
+		add("network helper", Warn, "does not answer ("+shorten(err.Error())+")", "journalctl -u bunk-netd (often a mistake in /etc/bunk/networks.yaml), then sudo systemctl reset-failed bunk-netd.service bunk-netd.socket; sudo systemctl restart bunk-netd.socket")
+	case len(nets) == 0:
+		add("network helper", Warn, "answers, but no network allows "+d.User, "add "+d.User+" to a network's users in /etc/bunk/networks.yaml, sudo systemctl try-restart bunk-netd, then "+restart)
+	default:
+		add("network helper", OK, "answers; you may use: "+strings.Join(nets, ", "), "")
+	}
 }
 
 func fixFor(backend string) string {
