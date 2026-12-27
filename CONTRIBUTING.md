@@ -23,6 +23,11 @@ Run `mise run check` before you push. Run it again under CPU load if you touched
 Integration tests need real QEMU, root or KVM and are built with tags (`integration`, `privileged`); their headers say which
 environment variables they need.
 
+The end-to-end tests (`test/e2e`, tag `e2e`) drive `bn` on a real quarkos host. `.github/workflows/quarkos.yml` runs them, and
+the integration and privileged tests, in the images of both quarkos channels; `test/quarkos/host.sh` needs sudo and KVM, and
+`test/quarkos/guest.sh` sets up what the tests expect inside the machine. A new command or option of `bn` needs a test there:
+the coverage test fails without one.
+
 ## Changes
 
 - Branch from `main`: `feat/...`, `fix/...`, `docs/...`, `chore/...`.

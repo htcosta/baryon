@@ -3,7 +3,7 @@
 version: "2"
 
 run:
-  build-tags: [integration, privileged]
+  build-tags: [integration, privileged, e2e]
 
 linters:
   default: standard

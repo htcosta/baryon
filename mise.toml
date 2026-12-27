@@ -46,7 +46,7 @@ if [ -n "$out" ]; then echo "not formatted:"; echo "$out"; exit 1; fi
 
 [tasks.vet]
 description = "Run go vet, also over the integration and privileged tests so they cannot rot unseen"
-run = "go vet ./... && go vet -tags integration,privileged ./..."
+run = "go vet ./... && go vet -tags integration,privileged,e2e ./..."
 
 [tasks.test-privileged]
 description = "Run the host networking tests (bridges, taps, nftables) in throwaway network namespaces; needs root and /dev/net/tun"
