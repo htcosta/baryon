@@ -191,8 +191,11 @@ avc_free() {
 	local denied
 	# permissive=1 is a permissive domain (quarkos's bootupd) saying what it would have refused: nothing was. The other is
 	# quarkos refusing user namespaces on purpose: its image loader, Glycin, tries bwrap for a window and goes on without.
+	# The last is Fedora's: systemd 262 mislabels its hostname hint, which hostnamed then may not remove, when something
+	# happens to set a hostname (fedora-selinux/selinux-policy#3561; drop it once that is fixed).
 	denied=$(journalctl -b -o cat --grep='avc: +denied' |
-		grep -v -e 'permissive=1' -e 'comm="bwrap" .*tclass=user_namespace' || true)
+		grep -v -e 'permissive=1' -e 'comm="bwrap" .*tclass=user_namespace' \
+			-e '{ unlink } .*comm="systemd-hostnam" name="default-hostname" .*:init_var_run_t:' || true)
 	[ -z "$denied" ] || { echo "$denied"; return 1; }
 }
 firewall_in_place() {
