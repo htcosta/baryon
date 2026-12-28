@@ -128,7 +128,7 @@ Still open, to be tried where it can be:
 The unit tests use `podmantest`, a fake that must now speak the libpod shapes above. That proves baryon's half only. The other half is a
 real Podman in CI, in 6.2:
 
-- `quay.io/podman/stable:v6.2.1`, run privileged under the runner's Docker, with the user `podman` of that image for the
+- `quay.io/podman/stable:v6.2.1-immutable`, run privileged under the runner's Docker, with the user `podman` of that image for the
   rootless case and `podman system service --time=0 unix:///...` on a socket the test reaches through a volume;
 - the tests carry the build tag `integration`, run `podman.Connect` against that socket, and make a real container, list it, update its
   limits, run a command in it, kill the command, read its events and logs, and remove it.

@@ -27,8 +27,8 @@ permissions:
   contents: read
 
 env:
-  # quay.io/podman/stable:v6.2.1, by digest (the tag is rebuilt for the base image's updates)
-  PODMAN_IMAGE: quay.io/podman/stable@sha256:63b1833c58a13432c8950e2a5802c1f85ffe176be808a88e5bdc2f82c784bc2b
+  # quay.io/podman/stable:v6.2.1-immutable, by digest: v6.2.1 is rebuilt, and quay.io then drops the old digest
+  PODMAN_IMAGE: quay.io/podman/stable@sha256:1e0371fee6f525d3cc961036a1b5bfe664a2932218aebc461f8264004f7a6896
 
 jobs:
   real-podman:
