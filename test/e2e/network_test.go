@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"net"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -85,6 +86,9 @@ while True:
 		})
 	})
 
+	// A small runner cannot boot the next guest in time with the earlier ones still running; cleanup deletes them all.
+	halt("netmicro", "netctr")
+
 	t.Run("isolated network", func(t *testing.T) {
 		bn(t, "launch", "walledvm", "--image", "debian-13", "--agent", "--network", "walled")
 		waitAgent(t, "walledvm")
@@ -96,6 +100,8 @@ while True:
 		guest(t, "walledvm", "! ping -c2 -W2 "+shared)
 		guest(t, "netvm", "! ping -c2 -W2 "+walled)
 	})
+
+	halt("netvm", "walledvm")
 
 	t.Run("bridged network", func(t *testing.T) {
 		cfg := write(t, filepath.Join(scratch(t), "network-config"), `version: 2
@@ -117,6 +123,8 @@ ethernets:
 		})
 	})
 
+	halt("lanvm")
+
 	t.Run("user network", func(t *testing.T) {
 		key := sshKey(t)
 		bn(t, "launch", "uservm", "--image", "debian-13", "--agent", "--network", "user", "--publish", "2222:22", "--ssh-key", key+".pub")
@@ -135,4 +143,11 @@ ethernets:
 		}
 		cleanup(t, "refused")
 	})
+}
+
+// halt stops guests a test is done with; one that never started is no error here.
+func halt(names ...string) {
+	for _, n := range names {
+		exec.Command("bn", "stop", "--force", n).Run()
+	}
 }
