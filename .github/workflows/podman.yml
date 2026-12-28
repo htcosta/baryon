@@ -54,14 +54,15 @@ jobs:
           # of the root helper checks that the container's init process is not root's.
           user="--user podman"
           [ "$MODE" = rootful ] && user="--user root"
-          # The image's containers.conf is made for running inside a container and turns cgroups off, where no limit can be set or
+          # The image's containers.conf is made for running inside a container. It turns cgroups off, where no limit can be set or
           # changed (crun: "cannot set limits without cgroups"). Rootful gets them back; a rootless user has no delegated cgroup in
           # a container, so there the live update of limits is left out of the test (BARYON_ITEST_NO_CGROUPS) and stays a thing to try
-          # on a real desktop (docs/host-testing.md).
-          cgroups=
+          # on a real desktop (docs/host-testing.md). The log driver is set because a vendor file of this image picks journald, and
+          # with no journal in the container every log reads empty.
+          conf="$RUNNER_TEMP/itest-containers.conf"
+          printf '[containers]\nlog_driver = "k8s-file"\n' > "$conf"
           if [ "$MODE" = rootful ]; then
-            printf '[containers]\ncgroups = "enabled"\n' > "$RUNNER_TEMP/itest-containers.conf"
-            cgroups="-e CONTAINERS_CONF_OVERRIDE=/etc/itest-containers.conf -v $RUNNER_TEMP/itest-containers.conf:/etc/itest-containers.conf:ro"
+            printf 'cgroups = "enabled"\n' >> "$conf"
           else
             echo "BARYON_ITEST_NO_CGROUPS=1" >> "$GITHUB_ENV"
             echo "BARYON_ITEST_ROOTLESS=1" >> "$GITHUB_ENV"
@@ -70,7 +71,8 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
           # shellcheck disable=SC2086
-          docker run -d --name podman --privileged $user $cgroups \
+          docker run -d --name podman --privileged $user \
+            -e CONTAINERS_CONF_OVERRIDE=/etc/itest-containers.conf -v "$conf:/etc/itest-containers.conf:ro" \
             -v "$RUNNER_TEMP/psock:/run/psock" -v "$RUNNER_TEMP/tmp:$RUNNER_TEMP/tmp" \
             "$PODMAN_IMAGE" podman system service --time=0 unix:///run/psock/podman.sock
           for _ in $(seq 60); do [ -S "$RUNNER_TEMP/psock/podman.sock" ] && break; sleep 1; done

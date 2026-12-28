@@ -412,7 +412,11 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           mkdir -p "$RUNNER_TEMP/psock"
           chmod 777 "$RUNNER_TEMP/psock"
+          # a vendor file of the image picks the journald log driver, and with no journal in the container every log reads empty
+          printf '[containers]\nlog_driver = "k8s-file"\n' > "$RUNNER_TEMP/itest-containers.conf"
           docker run -d --name podman --privileged --user podman \
+            -e CONTAINERS_CONF_OVERRIDE=/etc/itest-containers.conf \
+            -v "$RUNNER_TEMP/itest-containers.conf:/etc/itest-containers.conf:ro" \
             -v "$RUNNER_TEMP/psock:/run/psock" \
             "$PODMAN_IMAGE" podman system service --time=0 unix:///run/psock/podman.sock
           for _ in $(seq 60); do [ -S "$RUNNER_TEMP/psock/podman.sock" ] && break; sleep 1; done
