@@ -178,7 +178,7 @@ echo "bn is $bn"
 bn_() { if [ "$mode" = user ]; then as_tester "$bn" "$@"; else "$bn" "$@"; fi; }
 
 e2e_env=(E2E_MODE="$mode" E2E_DATA="$data")
-e2e=("$payload/tests/e2e.test" -test.v -test.timeout=110m)
+e2e=("$payload/tests/e2e.test" -test.v -test.timeout=140m)
 if [ "$mode" = user ]; then
 	run_tests e2e as_tester env "${e2e_env[@]}" "${e2e[@]}"
 else

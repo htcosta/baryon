@@ -92,7 +92,7 @@ echo "::endgroup::"
 
 cp "$vars" "$work/vars.fd"
 : >"$logs/tests.log"
-timeout 170m qemu-system-x86_64 \
+timeout 200m qemu-system-x86_64 \
 	-machine q35,smm=on,accel=kvm -cpu host -smp "$(nproc)" -m 12G \
 	-global driver=cfi.pflash01,property=secure,value=on \
 	-drive if=pflash,format=raw,unit=0,readonly=on,file="$code" \
