@@ -38,7 +38,7 @@ var (
 
 const (
 	busybox     = "quay.io/libpod/busybox:latest"
-	stopTimeout = 20 * time.Second // daemon.stop_timeout in the configuration guest.sh writes
+	stopTimeout = 60 * time.Second // daemon.stop_timeout in the configuration guest.sh writes
 )
 
 func envOr(name, def string) string {

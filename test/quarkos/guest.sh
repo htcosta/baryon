@@ -103,7 +103,7 @@ policy=$(image_policy)
 daemon_config() {
 	cat <<-EOF
 		daemon:
-		  stop_timeout: 20s
+		  stop_timeout: 60s
 		images:
 		  sources:
 		    - name: debian-13

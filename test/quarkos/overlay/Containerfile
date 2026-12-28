@@ -1,5 +1,6 @@
 # The quarkos image under test, with what the tests need added and nothing of its own changed: baryon's release tarball,
 # the test binaries, a CA of this run for the tests' HTTPS server, a serial console and the unit that runs guest.sh.
+# One thing is turned off: quarkos's scan at login takes a core for minutes, which the tests' guests need on a runner.
 # host.sh assembles the build context.
 ARG BASE
 FROM ${BASE}
@@ -9,5 +10,6 @@ COPY payload/ /usr/libexec/baryon-e2e/
 COPY baryon-e2e.service /usr/lib/systemd/system/baryon-e2e.service
 COPY payload/data/pki/ca.pem /etc/pki/ca-trust/source/anchors/baryon-e2e.pem
 RUN update-ca-trust && \
+    systemctl --global mask quarkos-motd.timer quarkos-motd.service && \
     mkdir -p /usr/lib/systemd/system/multi-user.target.wants && \
     ln -s ../baryon-e2e.service /usr/lib/systemd/system/multi-user.target.wants/baryon-e2e.service
