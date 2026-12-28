@@ -268,7 +268,10 @@ func info(t testing.TB, name string) vm.Info {
 // waitAgent waits for the guest agent, which cloud-init installs on the first boot, and for cloud-init to be done.
 func waitAgent(t testing.TB, name string) {
 	t.Helper()
-	bn(t, "exec", "--wait", "18m", name, "true") // a slow runner is still installing packages at 10m
+	// bn waits at most 10m at a time, and a slow runner can still be installing packages then
+	if bnRun(t, 20*time.Minute, "", "exec", "--wait", "10m", name, "true").code != 0 {
+		bn(t, "exec", "--wait", "8m", name, "true")
+	}
 	// 2 is "done, with recoverable errors".
 	if r := bnRun(t, 20*time.Minute, "", "exec", name, "sh", "-c", "command -v cloud-init >/dev/null || exit 0; cloud-init status --wait"); r.code != 0 && r.code != 2 {
 		t.Fatalf("cloud-init in %s: %s", name, r)
