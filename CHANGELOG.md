@@ -7,6 +7,8 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Fixed
 
+- A container that is started again right after a stop keeps its published ports: an exit event of the earlier run that
+  Podman delivered late closed them, and reported a crash.
 - A daemon that is stopped waits for the VMs it took over from an earlier one to be gone: it could exit while one
   was still on its way out.
 - **Breaking:** the default network is `10.87.0.0/24` (it was `10.88.0.0/24`, inside the network rootful Podman uses by

@@ -77,6 +77,7 @@ type Manager struct {
 	following context.CancelFunc   // ends the follower of client's events; it goes with the client
 	opLocks   map[string]*nameLock // one operation at a time on an instance: see lockName
 	stopping  map[string]time.Time // names whose stop baryon asked for, to tell a stop from a crash
+	started   map[string]time.Time // when baryon last started each, to tell an earlier run's exit event
 	subs      map[chan vm.Event]struct{}
 	fwds      map[string]*portfwd.Forwarder // published ports of containers on a baryon network
 }
@@ -94,7 +95,7 @@ func New(cfg Config) *Manager {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{cfg: cfg, store: &instance.Store{Root: cfg.StorageRoot}, base: ctx, cancel: cancel,
-		stopping: map[string]time.Time{}, subs: map[chan vm.Event]struct{}{}, fwds: map[string]*portfwd.Forwarder{},
+		stopping: map[string]time.Time{}, started: map[string]time.Time{}, subs: map[chan vm.Event]struct{}{}, fwds: map[string]*portfwd.Forwarder{},
 		opLocks: map[string]*nameLock{}}
 }
 
@@ -470,6 +471,7 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 	}
 	m.mu.Lock()
 	delete(m.stopping, name)
+	m.started[name] = time.Now()
 	m.mu.Unlock()
 	if err := c.Start(ctx, id); err != nil {
 		return fmt.Errorf("start %s: %w", name, err)
@@ -918,11 +920,19 @@ func (m *Manager) translate(ev podman.Event) {
 	case "start":
 		m.publish(vm.Event{Instance: name, Type: "started"})
 	case "died": // Podman's name for the exit of a container
-		m.closePorts(name)
 		m.mu.Lock()
+		// Podman can deliver this after the next run has started, whose ports must stay open.
+		if !ev.At.IsZero() && ev.At.Before(m.started[name]) {
+			m.mu.Unlock()
+			m.cfg.Logf("%s: ignoring the late exit event of an earlier run", name)
+			return
+		}
+		f := m.fwds[name]
+		delete(m.fwds, name)
 		_, asked := m.stopping[name]
 		delete(m.stopping, name)
 		m.mu.Unlock()
+		f.Close()
 		code := ev.Attributes["containerExitCode"]
 		switch {
 		case asked:

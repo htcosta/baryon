@@ -300,3 +300,45 @@ func TestLimitsOfARunningContainerChangeLive(t *testing.T) {
 		t.Errorf("lifting the cpu limit: %+v, %v", res, err)
 	}
 }
+
+// Podman can deliver the exit of a run after the next one has started: it must not close the new run's ports.
+func TestALateExitEventLeavesTheNewRunAlone(t *testing.T) {
+	m, e, _ := setupNet(t)
+	ch, cancel := m.Subscribe()
+	defer cancel()
+	port := freePort(t)
+	m.Create(ctx(t), netSpec("c1", fmt.Sprintf("%d:80", port)))
+	m.Create(ctx(t), netSpec("c2"))
+	for _, name := range []string{"c1", "c2"} {
+		if err := m.Start(ctx(t), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release := e.HoldExits()
+	if _, err := m.Stop(ctx(t), "c1", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx(t), "c1"); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	e.Crash("baryon-c2", 3) // events arrive in order: once this one is here, the late one has been handled
+	deadline := time.After(10 * time.Second)
+	for done := false; !done; {
+		select {
+		case ev := <-ch:
+			if ev.Instance == "c1" && ev.Type != "started" {
+				t.Errorf("the exit of the earlier run was reported as %s/%s", ev.Type, ev.Detail)
+			}
+			done = ev.Instance == "c2" && ev.Type == "crashed"
+		case <-deadline:
+			t.Fatal("no event for the crash")
+		}
+	}
+	m.mu.Lock()
+	_, open := m.fwds["c1"]
+	m.mu.Unlock()
+	if !open {
+		t.Error("the late exit event closed the ports of the running container")
+	}
+}

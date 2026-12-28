@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 )
 
 // Demux copies a multiplexed stream, as Podman sends the output of a container without a
@@ -80,6 +81,7 @@ type Event struct {
 	Action     string            // start, stop, died, remove, ...
 	ID         string            // container id
 	Attributes map[string]string // labels, the container name and image
+	At         time.Time         // when it happened, which can be long before it arrives here; zero if Podman did not say
 }
 
 // Events streams container events for containers that carry a label, until ctx ends or the
@@ -102,11 +104,15 @@ func (c *Client) Events(ctx context.Context, label string) (<-chan Event, error)
 					ID         string            `json:"ID"`
 					Attributes map[string]string `json:"Attributes"`
 				} `json:"Actor"`
+				TimeNano int64 `json:"timeNano"`
 			}
 			if err := dec.Decode(&e); err != nil {
 				return
 			}
 			ev := Event{Action: e.Action, ID: e.Actor.ID, Attributes: e.Actor.Attributes}
+			if e.TimeNano != 0 {
+				ev.At = time.Unix(0, e.TimeNano)
+			}
 			select {
 			case out <- ev:
 			case <-ctx.Done():
