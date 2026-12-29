@@ -67,9 +67,9 @@ func TestRealQEMUIsTakenOverByTheNextDaemon(t *testing.T) {
 		t.Fatalf("Stop = %v, %v: an adopted Debian guest must honour ACPI powerdown", killed, err)
 	}
 	waitEvent(t, events, "stopped")
-	if err := syscall.Kill(before.PID, 0); err == nil {
-		t.Error("QEMU is still running after the stop")
-	}
+	// The first manager, in this same process, is still QEMU's parent: the pid of the exited process
+	// stays until it has reaped it, which can be a moment after the second one reports the stop.
+	waitFor(t, "QEMU's pid to be gone", func() bool { return syscall.Kill(before.PID, 0) != nil })
 }
 
 // TestRealBootIsInTheLogAfterTheGuestStops: what a real kernel printed is readable with Logs once it has stopped.
