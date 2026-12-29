@@ -145,7 +145,7 @@ func (m *Manager) SnapshotCreate(ctx context.Context, name, snap, comment string
 		for i, f := range files {
 			if err := m.cfg.QEMUImg.SnapshotCreate(ctx, f, snap); err != nil {
 				for _, d := range done { // all of the disks or none
-					m.cfg.QEMUImg.SnapshotDelete(ctx, d, snap)
+					_ = m.cfg.QEMUImg.SnapshotDelete(ctx, d, snap)
 				}
 				return nil, fmt.Errorf("snapshot of the disk %q: %w", names[i], err)
 			}
@@ -327,7 +327,7 @@ func runJob(ctx context.Context, mon qmpClient, cmd string, args map[string]any)
 			if j.ID != id || j.Status != "concluded" {
 				continue
 			}
-			mon.Execute(ctx, "job-dismiss", map[string]any{"id": id}, nil)
+			_ = mon.Execute(ctx, "job-dismiss", map[string]any{"id": id}, nil)
 			if j.Error != "" {
 				return errors.New(j.Error)
 			}

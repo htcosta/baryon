@@ -116,7 +116,7 @@ func (e *rateLimitError) Error() string {
 // request goes at once.
 func (c *client) space(ctx context.Context) error {
 	if c.spacing > 0 && !c.last.IsZero() {
-		wait := c.spacing + rand.N(c.spacing/4+1) - c.clock().Sub(c.last)
+		wait := c.spacing + rand.N(c.spacing/4+1) - c.clock().Sub(c.last) //nolint:gosec // jitter between requests, not a secret
 		if wait > 0 {
 			if err := c.pause(ctx, wait); err != nil {
 				return err

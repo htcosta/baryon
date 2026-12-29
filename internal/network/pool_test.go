@@ -18,11 +18,11 @@ func mustPool(t *testing.T, cidr, path string) *Pool {
 }
 
 func TestAllocateHandsOutLowestFreeHostAddress(t *testing.T) {
-	p := mustPool(t, "10.88.0.0/24", "")
-	if p.Gateway().String() != "10.88.0.1" {
+	p := mustPool(t, "10.87.0.0/24", "")
+	if p.Gateway().String() != "10.87.0.1" {
 		t.Fatalf("gateway = %s", p.Gateway())
 	}
-	for i, want := range []string{"10.88.0.2", "10.88.0.3", "10.88.0.4"} {
+	for i, want := range []string{"10.87.0.2", "10.87.0.3", "10.87.0.4"} {
 		l, err := p.Allocate(string(rune('a'+i)), "52:54:00:00:00:0"+string(rune('1'+i)))
 		if err != nil {
 			t.Fatal(err)
@@ -36,13 +36,13 @@ func TestAllocateHandsOutLowestFreeHostAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	l, err := p.Allocate("d", "52:54:00:00:00:09")
-	if err != nil || l.Addr.String() != "10.88.0.3" {
-		t.Fatalf("got %v, %v; want 10.88.0.3", l, err)
+	if err != nil || l.Addr.String() != "10.87.0.3" {
+		t.Fatalf("got %v, %v; want 10.87.0.3", l, err)
 	}
 }
 
 func TestAllocateIsIdempotentAndFollowsMACChanges(t *testing.T) {
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	first, _ := p.Allocate("web", "52:54:00:00:00:01")
 	again, err := p.Allocate("web", "52:54:00:00:00:01")
 	if err != nil || again != first {
@@ -58,7 +58,7 @@ func TestAllocateIsIdempotentAndFollowsMACChanges(t *testing.T) {
 }
 
 func TestAllocateRefusesADuplicateMAC(t *testing.T) {
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	p.Allocate("a", "52:54:00:00:00:01")
 	if _, err := p.Allocate("b", "52:54:00:00:00:01"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v, want ErrConflict", err)
@@ -91,7 +91,7 @@ func TestPoolExhaustionNeverUsesNetworkGatewayOrBroadcast(t *testing.T) {
 
 func TestBroadcast(t *testing.T) {
 	for cidr, want := range map[string]string{
-		"10.88.0.0/24": "10.88.0.255", "10.0.0.0/16": "10.0.255.255", "192.168.1.8/29": "192.168.1.15", "10.0.0.0/8": "10.255.255.255",
+		"10.87.0.0/24": "10.87.0.255", "10.0.0.0/16": "10.0.255.255", "192.168.1.8/29": "192.168.1.15", "10.0.0.0/8": "10.255.255.255",
 	} {
 		if got := broadcast(netip.MustParsePrefix(cidr)); got.String() != want {
 			t.Errorf("broadcast(%s) = %s, want %s", cidr, got, want)
@@ -102,24 +102,24 @@ func TestBroadcast(t *testing.T) {
 func TestPoolPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "net", "leases.yaml")
 	os.MkdirAll(filepath.Dir(path), 0o750)
-	p := mustPool(t, "10.88.0.0/24", path)
+	p := mustPool(t, "10.87.0.0/24", path)
 	p.Allocate("web", "52:54:00:00:00:01")
 	p.Allocate("db", "52:54:00:00:00:02")
 	p.Release("web")
 
-	q := mustPool(t, "10.88.0.0/24", path)
+	q := mustPool(t, "10.87.0.0/24", path)
 	got := q.Leases()
-	if len(got) != 1 || got[0].Name != "db" || got[0].Addr.String() != "10.88.0.3" {
+	if len(got) != 1 || got[0].Name != "db" || got[0].Addr.String() != "10.87.0.3" {
 		t.Fatalf("reloaded leases = %+v", got)
 	}
-	if l, _ := q.Allocate("new", "52:54:00:00:00:03"); l.Addr.String() != "10.88.0.2" {
+	if l, _ := q.Allocate("new", "52:54:00:00:00:03"); l.Addr.String() != "10.87.0.2" {
 		t.Errorf("freed address was not reused after a reload: %s", l.Addr)
 	}
 }
 
 func TestFailedSaveRollsBack(t *testing.T) {
 	dir := t.TempDir()
-	p := mustPool(t, "10.88.0.0/24", filepath.Join(dir, "gone", "leases.yaml")) // directory does not exist
+	p := mustPool(t, "10.87.0.0/24", filepath.Join(dir, "gone", "leases.yaml")) // directory does not exist
 	if _, err := p.Allocate("web", "52:54:00:00:00:01"); err == nil {
 		t.Fatal("allocate succeeded although the lease could not be saved")
 	}

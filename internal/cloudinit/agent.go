@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/htcosta/baryon/internal/fsutil"
 )
@@ -50,6 +51,31 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now baryon-agent.service
 `
+
+// searchDomainScript has systemd-networkd use the search domain its DHCP server gives. It does not by default, and then
+// a guest cannot find the other instances of its network by their names. Guests with NetworkManager already use it.
+const searchDomainScript = `#!/bin/sh
+if systemctl is-active --quiet systemd-networkd; then
+    for f in /run/systemd/network/*.network /etc/systemd/network/*.network; do
+        [ -e "$f" ] || continue
+        mkdir -p "/etc/systemd/network/${f##*/}.d"
+        printf '[DHCPv4]\nUseDomains=yes\n' > "/etc/systemd/network/${f##*/}.d/50-baryon.conf"
+    done
+    networkctl reload || true
+fi
+`
+
+// UseSearchDomain adds searchDomainScript to the vendor-data of the seed in dir, ahead of what InstallAgent wrote there.
+// Both of them and RemoveAgent are called afresh at every start.
+func UseSearchDomain(dir string) error {
+	path := filepath.Join(dir, VendorData)
+	rest, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	script := searchDomainScript + strings.TrimPrefix(string(rest), "#!/bin/sh\n")
+	return fsutil.WriteFileAtomic(path, []byte(script), 0o600)
+}
 
 // InstallAgent adds the agent to the seed in dir: the install script as vendor-data and a link
 // to binary, which QEMU's vvfat follows when it presents the directory as a volume. binary must

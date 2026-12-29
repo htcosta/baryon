@@ -1,7 +1,8 @@
-# A release: pushing a tag vX.Y.Z builds the tarballs (amd64 and arm64) and SHA256SUMS with packaging/package.sh, attaches a signed
-# provenance attestation to each file (who built it, from which commit, in which workflow), publishes them as a GitHub release and
-# downloads them again to check what was published is what was built. The tag has to be on main and, in the repository's rules,
-# only maintainers may create `v*` tags.
+# A release: pushing a tag vX.Y.Z builds the tarballs (amd64 and arm64) with packaging/package.sh and an SBOM for each with
+# packaging/sbom.sh, signs SHA256SUMS over all of them (keyless: the signer is this workflow at this tag), attaches signed
+# provenance and SBOM attestations, publishes everything as a GitHub release and downloads it again to check what was
+# published is what was built. The signature and the attestations are verified before anything is published. The tag has
+# to be on main and, in the repository's rules, only maintainers may create `v*` tags.
 name: release
 
 on:
@@ -33,16 +34,54 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
       - uses: ./.github/actions/setup
-      - name: Build the tarballs
+      - name: Build the tarballs and their SBOMs
         run: |
-          version=${REF_NAME#v}
-          packaging/package.sh "$version"
+          echo "VERSION=${REF_NAME#v}" >> "$GITHUB_ENV"
+          VERSION="${REF_NAME#v}" mise run package
+          mise run sbom
           (cd dist && sha256sum -c SHA256SUMS)
         env:
           REF_NAME: ${{ github.ref_name }}
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+      - name: Sign the checksums
+        run: |
+          cd dist
+          mise exec -- cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          mise exec -- cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+      - id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
-          subject-path: dist/*
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.cdx.json
+            dist/SHA256SUMS
+      - id: sbom-amd64
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: dist/baryon-${{ env.VERSION }}-linux-amd64.tar.gz
+          sbom-path: dist/baryon-${{ env.VERSION }}-linux-amd64.cdx.json
+      - id: sbom-arm64
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: dist/baryon-${{ env.VERSION }}-linux-arm64.tar.gz
+          sbom-path: dist/baryon-${{ env.VERSION }}-linux-arm64.cdx.json
+      - name: Keep the attestations with the files, and verify them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
+          SBOM_AMD64: ${{ steps.sbom-amd64.outputs.bundle-path }}
+          SBOM_ARM64: ${{ steps.sbom-arm64.outputs.bundle-path }}
+        run: |
+          cp "$PROVENANCE" "dist/baryon-$VERSION.provenance.sigstore.json"
+          cp "$SBOM_AMD64" "dist/baryon-$VERSION-linux-amd64.sbom.sigstore.json"
+          cp "$SBOM_ARM64" "dist/baryon-$VERSION-linux-arm64.sbom.sigstore.json"
+          for arch in amd64 arm64; do
+            f=dist/baryon-$VERSION-linux-$arch.tar.gz
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --bundle "dist/baryon-$VERSION.provenance.sigstore.json"
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --bundle "dist/baryon-$VERSION-linux-$arch.sbom.sigstore.json" \
+              --predicate-type https://cyclonedx.org/bom
+          done
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,7 +89,7 @@ jobs:
         run: |
           flags=
           case "$REF_NAME" in *-*) flags=--prerelease ;; esac
-          gh release create "$REF_NAME" dist/* --verify-tag --title "baryon ${REF_NAME#v}" $flags --notes "Static binary, install script and systemd unit per architecture. Unpack, then: sudo ./install.sh --add-user \$USER. Check the download against SHA256SUMS, or with: gh attestation verify FILE --repo ${GITHUB_REPOSITORY}. What changed: CHANGELOG.md."
+          gh release create "$REF_NAME" dist/* --verify-tag --title "baryon ${REF_NAME#v}" $flags --notes "Static binary, install script and systemd unit per architecture. Unpack, then: sudo ./install.sh --add-user \$USER. How to verify the signature, provenance and SBOM: docs/install.md. What changed: CHANGELOG.md."
       - name: What was published is what was built
         env:
           GH_TOKEN: ${{ github.token }}

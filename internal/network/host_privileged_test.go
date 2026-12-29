@@ -42,7 +42,7 @@ func inNewNetns(t *testing.T) {
 func TestSysHostBridgeAndTap(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
-	gw := netip.MustParsePrefix("10.88.0.1/24")
+	gw := netip.MustParsePrefix("10.87.0.1/24")
 
 	created, err := h.EnsureBridge("baryon0", gw)
 	if err != nil || !created {
@@ -56,7 +56,7 @@ func TestSysHostBridgeAndTap(t *testing.T) {
 		t.Fatal(err)
 	}
 	addrs, _ := netlink.AddrList(link, netlink.FAMILY_V4)
-	if len(addrs) != 1 || addrs[0].IPNet.String() != "10.88.0.1/24" {
+	if len(addrs) != 1 || addrs[0].IPNet.String() != "10.87.0.1/24" {
 		t.Errorf("addresses = %v", addrs)
 	}
 	if link.Attrs().Flags&1 == 0 { // net.FlagUp
@@ -99,7 +99,7 @@ func TestSysHostBridgeAndTap(t *testing.T) {
 func TestSysHostNAT(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
-	rules := []NATRule{{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "baryon0"}, {Subnet: netip.MustParsePrefix("10.89.0.0/24"), Bridge: "baryon1"}}
+	rules := []NATRule{{Subnet: netip.MustParsePrefix("10.87.0.0/24"), Bridge: "baryon0"}, {Subnet: netip.MustParsePrefix("10.89.0.0/24"), Bridge: "baryon1"}}
 
 	for i := 0; i < 2; i++ { // applying the same rules twice must not duplicate them
 		if err := h.SetNAT(rules); err != nil {
@@ -156,7 +156,7 @@ func TestSysHostIsolation(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
 	rules := []NATRule{
-		{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "baryon0", Isolated: true},
+		{Subnet: netip.MustParsePrefix("10.87.0.0/24"), Bridge: "baryon0", Isolated: true},
 		{Subnet: netip.MustParsePrefix("10.89.0.0/24"), Bridge: "baryon1"},
 	}
 	for i := 0; i < 2; i++ { // again: the rules are replaced, not added to
@@ -187,7 +187,7 @@ func TestSysHostIsolation(t *testing.T) {
 	if len(want) != 0 {
 		t.Errorf("chains missing: %v", want)
 	}
-	if err := h.SetNAT([]NATRule{{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "baryon0"}}); err != nil {
+	if err := h.SetNAT([]NATRule{{Subnet: netip.MustParsePrefix("10.87.0.0/24"), Bridge: "baryon0"}}); err != nil {
 		t.Fatal(err) // isolation switched off again: no rule is left that drops
 	}
 	for _, ch := range chains {
@@ -203,7 +203,7 @@ func TestSysHostIsolation(t *testing.T) {
 func TestSysHostSetTapOwner(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
-	if _, err := h.EnsureBridge("baryon0", netip.MustParsePrefix("10.88.0.1/24")); err != nil {
+	if _, err := h.EnsureBridge("baryon0", netip.MustParsePrefix("10.87.0.1/24")); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.EnsureTap("tapown", "baryon0"); err != nil {
@@ -232,7 +232,7 @@ func TestSysHostSetTapOwner(t *testing.T) {
 func TestSysHostContainerLink(t *testing.T) {
 	inNewNetns(t)
 	h := SysHost{}
-	gw := netip.MustParsePrefix("10.88.0.1/24")
+	gw := netip.MustParsePrefix("10.87.0.1/24")
 	if _, err := h.EnsureBridge("baryon0", gw); err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestSysHostContainerLink(t *testing.T) {
 
 	link := ContainerLink{
 		HostIf: TapName("default", "c1"), Bridge: "baryon0", PID: cmd.Process.Pid, IfName: "eth0",
-		MAC: "52:54:00:aa:bb:cc", Addr: netip.MustParsePrefix("10.88.0.2/24"), Gateway: gw.Addr(),
+		MAC: "52:54:00:aa:bb:cc", Addr: netip.MustParsePrefix("10.87.0.2/24"), Gateway: gw.Addr(),
 	}
 	if err := h.EnsureContainerLink(link); err != nil {
 		t.Fatalf("EnsureContainerLink: %v", err)
@@ -278,13 +278,13 @@ func TestSysHostContainerLink(t *testing.T) {
 		t.Errorf("eth0: mac %s, flags %v", eth0.Attrs().HardwareAddr, eth0.Attrs().Flags)
 	}
 	addrs, _ := inside.AddrList(eth0, netlink.FAMILY_V4)
-	if len(addrs) != 1 || addrs[0].IPNet.String() != "10.88.0.2/24" {
+	if len(addrs) != 1 || addrs[0].IPNet.String() != "10.87.0.2/24" {
 		t.Errorf("eth0 addresses = %v", addrs)
 	}
 	routes, _ := inside.RouteList(eth0, netlink.FAMILY_V4)
 	hasDefault := false
 	for _, r := range routes {
-		if (r.Dst == nil || r.Dst.String() == "0.0.0.0/0") && r.Gw.String() == "10.88.0.1" {
+		if (r.Dst == nil || r.Dst.String() == "0.0.0.0/0") && r.Gw.String() == "10.87.0.1" {
 			hasDefault = true
 		}
 	}

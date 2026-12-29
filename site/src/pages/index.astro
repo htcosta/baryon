@@ -117,6 +117,7 @@ const code = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>');
       <section class="section status" aria-labelledby="status-h">
         <h2 id="status-h">Early development, not ready for use</h2>
         <p>
+          <a href="https://github.com/htcosta/quarkos">quarkos</a> is the only supported host.
           VMs and microVMs on one host work and are tested against real QEMU. The parts that need root, KVM or Podman
           have had little real-host testing so far. On a workstation the daemon runs as you, and root runs only a small network helper.
           On a shared server the daemon can run as root instead: members of the <code>baryon</code> group are then as powerful as

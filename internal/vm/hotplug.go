@@ -318,7 +318,7 @@ func hotAddMemory(ctx context.Context, mon qmpClient, want int64, dryRun bool) (
 		return false, err
 	}
 	if err := mon.Execute(cctx, "device_add", map[string]any{"driver": "pc-dimm", "id": fmt.Sprintf("baryon-dimm-%d", n), "memdev": fmt.Sprintf("baryon-mem-%d", n)}, nil); err != nil {
-		mon.Execute(cctx, "object-del", map[string]any{"id": fmt.Sprintf("baryon-mem-%d", n)}, nil)
+		_ = mon.Execute(cctx, "object-del", map[string]any{"id": fmt.Sprintf("baryon-mem-%d", n)}, nil)
 		if isNoRoom(err) {
 			return false, nil
 		}

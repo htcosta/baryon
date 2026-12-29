@@ -2,7 +2,7 @@
 Description=baryon network helper: bridges, NAT and taps for the daemons of users
 Documentation=https://github.com/htcosta/baryon/blob/main/docs/user-mode.md
 Requires=baryon-netd.socket
-After=baryon-netd.socket firewalld.service ufw.service
+After=baryon-netd.socket nftables.service
 
 [Service]
 ExecStart=@BINDIR@/bn netd
@@ -10,12 +10,12 @@ Restart=on-failure
 RestartSec=2
 
 # Links, taps and nftables (NET_ADMIN), DHCP and DNS ports (NET_BIND_SERVICE), entering a container's network namespace
-# (SYS_ADMIN, and SYS_PTRACE to open it, it being another user's). NET_RAW is for a ufw that uses the legacy iptables.
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_NET_RAW
+# (SYS_ADMIN, and SYS_PTRACE to open it, it being another user's).
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_SYS_ADMIN CAP_SYS_PTRACE
 NoNewPrivileges=yes
-# Not ProtectKernelTunables: the helper turns on net.ipv4.ip_forward. /run and /etc/ufw are what ufw writes.
+# Not ProtectKernelTunables: the helper turns on net.ipv4.ip_forward. user.d is where its firewall rules are.
 ProtectSystem=strict
-ReadWritePaths=/run -/etc/ufw
+ReadWritePaths=-/etc/nftables/user.d
 ProtectHome=yes
 PrivateTmp=yes
 ProtectControlGroups=yes

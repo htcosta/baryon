@@ -5,11 +5,40 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ## [Unreleased]
 
+### Fixed
+
+- A container that is started again right after a stop keeps its published ports: an exit event of the earlier run that
+  Podman delivered late closed them, and reported a crash.
+- A daemon that is stopped waits for the VMs it took over from an earlier one to be gone: it could exit while one
+  was still on its way out.
+- **Breaking:** the default network is `10.87.0.0/24` (it was `10.88.0.0/24`, inside the network rootful Podman uses by
+  default, which cut published ports of containers on Podman's network off). An existing configuration keeps its subnet.
+- Containers on a `bn` network can read their `resolv.conf` under SELinux, so they resolve names on quarkos.
+- `--microvm` with an image whose kernel has no virtio-mmio driver (AlmaLinux) is refused with that reason, instead of
+  making a microVM that never finds its disk.
+- Guests that use systemd-networkd (Debian) now find the other instances of their network by name: the seed has them
+  use the search domain DHCP gives.
+- `bn status` of a user's own daemon sums up the same checks as `bn doctor`: it no longer reports the firewall (which is the
+  network helper's) as something to look at.
+- Installing on an SELinux host into `/var/lib/baryon/bin` (quarkos, where `/usr/local/bin` cannot be written to) no longer
+  leaves a denial in the journal: `install.sh` labels the binary before it asks systemd to run it, and `--uninstall` removes
+  the labelling rule again.
+
+### Added
+
+- `docs/install.md` says how to allow container images on quarkos, which refuses every image it has no rule for.
+
+- End-to-end tests of every command and option of `bn` in a quarkos machine, run for both channels of quarkos (stable and
+  testing) with baryon installed in user mode and in root mode, together with the integration and privileged tests
+  (`test/quarkos`, `.github/workflows/quarkos.yml`). Each image's signature is checked first, and a skipped test is a failure.
+
 ### Security
 
 - A disk attached by path is raw unless the spec says `format: qcow2`, and a qcow2 image with a backing file or an external data
   file is refused. A pulled image is rejected when it names one. Before, the contents of a disk the guest can write decided how the
   root daemon opened it. **Breaking:** an attached qcow2 disk needs `format: qcow2` (`bn disk add --format qcow2`).
+- The guests of a nat network reach DHCP, DNS and ping on the host and nothing else of it, unless a firewall rule of yours lets
+  them. Before, the whole bridge was trusted, so every guest reached every service of the host, ssh among them.
 - A second `bn daemon` started on the same host is refused before it touches anything (a lock file in the runtime directory).
   Before, it removed the first daemon's bridge and NAT rules, which cut the network of every running guest, and then failed.
 - The API socket is created with mode 0660 at once (the umask no longer matters), and the group is given with `lchown`, which
@@ -17,6 +46,11 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Changed
 
+- **Breaking:** [quarkos](https://github.com/htcosta/quarkos) is the only supported host. The support for firewalld and ufw is
+  removed: with `firewall: auto` baryon keeps one file of its own in quarkos's nftables firewall,
+  `/etc/nftables/user.d/baryon.nft`, which stays across a reload of the firewall and which `install.sh --uninstall` removes.
+  Elsewhere, let DHCP and DNS in from baryon's bridges yourself. A published port is reachable from other machines only with a
+  rule that accepts it. The network helper no longer has `CAP_NET_RAW`.
 - The project is now **baryon** (it was bunk), and its command is **`bn`**. Directories, systemd units, the group, environment
   variables, labels and the bridge are named `baryon`. Nothing under the old names is read or moved (`/etc/bunk`, `/var/lib/bunk`,
   `~/.local/share/bunk`): remove an installation of bunk before installing baryon.
@@ -24,6 +58,12 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 
 ### Added
 
+- Linters in `mise run lint`, part of the required `check`: golangci-lint with gosec, shellcheck, actionlint, zizmor and
+  typos, pinned with their checksums in `mise.lock`. `mise run security` now also scans the history for secrets (betterleaks)
+  and the lockfiles for advisories (osv-scanner).
+- A release carries a CycloneDX SBOM for each tarball, a keyless Sigstore signature over `SHA256SUMS` and the provenance and
+  SBOM attestations as files; the release job verifies them before it publishes. `mise run sbom` makes the SBOMs, and every
+  pull request builds the tarballs and SBOMs.
 - **baryon as yourself, without root** (first step of `docs/user-mode.md`): a `bn` run by a user has its configuration in
   `~/.config/baryon`, its storage in `~/.local/share/baryon`, and its daemon's socket in `$XDG_RUNTIME_DIR/baryon` with mode 0600 in a
   directory of mode 0700, and its client finds that daemon (or the system one, for somebody in its group) without flags. A daemon with
@@ -77,8 +117,7 @@ project uses [Semantic Versioning](https://semver.org/) once it is released. No 
 - `bn image pull` is bounded: an image over 64 GiB is refused (and not kept on disk), and a download that receives no data for
   two minutes is given up and resumed, instead of waiting for ever. The checksum file has a time limit as well.
 - New `isolated: true` for a nat network: its guests reach only DHCP, DNS and ping on the host, and no other baryon network, whatever
-  the host's firewall trusts. Off by default. The firewall commands run in the C locale, so a host whose ufw or firewalld speaks
-  another language is no longer taken for one with no firewall.
+  a rule of the host's firewall accepts. Off by default.
 - The DNS server of a nat network answers only addresses of that network (a packet routed to the bridge address no longer gets an
   open resolver), allows at most 16 lookups in flight per guest and 64 in all (more are answered SERVFAIL instead of piling up), and
   the DHCP and DNS servers log at most 20 lines per 10 seconds, with a count of what was held back, so one guest cannot fill the journal.

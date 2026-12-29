@@ -23,8 +23,6 @@ const (
 	magicSB    = 0x58465342 // "XFSB"
 	magicInode = 0x494e     // "IN"
 
-	rootDefault = 0 // the root inode is in the superblock
-
 	fmtLocal   = 1 // the fork holds the data itself (short-form directory, short symlink)
 	fmtExtents = 2 // the fork is a list of extents
 	fmtBtree   = 3 // the fork is the root of a B+tree of extents

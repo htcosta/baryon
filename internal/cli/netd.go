@@ -1,16 +1,13 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"log"
 	"os"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/htcosta/baryon/internal/activation"
-	"github.com/htcosta/baryon/internal/firewall"
 	"github.com/htcosta/baryon/internal/netd"
 )
 
@@ -23,13 +20,13 @@ func (a *app) netdCmd() *cobra.Command {
 			"bridges and NAT of their networks, a tap for a VM, a container on a network, the DHCP and DNS sockets. It makes the networks of\n" +
 			"the policy when it starts, listens on a socket anybody may connect to, and does only the few requests of docs/user-mode.md for\n" +
 			"the user the kernel says is at the other end. It is run by systemd, as root, from baryon-netd.socket: the first\n" +
-			"connection starts it. It does not exit when idle, because it is what keeps the firewall open for the bridges.",
+			"connection starts it. It does not exit when idle: it holds what its callers have taken.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if os.Geteuid() != 0 {
 				return errors.New("the network helper runs as root")
 			}
-			l, err := activation.Listener(socket) // before the firewall tools are run, which must not inherit it
+			l, err := activation.Listener(socket) // before nft is run, which must not inherit it
 			if err != nil {
 				return err
 			}
@@ -41,9 +38,7 @@ func (a *app) netdCmd() *cobra.Command {
 			srv := &netd.Server{Policy: policy, Sys: netd.SysSystem{}, Logf: logger.Printf}
 			srv.Setup()
 			if policy.Firewall != "off" {
-				fwCtx, stop := context.WithCancel(cmd.Context())
-				defer stop()
-				go (&firewall.Firewall{Logf: logger.Printf}).Keep(fwCtx, srv.Bridges, 30*time.Second)
+				setFirewall(logger.Printf, srv.Bridges())
 			}
 			if l == nil {
 				if l, err = netd.Listen(socket); err != nil {

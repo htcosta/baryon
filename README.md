@@ -31,6 +31,7 @@ The daemon, the CLI and the guest agent are the same binary.
 - **Made to be read.** The terminal output follows one contract ([docs/cli-design.md](docs/cli-design.md)): colour and glyphs
   for people, plain text for scripts and pipes.
 - **Supply chain.** Every Go dependency passes a health and vulnerability gate (`mise run security`) before it is compiled in.
+  A release is signed, with build provenance and an SBOM for each tarball ([how to verify](docs/install.md#verifying-a-release)).
 
 ## Quick start
 
@@ -49,7 +50,8 @@ Or take a release tarball (a static binary, the installer and the unit) from the
 
 ## Requirements
 
-Linux, `qemu-system-x86_64` and `qemu-img`. `/dev/kvm` makes guests fast (without it they run under TCG, slowly). UEFI VMs need
+**[quarkos](https://github.com/htcosta/quarkos) is the only supported host.** Other Linux distributions may work, but they are
+not tested, and their firewalls are not opened for the guests. baryon needs `qemu-system-x86_64` and `qemu-img`. `/dev/kvm` makes guests fast (without it they run under TCG, slowly). UEFI VMs need
 OVMF, containers need Podman, and networking needs root (or the right capabilities). `bn doctor` checks all
 of it. The full list is in [docs/host-testing.md](docs/host-testing.md).
 

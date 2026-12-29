@@ -136,20 +136,20 @@ func newHarness(t *testing.T, nets map[string]config.Network) *harness {
 	return h
 }
 
-var natNet = config.Network{Mode: config.ModeNAT, Subnet: "10.88.0.0/24", Bridge: "baryon0"}
+var natNet = config.Network{Mode: config.ModeNAT, Subnet: "10.87.0.0/24", Bridge: "baryon0"}
 
 func TestStartBringsANATNetworkUp(t *testing.T) {
 	h := newHarness(t, map[string]config.Network{"default": natNet})
 	h.Start()
 
-	if got := h.host.bridges["baryon0"]; got.String() != "10.88.0.1/24" {
+	if got := h.host.bridges["baryon0"]; got.String() != "10.87.0.1/24" {
 		t.Errorf("bridge address = %v, want the gateway with the prefix length", got)
 	}
-	if len(h.host.nat) != 1 || h.host.nat[0].Subnet.String() != "10.88.0.0/24" || h.host.nat[0].Bridge != "baryon0" {
+	if len(h.host.nat) != 1 || h.host.nat[0].Subnet.String() != "10.87.0.0/24" || h.host.nat[0].Bridge != "baryon0" {
 		t.Errorf("nat = %+v", h.host.nat)
 	}
 	st := h.Statuses()
-	if len(st) != 1 || !st[0].Up || st[0].Gateway != "10.88.0.1" || st[0].Domain != DefaultDomain {
+	if len(st) != 1 || !st[0].Up || st[0].Gateway != "10.87.0.1" || st[0].Domain != DefaultDomain {
 		t.Errorf("status = %+v", st)
 	}
 }
@@ -162,7 +162,7 @@ func TestAttachGivesATapAndAStableAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Tap != TapName("default", "web") || a.Addr.String() != "10.88.0.2" {
+	if a.Tap != TapName("default", "web") || a.Addr.String() != "10.87.0.2" {
 		t.Fatalf("attachment = %+v", a)
 	}
 	if h.host.taps[a.Tap] != "baryon0" {
@@ -194,7 +194,7 @@ func TestNamesResolveThroughTheRunningDNS(t *testing.T) {
 
 	m := new(dns.Msg).SetQuestion("web.baryon.internal.", dns.TypeA)
 	r, _, err := new(dns.Client).Exchange(m, h.dnsAddr)
-	if err != nil || len(r.Answer) != 1 || r.Answer[0].(*dns.A).A.String() != "10.88.0.2" {
+	if err != nil || len(r.Answer) != 1 || r.Answer[0].(*dns.A).A.String() != "10.87.0.2" {
 		t.Fatalf("answer = %v, err %v", r, err)
 	}
 }
@@ -206,7 +206,7 @@ func TestUpstreamComesFromConfigOrResolvConf(t *testing.T) {
 	if got := h.upstream(&netState{cfg: custom}); len(got) != 1 || got[0] != "9.9.9.9:53" {
 		t.Errorf("configured upstream = %v", got)
 	}
-	st := &netState{cfg: natNet, pool: mustPool(t, "10.88.0.0/24", "")}
+	st := &netState{cfg: natNet, pool: mustPool(t, "10.87.0.0/24", "")}
 	if got := h.upstream(st); len(got) != 1 || got[0] != "192.0.2.53:53" {
 		t.Errorf("resolv.conf upstream = %v", got)
 	}
@@ -220,7 +220,7 @@ func TestAStubResolverFallsBackToTheUpstreamsBehindIt(t *testing.T) {
 	os.WriteFile(stub, []byte("nameserver 127.0.0.53\n"), 0o644)
 	os.WriteFile(real, []byte("nameserver 192.0.2.77\n"), 0o644)
 	h.Networks.cfg.ResolvConf = stub
-	st := &netState{cfg: natNet, pool: mustPool(t, "10.88.0.0/24", "")}
+	st := &netState{cfg: natNet, pool: mustPool(t, "10.87.0.0/24", "")}
 
 	if got := h.upstream(st); len(got) != 0 {
 		t.Errorf("a file named in the configuration is not second-guessed: %v", got)
@@ -330,7 +330,7 @@ func TestCloseRemovesWhatBaryonMade(t *testing.T) {
 
 func TestAnExistingBridgeIsKeptOnClose(t *testing.T) {
 	h := newHarness(t, map[string]config.Network{"default": natNet})
-	h.host.bridges["baryon0"] = netip.MustParsePrefix("10.88.0.1/24") // left by an earlier run
+	h.host.bridges["baryon0"] = netip.MustParsePrefix("10.87.0.1/24") // left by an earlier run
 	h.Start()
 	h.Close()
 	if _, ok := h.host.bridges["baryon0"]; !ok {
@@ -353,7 +353,7 @@ func TestLeasesSurviveARestart(t *testing.T) {
 	n2 := New(cfg)
 	n2.Start()
 	defer n2.Close()
-	if a, ok := n2.Addr("default", "db"); !ok || a.String() != "10.88.0.3" {
+	if a, ok := n2.Addr("default", "db"); !ok || a.String() != "10.87.0.3" {
 		t.Errorf("db = %v, %v after restart", a, ok)
 	}
 }
@@ -387,7 +387,7 @@ func TestTapName(t *testing.T) {
 }
 
 func TestNFTablesHelpers(t *testing.T) {
-	if got := maskBytes(netip.MustParsePrefix("10.88.0.0/24")); string(got) != "\xff\xff\xff\x00" {
+	if got := maskBytes(netip.MustParsePrefix("10.87.0.0/24")); string(got) != "\xff\xff\xff\x00" {
 		t.Errorf("mask = %v", got)
 	}
 	if got := maskBytes(netip.MustParsePrefix("10.0.0.0/13")); string(got) != "\xff\xf8\x00\x00" {
@@ -396,7 +396,7 @@ func TestNFTablesHelpers(t *testing.T) {
 	if got := ifnameBytes("baryon0"); string(got) != "baryon0\x00" {
 		t.Errorf("ifname = %q", got)
 	}
-	if n := len(masqueradeExprs(NATRule{Subnet: netip.MustParsePrefix("10.88.0.0/24"), Bridge: "baryon0"})); n != 6 {
+	if n := len(masqueradeExprs(NATRule{Subnet: netip.MustParsePrefix("10.87.0.0/24"), Bridge: "baryon0"})); n != 6 {
 		t.Errorf("rule has %d expressions", n)
 	}
 }
@@ -441,7 +441,7 @@ func TestAContainerJoinsABridgeWithItsAddressRouteAndDNS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if att.Addr.String() != "10.88.0.2" || att.Gateway.String() != "10.88.0.1" || att.Domain != DefaultDomain {
+	if att.Addr.String() != "10.87.0.2" || att.Gateway.String() != "10.87.0.1" || att.Domain != DefaultDomain {
 		t.Errorf("attachment = %+v", att)
 	}
 	if len(h.host.links) != 1 {
@@ -449,7 +449,7 @@ func TestAContainerJoinsABridgeWithItsAddressRouteAndDNS(t *testing.T) {
 	}
 	l := h.host.links[0]
 	if l.PID != 4242 || l.Bridge != "baryon0" || l.IfName != "eth0" || l.MAC != "52:54:00:aa:bb:cc" ||
-		l.Addr.String() != "10.88.0.2/24" || l.Gateway.String() != "10.88.0.1" || l.HostIf != TapName("default", "c1") {
+		l.Addr.String() != "10.87.0.2/24" || l.Gateway.String() != "10.87.0.1" || l.HostIf != TapName("default", "c1") {
 		t.Errorf("link = %+v", l)
 	}
 	// Again (after a daemon restart): the same address, the link ensured once more.

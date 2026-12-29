@@ -55,14 +55,14 @@ func TestTopSortOrders(t *testing.T) {
 func TestTopTableLooksRight(t *testing.T) {
 	var b bytes.Buffer
 	rows := []topRow{
-		{Name: "web1", Kind: "vm", State: vm.StateRunning, CPU: 35.5, MemBytes: 200 << 20, MemLimit: 1 << 30, DiskRead: 2048, NetKnown: true, NetRx: 1 << 20, IP: "10.88.0.2"},
+		{Name: "web1", Kind: "vm", State: vm.StateRunning, CPU: 35.5, MemBytes: 200 << 20, MemLimit: 1 << 30, DiskRead: 2048, NetKnown: true, NetRx: 1 << 20, IP: "10.87.0.2"},
 		{Name: "db1", Kind: "container", State: vm.StateStopped},
 	}
 	if err := renderTop(&b, rows); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()
-	for _, want := range []string{"NAME", "35.5%", "200.0 MiB / 1.0 GiB", "2.0 KiB/s", "1.0 MiB/s", "10.88.0.2", "1 of 2 running"} {
+	for _, want := range []string{"NAME", "35.5%", "200.0 MiB / 1.0 GiB", "2.0 KiB/s", "1.0 MiB/s", "10.87.0.2", "1 of 2 running"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}

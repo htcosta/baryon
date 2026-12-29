@@ -68,6 +68,21 @@ func TestTheNewestKernelAndItsInitrdAreCopiedOut(t *testing.T) {
 	}
 }
 
+func TestAKernelWithoutVirtioMMIOIsNotGivenToAMicroVM(t *testing.T) {
+	for config, want := range map[string]bool{"# CONFIG_VIRTIO_MMIO is not set\n": true, "CONFIG_VIRTIO_MMIO=m\n": false, "": false} {
+		fs := ext4test.New(t)
+		boot := fs.Dir(ext4test.Root, "boot")
+		fs.File(boot, "vmlinuz-5.14.0", []byte("k"))
+		if config != "" {
+			fs.File(boot, "config-5.14.0", []byte("CONFIG_VIRTIO_BLK=m\n"+config))
+		}
+		b, err := findBoot(bytes.NewReader(gptDisk(fs.Bytes())), t.TempDir())
+		if err != nil || b.NoMMIO != want {
+			t.Fatalf("config %q: boot = %+v, %v", config, b, err)
+		}
+	}
+}
+
 func TestASeparateBootPartitionIsFoundAndTheRootIsTheOneWithEtc(t *testing.T) {
 	bootFS := ext4test.New(t)
 	bootFS.File(ext4test.Root, "vmlinuz-6.1.0", []byte("k"))

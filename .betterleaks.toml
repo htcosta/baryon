@@ -1,0 +1,7 @@
+# The secrets scan of `mise run scan`: betterleaks' own rules, and what they find that is no secret.
+
+# The name of a Wayland socket, handed to a test helper called login.
+filter = '''attributes["path"] == "internal/vm/window_test.go" && finding["secret"] == "wayland-1"'''
+
+[extend]
+useDefault = true

@@ -71,6 +71,35 @@ func exists(t *testing.T, dest, path string) bool {
 	return err == nil
 }
 
+func TestOnQuarkosTheFirewallRulesDirectoryIsMadeAndUninstallRemovesOurRules(t *testing.T) {
+	for _, mode := range [][]string{nil, {"--user-mode"}} {
+		dest, binary := stage(t)
+		if err := os.MkdirAll(filepath.Join(dest, "etc/nftables"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dest, "etc/nftables/quarkos.nft"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := script(t, dest, append(mode, "--binary", binary)...); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if !exists(t, dest, "etc/nftables/user.d") {
+			t.Fatal("no user.d for the helper to write in")
+		}
+		for _, f := range []string{"baryon.nft", "10-mine.nft"} {
+			if err := os.WriteFile(filepath.Join(dest, "etc/nftables/user.d", f), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if out, err := script(t, dest, "--uninstall"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if exists(t, dest, "etc/nftables/user.d/baryon.nft") || !exists(t, dest, "etc/nftables/user.d/10-mine.nft") {
+			t.Error("uninstall must remove baryon's rules and only those")
+		}
+	}
+}
+
 // On an immutable OS /usr/local may not be writable and the binary lives elsewhere, which then is not on the PATH.
 func TestABinaryOutsideTheUsualPathGetsAProfileSnippetAndStaysThereOnUpgrade(t *testing.T) {
 	dest, binary := stage(t)

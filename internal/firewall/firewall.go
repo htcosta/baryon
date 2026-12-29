@@ -1,184 +1,117 @@
-// Package firewall lets a baryon bridge through the host's firewall. baryon's own nftables table only masquerades; the
-// firewalls that workstations run (firewalld, ufw) sit in other tables, where a
-// drop is final, and they drop what a guest needs: DHCP and DNS to the host, and traffic forwarded out.
-// baryon therefore asks them to trust its bridge. It does this through their own command line tools, the supported
-// interface of each, and never edits their files.
+// Package firewall lets the guests of baryon's networks reach what baryon serves them on the host, through the quarkos
+// firewall. The input chain of quarkos's table "inet quarkos" drops what no rule of its own accepts (an accept in another table
+// cannot undo that), and it includes every file of /etc/nftables/user.d: baryon keeps one file there, so its rules are loaded
+// again whenever the firewall is.
 package firewall
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
-	"time"
 )
 
-// Runner runs a command and returns its combined output.
+const (
+	Base = "/etc/nftables/quarkos.nft"       // the ruleset of quarkos: a host without it is not one baryon knows
+	Main = "/etc/sysconfig/nftables.conf"    // what nftables.service loads
+	File = "/etc/nftables/user.d/baryon.nft" // baryon's rules, part of the input chain
+	mark = `comment "baryon`                 // what its rules look like in a listing
+)
+
+// ErrNotQuarkos is what Set returns where there is no quarkos firewall to open.
+var ErrNotQuarkos = errors.New("no quarkos firewall (" + Base + ")")
+
+// Runner runs one command and returns its combined output.
 type Runner func(ctx context.Context, name string, args ...string) (string, error)
 
-// SysRunner runs real commands.
+// SysRunner runs the command on this host, in the C locale so that what it prints can be read whatever the admin's language is.
 func SysRunner(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	// The answers are read as text ("Status: active", "running", "yes"): in another language they would not match, the
-	// firewall would count as not active and the guests would silently get no network.
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C")
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
 
-// Backend names.
-const (
-	Firewalld = "firewalld"
-	UFW       = "ufw"
-)
-
-// Firewall opens bridges in whichever of the firewalls are active.
+// Firewall manages baryon's file. The zero value is the host's.
 type Firewall struct {
-	Run  Runner
-	Logf func(format string, args ...any)
-
-	mu    sync.Mutex
-	added map[string]map[string]bool // bridge -> backends this process added it to, to take out again
+	Run  Runner // nil: SysRunner
+	Root string // put in front of every path; for tests
 }
 
-func (f *Firewall) run(ctx context.Context, name string, args ...string) (string, error) {
-	r := f.Run
-	if r == nil {
-		r = SysRunner
+// Render is the content of File for the bridges: DHCP, DNS and ping, and nothing else of the host. The names have been
+// checked to be interface names (config.ValidateNetwork), which have nothing nftables reads as syntax or wildcard.
+func Render(bridges []string) string {
+	names := slices.Compact(slices.Sorted(slices.Values(bridges)))
+	if len(names) == 0 {
+		return ""
 	}
-	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	return r(cctx, name, args...)
+	set := `iifname { "` + strings.Join(names, `", "`) + `" }`
+	return "# Written by baryon, and replaced when its networks change: put rules of your own in another file.\n" +
+		set + ` udp dport { 53, 67 } counter accept comment "baryon: DHCP and DNS for guests"` + "\n" +
+		set + ` tcp dport 53 counter accept comment "baryon: DNS for guests"` + "\n" +
+		set + ` icmp type echo-request counter accept comment "baryon: ping from guests"` + "\n"
 }
 
-func (f *Firewall) logf(format string, args ...any) {
-	if f.Logf != nil {
-		f.Logf(format, args...)
+// Set makes baryon's rules be exactly those for bridges, and loads them if the firewall is running; no bridges removes them.
+// A ruleset that nft refuses is not left behind. It reports whether anything changed.
+func (f *Firewall) Set(ctx context.Context, bridges []string) (bool, error) {
+	run := f.Run
+	if run == nil {
+		run = SysRunner
 	}
-}
-
-// Active says which firewalls are in force on this host. A tool that is not installed, or cannot be asked (not
-// root), counts as not active: the check is whether it is known to be, never a guess that it is.
-func (f *Firewall) Active(ctx context.Context) []string {
-	var out []string
-	if o, err := f.run(ctx, "firewall-cmd", "--state"); err == nil && strings.TrimSpace(o) == "running" {
-		out = append(out, Firewalld)
-	}
-	if o, err := f.run(ctx, "ufw", "status"); err == nil && strings.Contains(o, "Status: active") {
-		out = append(out, UFW)
-	}
-	return out
-}
-
-// Open makes the bridge trusted in every active firewall, and returns what it changed or checked. It is
-// idempotent and cheap, so it is also what keeps the state right when a firewall reloads or restarts.
-func (f *Firewall) Open(ctx context.Context, bridge string) (changed []string, err error) {
-	var errs []string
-	note := func(backend string, did bool, err error) {
-		switch {
-		case err != nil:
-			errs = append(errs, fmt.Sprintf("%s: %v", backend, err))
-		case did:
-			changed = append(changed, backend)
-			f.mu.Lock()
-			if f.added == nil {
-				f.added = map[string]map[string]bool{}
-			}
-			if f.added[bridge] == nil {
-				f.added[bridge] = map[string]bool{}
-			}
-			f.added[bridge][backend] = true
-			f.mu.Unlock()
-		}
-	}
-	for _, b := range f.Active(ctx) {
-		switch b {
-		case Firewalld:
-			did, err := f.openFirewalld(ctx, bridge)
-			note(b, did, err)
-		case UFW:
-			did, err := f.openUFW(ctx, bridge)
-			note(b, did, err)
-		}
-	}
-	if len(errs) > 0 {
-		return changed, fmt.Errorf("opening %s in the firewall: %s", bridge, strings.Join(errs, "; "))
-	}
-	return changed, nil
-}
-
-// Close takes back what Open added that is not permanent: the firewalld zone binding. ufw's
-// rules are the admin's to keep or remove (they were added with the comment "baryon").
-func (f *Firewall) Close(ctx context.Context, bridge string) {
-	f.mu.Lock()
-	backends := f.added[bridge]
-	delete(f.added, bridge)
-	f.mu.Unlock()
-	for backend := range backends {
-		switch backend {
-		case Firewalld:
-			f.run(ctx, "firewall-cmd", "--zone=trusted", "--remove-interface="+bridge)
-		}
-	}
-}
-
-func (f *Firewall) openFirewalld(ctx context.Context, bridge string) (bool, error) {
-	if o, err := f.run(ctx, "firewall-cmd", "--zone=trusted", "--query-interface="+bridge); err == nil && strings.TrimSpace(o) == "yes" {
-		return false, nil
-	}
-	// Runtime only: the bridge belongs to the daemon's lifetime, and a permanent entry would outlive it. A reload
-	// forgets this, which is why the daemon repeats Open while it runs.
-	if o, err := f.run(ctx, "firewall-cmd", "--zone=trusted", "--change-interface="+bridge); err != nil {
-		return false, fmt.Errorf("put %s in the trusted zone: %v: %s", bridge, err, strings.TrimSpace(o))
-	}
-	f.logf("firewalld: %s is now in the trusted zone (runtime only)", bridge)
-	return true, nil
-}
-
-func (f *Firewall) openUFW(ctx context.Context, bridge string) (bool, error) {
-	o, err := f.run(ctx, "ufw", "status")
-	if err != nil {
+	if _, err := os.Stat(f.Root + Base); errors.Is(err, fs.ErrNotExist) {
+		return false, ErrNotQuarkos
+	} else if err != nil {
 		return false, err
 	}
-	if strings.Contains(o, " on "+bridge+" ") || strings.Contains(o, " on "+bridge+"\n") || strings.Contains(o, "on "+bridge+" ") {
-		return false, nil // a rule for the interface exists, whoever added it
+	path, want := f.Root+File, Render(bridges)
+	old, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
 	}
-	for _, args := range [][]string{
-		{"allow", "in", "on", bridge, "comment", "baryon"},
-		{"route", "allow", "in", "on", bridge, "comment", "baryon"},
-	} {
-		if o, err := f.run(ctx, "ufw", args...); err != nil {
-			return false, fmt.Errorf("ufw %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(o))
+	live, err := run(ctx, "nft", "list", "chain", "inet", "quarkos", "input")
+	running := err == nil // not running: nothing to load, and loading would start a firewall the admin stopped
+	if string(old) == want && (!running || want == "" || strings.Contains(live, mark)) {
+		return false, nil
+	}
+	if err := put(path, want); err != nil {
+		return false, err
+	}
+	if !running {
+		return true, nil
+	}
+	for _, args := range [][]string{{"-c", "-f", f.Root + Main}, {"-f", f.Root + Main}} {
+		if out, err := run(ctx, "nft", args...); err != nil {
+			return false, errors.Join(fmt.Errorf("nft %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(out)), put(path, string(old)))
 		}
 	}
-	f.logf("ufw: allowed traffic in on %s and forwarded from it (rules commented \"baryon\"; they stay until you remove them)", bridge)
 	return true, nil
 }
 
-// Keep calls Open for the bridges bridges() returns, now and then every interval until ctx ends. A firewall that
-// reloads forgets what was added at runtime; this puts it back. Failures are logged once
-// per change of message, not every round.
-func (f *Firewall) Keep(ctx context.Context, bridges func() []string, interval time.Duration) {
-	last := ""
-	for {
-		var msgs []string
-		for _, b := range bridges() {
-			if _, err := f.Open(ctx, b); err != nil {
-				msgs = append(msgs, err.Error())
-			}
+// put replaces the file in one step, or removes it when there is nothing to put in it.
+func put(path, content string) error {
+	if content == "" {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
 		}
-		if msg := strings.Join(msgs, "; "); msg != last {
-			if msg != "" {
-				f.logf("firewall: %s", msg)
-			}
-			last = msg
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(interval):
-		}
+		return nil
 	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".baryon-*") // nftables includes *.nft only
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, err = tmp.WriteString(content)
+	if err := errors.Join(err, tmp.Chmod(0o644), tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

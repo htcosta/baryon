@@ -96,8 +96,8 @@ NAT rules) is separate and needs privileges.
 - `nat` networks: baryon creates the bridge (and removes it on shutdown, but never one that already
   existed), enables IPv4 forwarding (and leaves it enabled) and installs one nftables table `ip baryon`
   with a masquerade rule per network, replaced atomically whenever the set changes. No other table is touched.
-- Known limit: if another firewall manager sets a drop policy on the forward hook (some container Podman do), traffic
-  of baryon networks is dropped as well; allow the bridge there.
+- quarkos filters what comes in to the host, not what is forwarded (see "Firewall and `bn doctor`"). Something else that sets a
+  drop policy on the forward hook (Docker does) drops the traffic of baryon networks as well; allow the bridge there.
   baryon does not manage that.
 - Verify on a real host (root, KVM): `mise run test-privileged`; then run the daemon as root, launch two
   instances (`bn launch a --image debian-13` and `b`), and from `a` check that `ping b` resolves and
@@ -278,6 +278,11 @@ user's own `runcmd`, which a second cloud-config would replace. The copy is made
 `<storage>/agent/baryon` when the first such instance starts, so an upgrade of the daemon's own file cannot
 change what guests are given mid-boot. Because cloud-init runs vendor scripts once per instance, a guest
 keeps the agent it was first given; the protocol version in the request tells a stale agent apart.
+
+The same `vendor-data` script, for a guest on a baryon network, has systemd-networkd use the search domain DHCP
+gives (`UseDomains=yes`, which is off by default). Without it such a guest looks up a bare instance name only
+with LLMNR, which a container does not answer. It needs a seed, so a guest without cloud-init data and agent
+uses `<name>.baryon.internal`.
 Guests without cloud-init or systemd can run `bn agent` themselves.
 
 **Exec path.** `GET /v1/instances/{name}/exec[?wait=DURATION]` upgrades to a WebSocket and the daemon
@@ -417,7 +422,8 @@ Verified: unit tests with synthetic ext4 and GPT images, and, against the real D
 the same kernel and initrd as extracted by other means, and a microVM created without any kernel flag booting to its
 login prompt under QEMU; and the XFS reader against the real **AlmaLinux 9 cloud image** (a GPT with BIOS-boot, EFI,
 XFS `/boot` and XFS root): it found kernel 5.14.0-741.27.1.el9_9 and its initramfs, a kernel with the EFI stub header, and the
-root on partition 4. Not verified: booting that kernel as a microVM (AlmaLinux's may lack virtio-mmio), other
+root on partition 4. AlmaLinux builds that kernel without virtio-mmio, so it cannot boot as a microVM: the import reads
+`/boot/config-<version>` and `--microvm` is refused with that reason. Not verified: other
 distributions' images, images with an MBR partition table (a disk without a GPT is read as one file system), the XFS
 reader's B+tree and node-directory paths against real data (the AlmaLinux image's `/boot` is small, so it exercises
 short-form and block directories and extent lists; those paths have unit tests of the decoding only).
@@ -524,33 +530,35 @@ and a **real QEMU guest booting** (CPU, memory and disk reads grew as expected; 
 real daemon and guest), and the container numbers against the fake Podman. Not verified: a real Podman's stats
 JSON (cgroup v1 versus v2 differ in the memory fields; both are handled, only one shape has been seen).
 
-## Firewalls and `bn doctor` (built; the firewall part unverified)
+## Firewall and `bn doctor`
 
-baryon's own nftables table only masquerades. A host firewall in another table can still drop, and a drop anywhere is
-final, so rules of our own cannot override it; the bridge has to be trusted *in* that firewall. `internal/firewall` does it
-through each one's command line, never its files: **firewalld** (`firewall-cmd --zone=trusted --change-interface=baryon0`,
-runtime only, undone at a normal shutdown, and repeated every 30 s while the daemon runs because a reload forgets
-runtime bindings), **ufw** (`allow in on` and `route allow in on` the bridge, commented "baryon", which persist because ufw's
-rules are persistent, and which the daemon never deletes). A backend counts as
-active only if its tool says so. Only baryon's own nat bridges are touched, never a bridged network's. `firewall: off`
-leaves all of it to the administrator. A failure is logged once and does not stop the daemon.
+quarkos is the only supported host, so baryon knows one firewall: the nftables ruleset of quarkos, whose table `inet quarkos`
+drops what comes in unless a rule of its own accepts it (an accept in baryon's table cannot undo that). The input chain includes
+every file in `/etc/nftables/user.d/`, and `internal/firewall` keeps one there, `baryon.nft`, with rules for DHCP, DNS and
+ping from baryon's own nat bridges: what guests need from the host and what an isolated network gets too, not the whole bridge.
+It is written when the daemon, or the network helper, starts, checked with `nft -c` and loaded with the main ruleset; a file
+nft refuses is put back as it was. Being part of the ruleset, it survives a reload, so nothing has to be repeated while the
+daemon runs. A stopped firewall is not started. The system daemon removes the file when it stops, unless its guests keep
+running; the helper leaves it, and `install.sh --uninstall` removes it. A host without `/etc/nftables/quarkos.nft` is left
+alone and told so. `firewall: off` leaves the rules to the administrator. A failure is logged and does not stop the daemon.
 
 `bn doctor` (`internal/doctor`) asks the host the same kinds of questions without changing anything and prints a result
 and, where something is wrong, the command that fixes it: QEMU and qemu-img (the only hard failures), the microvm machine,
-vvfat, KVM, OVMF, vsock, `/dev/net/tun`, active firewalls and whether baryon will handle them, Podman, SELinux,
-free disk, and whether the daemon is running and reachable. `--json` for scripts.
+vvfat, KVM, OVMF, vsock, `/dev/net/tun`, the firewall, Podman, SELinux, free disk, and whether the daemon is running and
+reachable. `--json` for scripts.
 
-Verified: both against fake command runners and fake hosts (the exact commands, idempotence, the reload being
-repaired, failures isolated, every doctor result), and `bn doctor` on this sandbox, which correctly has no QEMU on
-its path. Not verified: the commands against real firewalld and ufw. (A Docker backend of the firewall existed and was removed with Docker support.)
+Verified: both against fake command runners and fake hosts (the exact commands, idempotence, a refused ruleset being put
+back, every doctor result). The workflow `usermode` loads a copy of the ruleset of quarkos on an Ubuntu runner, where guests
+get their addresses and names only because of the rules the sandboxed helper wrote. A Docker backend of the firewall existed
+and was removed with Docker support, and the firewalld and ufw backends with the support of hosts other than quarkos.
 
-**Isolated networks (built, unverified on a real host).** Trusting a bridge also lets its guests reach every service the
-host listens on, and the guests of every other baryon network. A network with `isolated: true` is cut off from that by drops
-in baryon's own table, which a trusting firewall cannot undo: priority -10 chains `input` (per isolated bridge: accept replies
+**Isolated networks (built, unverified on a real host).** The guests of a network reach the guests of every other baryon
+network, and whatever on the host a rule of the administrator's lets in from the bridge. A network with `isolated: true` is cut
+off from both by drops in baryon's own table, which no accept elsewhere can undo: priority -10 chains `input` (per isolated bridge: accept replies
 to what the host started, DHCP, DNS over udp and tcp, ping; drop the rest) and `forward` (drop between that bridge and each
 other baryon bridge, both ways). Forwarding to the internet and traffic inside the network are not touched. It is a setting,
-not the default, because guests reaching the host (a package cache, an NFS export, `host.docker.internal`-style use) is what
-some installations want.
+not the default, because reaching another network, or a package cache or NFS export on the host, is what some installations
+want.
 
 ## Containers on baryon networks (built, unverified: needs root)
 
@@ -650,7 +658,7 @@ podman:
 networks:
   default:
     mode: nat              # nat | bridged
-    subnet: 10.88.0.0/24
+    subnet: 10.87.0.0/24
     bridge: baryon0
 
 images:

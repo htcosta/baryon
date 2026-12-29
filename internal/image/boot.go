@@ -1,6 +1,7 @@
 package image
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -33,7 +34,8 @@ type Boot struct {
 	Version  string `yaml:"version"`
 	Kernel   string `yaml:"kernel"`
 	Initrd   string `yaml:"initrd,omitempty"`
-	RootPart int    `yaml:"root_partition"` // partition number holding the root file system; 0 when the disk is not partitioned
+	RootPart int    `yaml:"root_partition"`           // partition number holding the root file system; 0 when the disk is not partitioned
+	NoMMIO   bool   `yaml:"no_virtio_mmio,omitempty"` // the kernel has no virtio-mmio driver, so no microVM can boot it
 }
 
 // BootFiles are absolute paths of a stored image's kernel and initrd.
@@ -74,6 +76,9 @@ func (s *Store) BootFiles(name, tag string) (*BootFiles, error) {
 		if meta == nil {
 			return nil, fmt.Errorf("%w: %s %s", ErrNotFound, name, tag)
 		}
+	}
+	if meta.Boot != nil && meta.Boot.NoMMIO {
+		return nil, fmt.Errorf("the kernel of image %s (%s) has no virtio-mmio driver, which a microVM needs: run it as a VM, or pass --kernel and --initrd of one that has it", name, meta.Boot.Version)
 	}
 	if meta.Boot == nil {
 		why := meta.BootNote
@@ -162,6 +167,7 @@ func findBoot(r io.ReaderAt, dir string) (*Boot, error) {
 	if err := copyOut(best.fs, best.kernel, filepath.Join(dir, kernelFile)); err != nil {
 		return nil, err
 	}
+	b.NoMMIO = lacksMMIO(best.fs, filepath.Join(filepath.Dir(best.kernel), "config-"+best.version))
 	if best.initrd != "" {
 		b.Initrd = initrdFile
 		if err := copyOut(best.fs, best.initrd, filepath.Join(dir, initrdFile)); err != nil {
@@ -170,6 +176,25 @@ func findBoot(r io.ReaderAt, dir string) (*Boot, error) {
 	}
 	return b, nil
 }
+
+// lacksMMIO reports whether the kernel's build configuration says it has no virtio-mmio driver. An image without
+// the file is taken to have one.
+func lacksMMIO(fs bootFS, config string) bool {
+	r, err := fs.open(config)
+	if err != nil {
+		return false
+	}
+	s := bufio.NewScanner(io.LimitReader(r, maxKernelConfig))
+	for s.Scan() {
+		if s.Text() == "# CONFIG_VIRTIO_MMIO is not set" {
+			return true
+		}
+	}
+	return false
+}
+
+// maxKernelConfig bounds how much of a kernel's configuration is read; they are some hundreds of KiB.
+const maxKernelConfig = 4 << 20
 
 // bootFS is what finding a kernel needs of a file system; ext4 and XFS provide it.
 type bootFS interface {

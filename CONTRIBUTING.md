@@ -8,20 +8,29 @@ Tooling is pinned with [mise](https://mise.jdx.dev/):
 
 ```sh
 mise install
-mise run check       # gofmt, go vet, unit tests, build -> bin/bn
+mise run check       # the linters (mise run lint), unit tests, build -> bin/bn
 mise run test-race   # the same tests with the race detector (needs a C compiler)
-mise run security    # govulncheck + the dependency health gate (needs network; GitHub's answers are cached for 12 hours and
-                     # the requests spaced out; set GITHUB_TOKEN to avoid the anonymous rate limit altogether)
+mise run security    # govulncheck, the dependency health gate and the scans for secrets and advisories (needs network; GitHub's
+                     # answers are cached for 12 hours and the requests spaced out; set GITHUB_TOKEN to avoid the anonymous
+                     # rate limit altogether)
 mise tasks           # everything else
 ```
+
+A linter finding fails the build. One that is accepted is written down with its reason: a rule in `.golangci.yml`, or a
+`//nolint:name // reason` on the line.
 
 Run `mise run check` before you push. Run it again under CPU load if you touched concurrent code: some races only show then.
 Integration tests need real QEMU, root or KVM and are built with tags (`integration`, `privileged`); their headers say which
 environment variables they need.
 
+The end-to-end tests (`test/e2e`, tag `e2e`) drive `bn` on a real quarkos host. `.github/workflows/quarkos.yml` runs them, and
+the integration and privileged tests, in the images of both quarkos channels; `test/quarkos/host.sh` needs sudo and KVM, and
+`test/quarkos/guest.sh` sets up what the tests expect inside the machine. A new command or option of `bn` needs a test there:
+the coverage test fails without one.
+
 ## Changes
 
-- Branch from `main`: `feat/...`, `fix/...`, `docs/...`, `chore/...`.
+- Branch from `develop`, which pull requests target: `feat/...`, `fix/...`, `docs/...`, `chore/...`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(cli): ...`, `fix(vm): ...`.
 - One logical change per pull request, with its tests and its documentation. Never squash: history is kept as merge commits.
 - A command that prints goes through `internal/ui` and follows [docs/cli-design.md](docs/cli-design.md). A new command is in

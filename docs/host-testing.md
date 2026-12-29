@@ -9,7 +9,7 @@ command, its output, and the daemon's log (`journalctl -u baryon` or the stderr 
 
 | For | Need |
 |---|---|
-| everything | Linux x86-64, Go via `mise install`, `qemu-system-x86_64` and `qemu-img` |
+| everything | quarkos (x86-64), Go via `mise install`, `qemu-system-x86_64` and `qemu-img` |
 | speed | `/dev/kvm` readable by the daemon's user (otherwise guests run under TCG, slowly) |
 | UEFI VMs | OVMF (`edk2-ovmf` / `ovmf` package; baryon finds it next to QEMU or in the usual places) |
 | networks, tap, nftables | root (or `CAP_NET_ADMIN` + `CAP_SYS_ADMIN`), `/dev/net/tun`, kernel `nf_tables` |
@@ -25,17 +25,13 @@ sudo bin/bn doctor        # what this host has and lacks, with the command that 
 sudo packaging/install.sh   # optional: the systemd service (otherwise run the daemon by hand as below); on an immutable OS it picks /opt/baryon/bin by itself, or pass --bindir
 ```
 
-**Firewalls.** firewalld (AlmaLinux, Rocky, Fedora), and ufw (Ubuntu) drop what guests on a
-baryon network need (DHCP and DNS to the host, forwarding out). With `firewall: auto` (the default) the daemon asks
-whichever of them is active to trust the baryon bridge: firewalld gets it in the `trusted` zone at runtime and again after
-a reload, ufw gets `allow in on` and `route allow in on` rules commented "baryon". This
-has only been tested against fake command runners: if guests get no address, check
-`firewall-cmd --get-zone-of-interface=baryon0`, `ufw status`, and
-`tcpdump -ni baryon0 port 67` (requests and no replies is the symptom). `bn doctor` lists what is active. SELinux: the
-volumes example below uses `:Z` for that reason.
+**Firewall.** quarkos drops what comes in unless a rule accepts it; with `firewall: auto` (the default) baryon keeps
+`/etc/nftables/user.d/baryon.nft` for DHCP, DNS and ping from its bridges (see [install.md](install.md#the-firewall)). If
+guests get no address, check `nft list chain inet quarkos input` (the rules commented "baryon", and their counters) and
+`tcpdump -ni baryon0 port 67` (requests and no replies is the symptom). SELinux: the volumes example below uses `:Z`.
 
 **Isolated networks.** `networks.NAME.isolated: true` (nat networks only) adds drop rules to baryon's own nftables table, so no
-firewall that trusts the bridge can undo them: from the guests the host accepts only replies to what it started, DHCP, DNS
+rule that accepts from the bridge can undo them: from the guests the host accepts only replies to what it started, DHCP, DNS
 and ping, and nothing passes between the bridge and any other baryon bridge. Not tested against a real kernel except by
 `TestSysHostIsolation` (below), which only reads the rules back. On a real host, with two networks `a` (isolated) and `b`:
 a guest of `a` must get its address and resolve names, reach the internet, **not** reach `ssh` or any port on the host (also
@@ -76,12 +72,12 @@ Good: every `TestReal*` passes (with KVM they take seconds to a minute instead o
 ## 3. VMs on a baryon network (needs root)
 
 ```sh
-$B launch web1 --image debian-13 --ssh-key ~/.ssh/id_ed25519.pub     # network "default" (baryon0, 10.88.0.0/24)
+$B launch web1 --image debian-13 --ssh-key ~/.ssh/id_ed25519.pub     # network "default" (baryon0, 10.87.0.0/24)
 $B launch web2 --image debian-13 --ssh-key ~/.ssh/id_ed25519.pub
-$B list                                                              # both running, with 10.88.0.x addresses
+$B list                                                              # both running, with 10.87.0.x addresses
 ```
 
-Good: `ip -br addr show baryon0` has 10.88.0.1; each VM gets its address by DHCP within a minute; `ssh debian@10.88.0.2`
+Good: `ip -br addr show baryon0` has 10.87.0.1; each VM gets its address by DHCP within a minute; `ssh debian@10.87.0.2`
 works; from web1, `ping web2` and `ping web2.baryon.internal` resolve; `ping 1.1.1.1` works (NAT); `sudo nft list table ip baryon`
 shows a masquerade rule. `$B stop web1` removes its tap (`ip link`).
 
@@ -127,12 +123,12 @@ curl http://127.0.0.1:8080/                              # Podman's network, Pod
 $B exec c1 nginx -v ; $B logs c1 ; $B exec --user nginx c1 id
 
 $B launch c2 --container --image docker.io/library/nginx:1.27 --network default -p 8081:80
-$B list                                                  # c2 has a 10.88.0.x address
+$B list                                                  # c2 has a 10.87.0.x address
 curl http://127.0.0.1:8081/                              # relayed by the daemon
 ```
 
 From a VM on `default`: `curl http://c2.baryon.internal/` and `ping c2`. From inside the container:
-`$B exec c2 cat /etc/resolv.conf` shows `nameserver 10.88.0.1`. This is the part that has never run: if the container
+`$B exec c2 cat /etc/resolv.conf` shows `nameserver 10.87.0.1`. This is the part that has never run: if the container
 starts but has no network, look for `ip netns` / `nsenter -t <pid> -n ip a` and the daemon log first.
 
 Restart the daemon with c2 running (`kill` it, start it again): the log should say it reconnected c2, and `curl` on 8081

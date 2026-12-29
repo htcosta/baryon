@@ -64,6 +64,8 @@ type Server struct {
 	LibpodVersion string
 
 	eventsDelay time.Duration
+	holding     bool // "died" events are kept in held
+	held        [][]byte
 
 	mu         sync.Mutex
 	Images     map[string]bool // images the "registry" has: pulling one of these works, others fail
@@ -117,6 +119,22 @@ func (e *Server) SetEventsDelay(d time.Duration) {
 	e.mu.Lock()
 	e.eventsDelay = d
 	e.mu.Unlock()
+}
+
+// HoldExits keeps back the "died" events until the returned function is called, as a Podman that delivers them late does.
+func (e *Server) HoldExits() (release func()) {
+	e.mu.Lock()
+	e.holding = true
+	e.mu.Unlock()
+	return func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.holding = false
+		for _, b := range e.held {
+			e.send(b)
+		}
+		e.held = nil
+	}
 }
 
 // Call reports the recorded calls.
@@ -195,10 +213,19 @@ func (e *Server) eventAttrs(action string, c *Container, extra map[string]string
 	for k, v := range c.Labels {
 		attrs[k] = v
 	}
-	b, _ := json.Marshal(map[string]any{"Type": "container", "Action": action, "Actor": map[string]any{"ID": c.ID, "Attributes": attrs}})
+	b, _ := json.Marshal(map[string]any{"Type": "container", "Action": action, "Actor": map[string]any{"ID": c.ID, "Attributes": attrs},
+		"timeNano": time.Now().UnixNano()})
+	if e.holding && action == "died" {
+		e.held = append(e.held, append(b, '\n'))
+		return
+	}
+	e.send(append(b, '\n'))
+}
+
+func (e *Server) send(b []byte) {
 	for ch := range e.subs {
 		select {
-		case ch <- append(b, '\n'):
+		case ch <- b:
 		default:
 		}
 	}

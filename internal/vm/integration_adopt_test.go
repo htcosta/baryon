@@ -67,9 +67,9 @@ func TestRealQEMUIsTakenOverByTheNextDaemon(t *testing.T) {
 		t.Fatalf("Stop = %v, %v: an adopted Debian guest must honour ACPI powerdown", killed, err)
 	}
 	waitEvent(t, events, "stopped")
-	if err := syscall.Kill(before.PID, 0); err == nil {
-		t.Error("QEMU is still running after the stop")
-	}
+	// The first manager, in this same process, is still QEMU's parent: the pid of the exited process
+	// stays until it has reaped it, which can be a moment after the second one reports the stop.
+	waitFor(t, "QEMU's pid to be gone", func() bool { return syscall.Kill(before.PID, 0) != nil })
 }
 
 // TestRealBootIsInTheLogAfterTheGuestStops: what a real kernel printed is readable with Logs once it has stopped.
@@ -117,10 +117,17 @@ func TestRealStatsGrowWhileTheGuestBoots(t *testing.T) {
 		return all[0]
 	}
 	first := read()
-	time.Sleep(10 * time.Second)
-	second := read()
+	second := first
+	grown := func() bool {
+		return second.CPUNanos > first.CPUNanos && second.DiskRead > first.DiskRead && second.MemBytes >= 50<<20
+	}
+	// the disk is first read once the kernel and initrd are up, which takes a slow host longer
+	for end := time.Now().Add(5 * time.Minute); !grown() && time.Now().Before(end); {
+		time.Sleep(time.Second)
+		second = read()
+	}
 	t.Logf("first %+v\nsecond %+v", first, second)
-	if second.CPUNanos <= first.CPUNanos || second.DiskRead <= first.DiskRead || second.MemBytes < 50<<20 || second.MemLimit != 1<<30 {
+	if !grown() || second.MemLimit != 1<<30 {
 		t.Errorf("a booting guest must be using CPU, reading its disk and holding memory: %+v -> %+v", first, second)
 	}
 	m.Stop(ctx, "stat1", true)

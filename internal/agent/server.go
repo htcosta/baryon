@@ -320,7 +320,7 @@ func (sess *session) serveInput(fc FrameConn) {
 		case TypeResize:
 			var r Resize
 			if sess.master != nil && f.Decode(&r) == nil && r.Rows > 0 && r.Cols > 0 {
-				setWinsize(sess.master, r.Rows, r.Cols)
+				_ = setWinsize(sess.master, r.Rows, r.Cols)
 			}
 		case TypeSignal:
 			var sg Signal

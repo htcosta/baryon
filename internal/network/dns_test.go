@@ -84,7 +84,7 @@ func startUpstream(t *testing.T) string {
 
 func testDNS(t *testing.T, upstream ...string) (*DNS, string) {
 	t.Helper()
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	p.Allocate("web", "52:54:00:00:00:01")
 	// the tests ask from the loopback, which is no address of the network: they are let in
 	d := &DNS{Pool: p, Domain: "baryon.internal", Upstream: upstream, Allow: func(netip.Addr) bool { return true }}
@@ -105,14 +105,14 @@ func TestInstanceNamesResolveOverUDPAndTCP(t *testing.T) {
 	_, addr := testDNS(t)
 	for _, network := range []string{"udp", "tcp"} {
 		r := query(t, addr, network, "web.baryon.internal.", dns.TypeA)
-		if r.Rcode != dns.RcodeSuccess || !r.Authoritative || len(aRecords(r)) != 1 || aRecords(r)[0] != "10.88.0.2" {
+		if r.Rcode != dns.RcodeSuccess || !r.Authoritative || len(aRecords(r)) != 1 || aRecords(r)[0] != "10.87.0.2" {
 			t.Errorf("%s: %v", network, r)
 		}
 	}
 	if got := aRecords(query(t, addr, "udp", "WEB.Baryon.Internal.", dns.TypeA)); len(got) != 1 {
 		t.Errorf("names are case-insensitive, got %v", got)
 	}
-	if got := aRecords(query(t, addr, "udp", "gateway.baryon.internal.", dns.TypeA)); len(got) != 1 || got[0] != "10.88.0.1" {
+	if got := aRecords(query(t, addr, "udp", "gateway.baryon.internal.", dns.TypeA)); len(got) != 1 || got[0] != "10.87.0.1" {
 		t.Errorf("gateway = %v", got)
 	}
 }
@@ -137,14 +137,14 @@ func TestKnownNameWithoutThatRecordTypeIsNODATA(t *testing.T) {
 
 func TestReverseLookupOfInstanceAddresses(t *testing.T) {
 	_, addr := testDNS(t)
-	r := query(t, addr, "udp", "2.0.88.10.in-addr.arpa.", dns.TypePTR)
+	r := query(t, addr, "udp", "2.0.87.10.in-addr.arpa.", dns.TypePTR)
 	if len(r.Answer) != 1 || r.Answer[0].(*dns.PTR).Ptr != "web.baryon.internal." {
 		t.Errorf("PTR = %v", r)
 	}
-	if r := query(t, addr, "udp", "9.0.88.10.in-addr.arpa.", dns.TypePTR); r.Rcode != dns.RcodeNameError {
+	if r := query(t, addr, "udp", "9.0.87.10.in-addr.arpa.", dns.TypePTR); r.Rcode != dns.RcodeNameError {
 		t.Errorf("unleased address: rcode %d", r.Rcode)
 	}
-	if r := query(t, addr, "udp", "1.0.88.10.in-addr.arpa.", dns.TypePTR); len(r.Answer) != 1 || r.Answer[0].(*dns.PTR).Ptr != "gateway.baryon.internal." {
+	if r := query(t, addr, "udp", "1.0.87.10.in-addr.arpa.", dns.TypePTR); len(r.Answer) != 1 || r.Answer[0].(*dns.PTR).Ptr != "gateway.baryon.internal." {
 		t.Errorf("gateway PTR = %v", r)
 	}
 }
@@ -213,12 +213,12 @@ search lan
 nameserver 127.0.0.53
 nameserver 10.0.0.2
 nameserver fe80::1%eth0
-nameserver 10.88.0.1
+nameserver 10.87.0.1
 nameserver 0.0.0.0
 nameserver
 options edns0
 `)
-	got := ParseResolvConf(conf, netip.MustParseAddr("10.88.0.1"))
+	got := ParseResolvConf(conf, netip.MustParseAddr("10.87.0.1"))
 	want := []string{"10.0.0.2:53", "[fe80::1]:53"}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("got %v, want %v", got, want)

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -80,8 +81,10 @@ func TestRealPodmanPullInspectLimitsAndRemove(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o755); err != nil { // a Podman that is another user (rootless, in a container) must be able to read it
-		t.Fatal(err)
+	for _, d := range []string{filepath.Dir(dir), dir} { // a Podman that is another user (rootless, in a container) must be able to read it
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	id := makeContainer(t, c, "limits", CreateOptions{
 		Cmd: []string{"sleep", "300"}, Env: []string{"A=b", "C=d=e"}, NetworkMode: "none",

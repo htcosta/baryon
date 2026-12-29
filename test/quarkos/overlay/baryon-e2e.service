@@ -1,0 +1,15 @@
+[Unit]
+Description=baryon end-to-end tests
+Wants=network-online.target
+After=network-online.target systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /usr/libexec/baryon-e2e/guest.sh
+TimeoutStartSec=infinity
+# user or root: how to install baryon, handed in by host.sh over SMBIOS
+ImportCredential=e2e.mode
+ExecStopPost=/usr/bin/systemctl poweroff
+
+[Install]
+WantedBy=multi-user.target

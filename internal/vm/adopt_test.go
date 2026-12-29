@@ -2,9 +2,11 @@ package vm
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -175,5 +177,44 @@ func TestTheVsockAddressSurvivesATakeover(t *testing.T) {
 	}
 	if got := readRunState(filepath.Join(runDir, "missing")); got.CID != 0 {
 		t.Fatalf("a missing file must read as defaults, got %+v", got)
+	}
+}
+
+// An exiting QEMU has an empty command line and shows as a zombie while its other threads still hold its files. A
+// daemon that took it for gone would finish its shutdown with the guest still there.
+func TestAnAdoptedProcessIsGoneOnlyWithItsLastThread(t *testing.T) {
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), leaderExitsEnv+"=1")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Wait()
+	gone, err := watchExit(cmd.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", cmd.Process.Pid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(stat), ") Z ") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the first thread did not exit")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	select {
+	case <-gone:
+		t.Fatal("reported gone while its other threads run")
+	case <-time.After(200 * time.Millisecond):
+	}
+	select {
+	case <-gone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("never reported gone")
 	}
 }

@@ -28,7 +28,7 @@ func request(t *testing.T, mac string, kind byte, opts map[byte][]byte, ciaddr n
 
 func testDHCP(t *testing.T) (*DHCP, Lease) {
 	t.Helper()
-	p := mustPool(t, "10.88.0.0/24", "")
+	p := mustPool(t, "10.87.0.0/24", "")
 	l, err := p.Allocate("web", testMAC)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestDiscoverGetsAnOfferWithTheNetworkSettings(t *testing.T) {
 		t.Fatalf("reply = %+v", m)
 	}
 	ip := func(code byte) string { a, _ := m.ip(code); return a.String() }
-	if ip(optServerID) != "10.88.0.1" || ip(optRouter) != "10.88.0.1" || ip(optDNS) != "10.88.0.1" {
+	if ip(optServerID) != "10.87.0.1" || ip(optRouter) != "10.87.0.1" || ip(optDNS) != "10.87.0.1" {
 		t.Errorf("server/router/dns = %s/%s/%s", ip(optServerID), ip(optRouter), ip(optDNS))
 	}
 	if got := net.IP(m.Options[optSubnetMask]).String(); got != "255.255.255.0" {
@@ -183,7 +183,7 @@ func FuzzParseDHCP(f *testing.F) {
 }
 
 func mustPoolF(f *testing.F) *Pool {
-	p, err := OpenPool(netip.MustParsePrefix("10.88.0.0/24"), "")
+	p, err := OpenPool(netip.MustParsePrefix("10.87.0.0/24"), "")
 	if err != nil {
 		f.Fatal(err)
 	}

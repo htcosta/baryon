@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -138,8 +139,6 @@ func (a *app) daemonCmd() *cobra.Command {
 				}
 			}()
 			if cfg.Firewall != "off" {
-				fwall := &firewall.Firewall{Logf: logger.Printf}
-				fwCtx, stopFirewall := context.WithCancel(context.Background())
 				natBridges := func() []string { // the bridges baryon made and runs DHCP and DNS on; a bridged one is the admin's own
 					var out []string
 					for _, s := range nets.Statuses() {
@@ -149,15 +148,10 @@ func (a *app) daemonCmd() *cobra.Command {
 					}
 					return out
 				}
-				go fwall.Keep(fwCtx, natBridges, 30*time.Second)
+				setFirewall(logger.Printf, natBridges())
 				defer func() {
-					stopFirewall()
 					if !cfg.Daemon.KeepInstances { // guests that keep running still need it
-						ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-						defer cancel()
-						for _, b := range natBridges() {
-							fwall.Close(ctx, b)
-						}
+						setFirewall(logger.Printf, nil)
 					}
 				}()
 			}
@@ -238,5 +232,24 @@ func (a *app) daemonCmd() *cobra.Command {
 			}
 			return nil
 		},
+	}
+}
+
+// setFirewall opens the quarkos firewall for DHCP, DNS and ping on bridges, or closes it again when there are none. A failure
+// is logged and not fatal: everything but the guests' addresses and names works without it.
+func setFirewall(logf func(string, ...any), bridges []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	switch changed, err := (&firewall.Firewall{}).Set(ctx, bridges); {
+	case errors.Is(err, firewall.ErrNotQuarkos):
+		if len(bridges) > 0 {
+			logf("firewall: %v: baryon supports quarkos only; let DHCP and DNS in from %s yourself", err, strings.Join(bridges, ", "))
+		}
+	case err != nil:
+		logf("firewall: %v", err)
+	case changed && len(bridges) > 0:
+		logf("firewall: %s can reach DHCP, DNS and ping (%s)", strings.Join(bridges, ", "), firewall.File)
+	case changed:
+		logf("firewall: removed %s", firewall.File)
 	}
 }

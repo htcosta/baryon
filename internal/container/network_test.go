@@ -34,7 +34,7 @@ type attach struct {
 
 func (f *fakeNets) Has(name string) bool { return name == "lab" }
 func (f *fakeNets) Resolver(string) (netip.Addr, string, error) {
-	return netip.MustParseAddr("10.88.0.1"), "baryon.internal", nil
+	return netip.MustParseAddr("10.87.0.1"), "baryon.internal", nil
 }
 func (f *fakeNets) AttachContainer(nw, inst, mac string, pid int) (network.ContainerAttachment, error) {
 	f.mu.Lock()
@@ -51,7 +51,7 @@ func (f *fakeNets) Release(nw, inst string) {
 	f.released = append(f.released, nw+"/"+inst)
 }
 func (f *fakeNets) Addr(string, string) (netip.Addr, bool) {
-	return netip.MustParseAddr("10.88.0.2"), true
+	return netip.MustParseAddr("10.87.0.2"), true
 }
 func (f *fakeNets) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.attached) }
 
@@ -109,16 +109,16 @@ func TestAContainerOnABaryonNetworkHasNoPodmanNetworkAndIsJoinedOnceItRuns(t *te
 	}
 	dir, _ := m.store.Dir("c1")
 	resolv := dir + "/resolv.conf"
-	if len(c.Binds) != 1 || c.Binds[0] != resolv+":/etc/resolv.conf:ro" {
+	if len(c.Binds) != 1 || c.Binds[0] != resolv+":/etc/resolv.conf:ro,Z" {
 		t.Errorf("binds = %v", c.Binds)
 	}
-	if b, _ := os.ReadFile(resolv); string(b) != "nameserver 10.88.0.1\nsearch baryon.internal\n" {
+	if b, _ := os.ReadFile(resolv); string(b) != "nameserver 10.87.0.1\nsearch baryon.internal\n" {
 		t.Errorf("resolv.conf = %q", b)
 	}
 	if len(nets.attached) != 1 || nets.attached[0].PID != c.Pid || nets.attached[0].PID == 0 || nets.attached[0].MAC != inst.MAC || nets.attached[0].Instance != "c1" {
 		t.Errorf("attached = %+v, container pid %d", nets.attached, c.Pid)
 	}
-	if info, _ := m.Get(ctx(t), "c1"); info.IP != "10.88.0.2" {
+	if info, _ := m.Get(ctx(t), "c1"); info.IP != "10.87.0.2" {
 		t.Errorf("IP = %q", info.IP)
 	}
 }
@@ -165,7 +165,8 @@ func TestPortsOfAContainerOnABaryonNetworkAreRelayedByTheDaemonNotPodman(t *test
 	if _, err := m.Stop(ctx(t), "c1", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dial(); err == nil {
+	// Not merely "the dial fails": the port was a temporary one, which anything on this machine may have taken since.
+	if got, _ := dial(); got == "hi from the container\n" {
 		t.Error("the port is still published after the container stopped")
 	}
 }
@@ -297,5 +298,47 @@ func TestLimitsOfARunningContainerChangeLive(t *testing.T) {
 	s.CPUs = 0
 	if res, err := m.Update(ctx(t), "c1", s, false); err != nil || !res.RestartRequired || len(res.Applied) != 0 {
 		t.Errorf("lifting the cpu limit: %+v, %v", res, err)
+	}
+}
+
+// Podman can deliver the exit of a run after the next one has started: it must not close the new run's ports.
+func TestALateExitEventLeavesTheNewRunAlone(t *testing.T) {
+	m, e, _ := setupNet(t)
+	ch, cancel := m.Subscribe()
+	defer cancel()
+	port := freePort(t)
+	m.Create(ctx(t), netSpec("c1", fmt.Sprintf("%d:80", port)))
+	m.Create(ctx(t), netSpec("c2"))
+	for _, name := range []string{"c1", "c2"} {
+		if err := m.Start(ctx(t), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release := e.HoldExits()
+	if _, err := m.Stop(ctx(t), "c1", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx(t), "c1"); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	e.Crash("baryon-c2", 3) // events arrive in order: once this one is here, the late one has been handled
+	deadline := time.After(10 * time.Second)
+	for done := false; !done; {
+		select {
+		case ev := <-ch:
+			if ev.Instance == "c1" && ev.Type != "started" {
+				t.Errorf("the exit of the earlier run was reported as %s/%s", ev.Type, ev.Detail)
+			}
+			done = ev.Instance == "c2" && ev.Type == "crashed"
+		case <-deadline:
+			t.Fatal("no event for the crash")
+		}
+	}
+	m.mu.Lock()
+	_, open := m.fwds["c1"]
+	m.mu.Unlock()
+	if !open {
+		t.Error("the late exit event closed the ports of the running container")
 	}
 }
